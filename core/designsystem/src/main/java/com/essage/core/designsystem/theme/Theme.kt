@@ -2,7 +2,6 @@ package com.essage.core.designsystem.theme
 
 import android.content.Context
 import android.database.ContentObserver
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 
 enum class ThemeMode { System, Light, Dark }
@@ -65,21 +66,33 @@ private val SoftShapes = Shapes(
 )
 
 /**
- * @param dynamicColor take the accent and brand gradient from the wallpaper (Android 12+). Off by
- * default: the monochrome canvas and its gray sheens are Essage's identity.
+ * Biggest combined font scale (system setting times [textScale]) the app lays out for. Past this
+ * the layouts stop growing rather than break.
+ */
+const val MaxFontScale = 2.4f
+
+/**
+ * The font scale to use when the system scale is [systemFontScale] and the user picked
+ * [textScale] in Essage's own text size setting. The two multiply, capped at [MaxFontScale].
+ */
+fun combinedFontScale(systemFontScale: Float, textScale: Float): Float =
+    (systemFontScale * textScale).coerceIn(0.5f, MaxFontScale)
+
+/**
+ * @param textScale Essage's own text size multiplier (1 = as the system says), applied on top of
+ * the system font scale to the whole app, bubbles and popups included.
  */
 @Composable
 fun EssageTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    textScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val target = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            dynamicEssageColors(context, darkTheme)
-        darkTheme -> DarkEssageColors
-        else -> LightEssageColors
+    val target = if (darkTheme) DarkEssageColors else LightEssageColors
+    val outer = LocalDensity.current
+    val density = remember(outer.density, outer.fontScale, textScale) {
+        Density(outer.density, combinedFontScale(outer.fontScale, textScale))
     }
     val reducedMotion = rememberAnimationsRemoved(context)
     val colors = target.animated(reducedMotion)
@@ -89,6 +102,7 @@ fun EssageTheme(
         LocalEssageColors provides colors,
         LocalEssageTypography provides typography,
         LocalReducedMotion provides reducedMotion,
+        LocalDensity provides density,
     ) {
         MaterialTheme(
             colorScheme = colors.toMaterialColorScheme(),

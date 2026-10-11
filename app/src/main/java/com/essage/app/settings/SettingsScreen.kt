@@ -148,23 +148,32 @@ internal fun SettingsContent(
                     ) {
                         ThemeMode.entries.forEach { mode ->
                             Tag(
-                                text = mode.name,
+                                text = themeLabel(mode),
                                 selected = settings.themeMode == mode,
                                 onClick = { onUpdate { it.copy(themeMode = mode) } },
                             )
                         }
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        SwitchCardRow(
-                            title = "Wallpaper accent",
-                            detail = "Take the accent color from your wallpaper",
-                            glyph = GlyphType.Image,
-                            hue = 0.15f,
-                            checked = settings.dynamicColor,
-                            onCheckedChange = { on -> onUpdate { it.copy(dynamicColor = on) } },
-                            divider = true,
-                        )
+                    CardRow(
+                        title = "Text size",
+                        subtitle = "On top of your phone's font size, everywhere in Essage",
+                        leading = { IconTile(GlyphType.Compose, hue = 0.2f) },
+                        divider = true,
+                    )
+                    FlowRow(
+                        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.m),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                        verticalArrangement = Arrangement.spacedBy(spacing.s),
+                    ) {
+                        TextSize.entries.forEach { step ->
+                            Tag(
+                                text = textSizeLabel(step),
+                                selected = settings.textSize == step,
+                                onClick = { onUpdate { it.copy(textSize = step) } },
+                            )
+                        }
                     }
+                    TextSizePreview(Modifier.padding(start = spacing.l, end = spacing.l, bottom = spacing.l))
                 }
             }
         }
@@ -453,6 +462,20 @@ private fun <T> ChoiceCardRow(
             Tag(text = label, selected = value == selected, onClick = { onSelect(value) })
         }
     }
+}
+
+internal fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.System -> "System"
+    ThemeMode.Light -> "Light"
+    ThemeMode.Dark -> "Dark"
+}
+
+internal fun textSizeLabel(step: TextSize): String = when (step) {
+    TextSize.Small -> "Small"
+    TextSize.Default -> "Default"
+    TextSize.Large -> "Large"
+    TextSize.Larger -> "Larger"
+    TextSize.Largest -> "Largest"
 }
 
 internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {

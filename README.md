@@ -1,62 +1,68 @@
 # Essage
 
-A fast, brutalist SMS/MMS app for Android, built to replace Google Messages and Samsung Messages.
-Its signature feature is a popup that shows only the sender and the one-time code.
+Essage is an SMS and MMS app for Android, built to replace Google Messages and Samsung Messages. It is quiet,
+fast and strictly black and white. Its signature feature is a popup that shows only the sender and the
+one-time code, the moment a code arrives.
 
-Status: **M0, skeleton and design system.** The app currently opens a showcase screen with every
-design token and component, so the look and motion can be judged on a real phone.
+Essage is **closed source for now**. This repository is private, and nothing in it is licensed for reuse yet.
 
-## Try it on a phone
+## Features
 
-1. Open the latest green run under **Actions → Android** and download the `essage-debug-<n>` artifact.
-2. Unzip it and open `app-debug.apk` on the phone (allow installs from your browser or file manager once).
-3. Later builds install over the previous one, because every build is signed with the same debug key
-   (`app/debug.keystore`, debug only) and the version code is the CI run number.
+- **SMS and MMS:** send and receive texts, pictures, video and group messages, with delivery reports,
+  dual-SIM choice and an optional auto-download of incoming MMS.
+- **Attachments:** pictures, camera, files, contact cards, voice messages and location, next to the usual
+  gallery picker.
+- **Reactions** on messages.
+- **OTP popup and code options:** a small overlay with the code and a Copy button. Options: auto-copy, hide
+  codes on the lock screen, clear the clipboard after a minute, delete old codes, keep codes out of the inbox,
+  and per-sender rules ("this number never sends codes", "pick this number").
+- **Smart inbox:** threads are sorted into All, Codes, Transactions, Promotions and Spam on the phone, with
+  key facts (links, amounts, dates, parcels) lifted into chips. Nothing leaves the device.
+- **Spam filters:** a curated word and phrase list, spam senders (exact or "starts with"), and a never-spam list,
+  all stored on the phone. Spam goes quietly to its own tab and is never deleted. It can optionally notify.
+- **Drafts:** unsent text is saved per conversation and restored.
+- **Multi-select, forward and star:** select several messages to copy, forward or delete; star the ones you
+  want to keep and find them in one list.
+- **Notifications:** every thread is a system conversation with its own shortcut, channel and mute, and can
+  open as a bubble. Replies and "mark as read" work from the notification.
+- **Scheduled messages:** send a text later, at an exact time.
+- **Backup and restore:** export messages and settings to a file, import them on another phone, skipping
+  duplicates. Media is optional.
+- **Persian and RTL:** the whole app lays out right to left, Vazirmatn covers Persian and Arabic letters, and
+  spam words match across Persian and Arabic letter forms.
+- **Black and white design:** light, dark or follow the system, five text sizes on top of the phone's font
+  size, Framer-style glass and spring motion, and no accent colors except a muted red for errors.
 
-The debug app is called `com.essage.debug`, so it can live next to a future release build.
+Not supported: **RCS**. Google offers no public API for it, so Essage cannot send or receive RCS chats.
 
-## Build locally
-
-Requires JDK 17+ and the Android SDK (Android Studio sets both up).
-
-```sh
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # unit tests
-./gradlew lintDebug              # Android lint
-```
-
-## Layout
+## Modules
 
 | Module | What lives there |
 | --- | --- |
-| `app` | Entry point. For now, the design system showcase. |
-| `core:designsystem` | Tokens (color, type, spacing, strokes, motion, haptics), `EssageTheme`, components. |
+| `app` | Activities, navigation, screens (inbox, conversation, settings, onboarding), notifications, OTP overlay. |
+| `core:designsystem` | `EssageTheme`, color, type, motion, haptics and the shared components. |
+| `core:telephony` | SMS and MMS through the system provider, sending, SIM selection, contact lookup. |
+| `core:mms` | MMS PDU encoding and decoding. |
+| `core:otp` | One-time code detection and per-sender rules. |
+| `core:intelligence` | Categories, spam rules, extraction of key facts, smart replies and summaries. |
+| `core:data` | The app's own SQLite storage: spam lists, drafts, stars, schedules, per-thread settings, backup. |
 
-More modules (`core:telephony`, `core:data`, `core:otp`, `feature:*`) arrive with the milestones that need them.
+## Build
 
-## Design system
+You need JDK 17 or newer and the Android SDK (Android Studio installs both). Put the SDK path in
+`local.properties` as `sdk.dir=...` if your environment does not set it.
 
-- **Color:** monochrome, Linear-like. Dark-first near-black canvas `#08090A` with surfaces stepping up in grays
-  (`#101113`, `#16171A`, `#1C1D21`), hairlines of white at 6-10%, text `#F7F8F8` / `#8A8F98` / `#62666D`;
-  light is the inverse on `#FBFBFC`. The primary action is white on black in dark mode and black on white in
-  light mode. Gradients are only soft gray sheens: the send button and primary buttons, a bright top edge on
-  glass, a gray radial glow behind large titles, gray-gradient avatars of varied lightness. One muted red is
-  kept for failures (a failed send, "Likely spam"). Every text pairing, including text on each sheen stop, is
-  checked for WCAG AA in `ContrastTest`. Material You is an opt-in switch that brings wallpaper colors back.
-- **Type:** Inter (variable) for UI text, its display optical size for headlines (tight negative tracking),
-  tabular figures for times, counts and codes. Persian/Arabic falls back glyph by glyph to Vazirmatn.
-  Both are bundled variable fonts under the SIL Open Font License (see `third_party/fonts/`).
-- **Shape and depth:** soft radii (8-28dp), pills and circles for anything tappable. Frosted glass surfaces
-  (translucent fill, 1px hairline, top highlight) with real backdrop blur on Android 12+ and a denser tint
-  before that; soft blurred shadows and colored glows instead of hard offsets.
-- **Motion:** springs only (`EssageMotion.snappy/standard/expressive/bouncy/entrance`), so every animation is
-  interruptible: scale-on-press for every tappable, staggered list entrances, a collapsing large title, a
-  morphing send button, slot-machine digit rolls for codes, sweeping gradient rings on focus. Compose scales
-  them with the system animation setting, and `EssageTheme.reducedMotion` freezes the decorative loops.
-- **Haptics:** `rememberEssageHaptics()` gives `press`, `tick` and `confirm`.
+```sh
+./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew test                 # unit tests, and the screenshot tests compose every screen
+./gradlew lintDebug            # Android lint
+```
 
-## Ground rules
+Screenshots are rendered on the JVM with Roborazzi and Robolectric, in light and dark:
 
-- Written from scratch. Other open source SMS apps are fine to learn from, but no code is copied from
-  GPL projects.
-- Dependencies must be Apache-2.0, MIT or similar permissive licenses.
+```sh
+./gradlew :app:recordRoborazziDebug   # PNGs in app/build/outputs/roborazzi/
+```
+
+Debug builds are signed with the committed debug key (`app/debug.keystore`) and install as
+`com.essage.debug`, so they can sit next to a release build and update in place.

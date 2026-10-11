@@ -46,8 +46,13 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         flashKey = null,
     )
 
-    private fun conversation(name: String, state: ConversationViewState, rtl: Boolean = false, fontScale: Float = 1f) =
-        snap(name, rtl = rtl, fontScale = fontScale) {
+    private fun conversation(
+        name: String,
+        state: ConversationViewState,
+        rtl: Boolean = false,
+        fontScale: Float = 1f,
+        textScale: Float = 1f,
+    ) = snap(name, rtl = rtl, fontScale = fontScale, textScale = textScale) {
             ConversationContent(
                 state = state,
                 listState = rememberLazyListState(),
@@ -55,6 +60,15 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
                 actions = noActions,
             )
         }
+
+    /** Text size "Largest" (1.5) on top of a large system font size (1.3): nothing may clip or overlap. */
+    @Test
+    fun oneToOneLargestText() = conversation(
+        "conversation-largest-text",
+        oneToOne.copy(entries = Fakes.oneToOneEntries),
+        fontScale = 1.3f,
+        textScale = 1.5f,
+    )
 
     /** Newest at the bottom: smart replies, delivered + failed + scheduled, SIM chip, summary bar. */
     @Test

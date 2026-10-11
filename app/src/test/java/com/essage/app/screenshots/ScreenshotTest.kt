@@ -57,6 +57,8 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
         name: String,
         rtl: Boolean = false,
         fontScale: Float = 1f,
+        /** Essage's own text size setting, multiplied onto [fontScale]. */
+        textScale: Float = 1f,
         screen: Boolean = false,
         /** Drive the clock by hand for this long instead of running until idle (timed content). */
         advanceMillis: Long? = null,
@@ -66,7 +68,7 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
         val previousLocale = Locale.getDefault()
         if (rtl) Locale.setDefault(Locale.forLanguageTag("fa-IR"))
         try {
-            render(name, rtl, fontScale, screen, advanceMillis, content)
+            render(name, rtl, fontScale, textScale, screen, advanceMillis, content)
         } finally {
             Locale.setDefault(previousLocale)
         }
@@ -76,6 +78,7 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
         name: String,
         rtl: Boolean,
         fontScale: Float,
+        textScale: Float,
         screen: Boolean,
         advanceMillis: Long?,
         content: @Composable () -> Unit,
@@ -91,7 +94,7 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
                 // Robolectric draws layers but not blur effects: show the glass fallback instead.
                 LocalBackdropBlur provides false,
             ) {
-                EssageTheme(darkTheme = dark) {
+                EssageTheme(darkTheme = dark, textScale = textScale) {
                     Box(
                         Modifier
                             .fillMaxSize()
