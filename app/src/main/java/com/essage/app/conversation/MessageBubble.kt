@@ -6,6 +6,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +36,8 @@ import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.intelligence.Extraction
+import com.essage.core.intelligence.ExtractionType
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Direction
@@ -44,7 +48,7 @@ import com.essage.core.telephony.MessageStatus
  * A detected code is highlighted in the text and offered as a COPY chip underneath.
  * MMS media stacks above the text; group threads name the sender above each incoming run.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun MessageBubble(
     entry: ConversationEntry.Bubble,
@@ -60,6 +64,8 @@ internal fun MessageBubble(
     onCopyCode: (String) -> Unit,
     onOpenAttachment: (Attachment) -> Unit,
     onDownload: () -> Unit,
+    /** A chip under an incoming message was tapped (copy an amount, track a parcel...). */
+    onChip: (ChipAction) -> Unit = {},
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -77,8 +83,8 @@ internal fun MessageBubble(
         fontWeight = FontWeight.Bold,
     )
     val match = SpanStyle(background = colors.accent, color = colors.onAccent, fontWeight = FontWeight.Bold)
-    val body = remember(message.body, code, codeStyle, highlight, match) {
-        annotate(message.body, code, codeStyle, highlight, match)
+    val body = remember(message.body, code, codeStyle, highlight, match, entry.extractions) {
+        annotate(message.body, code, codeStyle, highlight, match, entry.extractions)
     }
     val reduced = EssageTheme.reducedMotion
     val frame by animateColorAsState(
@@ -157,13 +163,19 @@ internal fun MessageBubble(
                     }
                 }
             }
-            if (code != null) {
-                Tag(
-                    text = "Copy ${code.code}",
-                    accent = true,
-                    onClick = { onCopyCode(code.code) },
+            if (code != null || entry.chips.isNotEmpty()) {
+                FlowRow(
                     modifier = Modifier.padding(top = spacing.xs),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs, if (outgoing) Alignment.End else Alignment.Start),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    if (code != null) {
+                        Tag(text = "Copy ${code.code}", accent = true, onClick = { onCopyCode(code.code) })
+                    }
+                    entry.chips.forEach { chip ->
+                        Tag(text = chip.label, onClick = { onChip(chip) })
+                    }
+                }
             }
             if (entry.showMeta) {
                 Row(
@@ -202,24 +214,34 @@ private fun annotate(
     codeStyle: SpanStyle,
     search: String?,
     searchStyle: SpanStyle,
+    extractions: List<Extraction>,
 ): AnnotatedString = buildAnnotatedString {
     append(text)
     if (search != null) {
         SearchText.ranges(text, search).forEach { addStyle(searchStyle, it.first, it.last + 1) }
     }
+    val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+    val linked = ArrayList<IntRange>()
     urlPattern.findAll(text).forEach { match ->
         val raw = match.value.trimEnd { it in TRAILING_PUNCTUATION }
         if (raw.isEmpty()) return@forEach
         val url = if (raw.startsWith("www.", ignoreCase = true)) "https://$raw" else raw
         val start = match.range.first
-        addLink(
-            LinkAnnotation.Url(
-                url,
-                TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline)),
-            ),
-            start,
-            start + raw.length,
-        )
+        addLink(LinkAnnotation.Url(url, linkStyle), start, start + raw.length)
+        linked += start until start + raw.length
+    }
+    // What the extractor found beyond plain URLs: bare domains, e-mail addresses, phone numbers.
+    extractions.forEach { found ->
+        val target = when (found.type) {
+            ExtractionType.Url -> found.value
+            ExtractionType.Email -> "mailto:" + found.value
+            ExtractionType.PhoneNumber -> "tel:" + found.value
+            else -> return@forEach
+        }
+        if (found.start < 0 || found.end > text.length || found.start >= found.end) return@forEach
+        if (linked.any { it.first < found.end && found.start <= it.last }) return@forEach
+        addLink(LinkAnnotation.Url(target, linkStyle), found.start, found.end)
+        linked += found.start until found.end
     }
     if (code != null && code.start >= 0 && code.end <= text.length && code.start < code.end) {
         addStyle(codeStyle, code.start, code.end)

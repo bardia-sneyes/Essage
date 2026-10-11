@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NamedNavArgument
@@ -32,13 +33,18 @@ import androidx.navigation.navArgument
 import com.essage.app.catalog.CatalogScreen
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
+import com.essage.app.inbox.ArchivedScreen
 import com.essage.app.inbox.InboxScreen
 import com.essage.app.search.SearchScreen
+import com.essage.app.settings.BlockedScreen
+import com.essage.app.settings.ScheduledScreen
 import com.essage.app.settings.SettingsScreen
 import com.essage.app.ui.LocalNavAnimatedScope
 import com.essage.app.ui.LocalSharedTransitionScope
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.telephony.Conversation
+import kotlinx.coroutines.launch
 
 object Routes {
     const val INBOX = "inbox"
@@ -49,6 +55,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val CATALOG = "catalog"
     const val SEARCH = "search"
+    const val ARCHIVED = "archived"
+    const val BLOCKED = "settings/blocked"
+    const val SCHEDULED = "settings/scheduled"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
@@ -130,21 +139,30 @@ fun EssageNavHost(
     }
 }
 
+private fun NavHostController.openConversation(conversation: Conversation) {
+    navigate(
+        Routes.conversation(
+            threadId = conversation.threadId,
+            title = conversation.title,
+            members = conversation.recipients.size,
+        ),
+    )
+}
+
 private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController) {
     screen(Routes.INBOX) {
         InboxScreen(
-            onOpenConversation = { conversation ->
-                nav.navigate(
-                    Routes.conversation(
-                        threadId = conversation.threadId,
-                        title = conversation.title,
-                        members = conversation.recipients.size,
-                    ),
-                )
-            },
+            onOpenConversation = nav::openConversation,
             onNewMessage = { nav.navigate(Routes.newMessage()) },
             onOpenSettings = { nav.navigate(Routes.SETTINGS) },
             onOpenSearch = { nav.navigate(Routes.SEARCH) },
+            onOpenArchived = { nav.navigate(Routes.ARCHIVED) },
+        )
+    }
+    screen(Routes.ARCHIVED) {
+        ArchivedScreen(
+            onBack = { nav.popBackStack() },
+            onOpenConversation = nav::openConversation,
         )
     }
     screen(
@@ -212,6 +230,28 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         SettingsScreen(
             onBack = { nav.popBackStack() },
             onOpenCatalog = { nav.navigate(Routes.CATALOG) },
+            onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
+            onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
+        )
+    }
+    screen(Routes.BLOCKED) {
+        BlockedScreen(onBack = { nav.popBackStack() })
+    }
+    screen(Routes.SCHEDULED) {
+        val scope = rememberCoroutineScope()
+        ScheduledScreen(
+            onBack = { nav.popBackStack() },
+            onOpenConversation = { addresses ->
+                scope.launch {
+                    val threadId = try {
+                        app.telephony.repository.threadIdFor(addresses)
+                    } catch (e: Exception) {
+                        Log.w("Navigation", "No thread for ${addresses.size} address(es)", e)
+                        return@launch
+                    }
+                    nav.navigate(Routes.conversation(threadId, addresses))
+                }
+            },
         )
     }
     screen(Routes.CATALOG) {

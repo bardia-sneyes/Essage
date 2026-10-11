@@ -2,6 +2,7 @@ package com.essage.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,13 +17,17 @@ import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** A heavy-bordered slab with a title, optional message and a row of buttons. */
+/**
+ * A heavy-bordered slab with a title, optional message, optional [content] (a picker, a field)
+ * and a row of buttons.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EssageDialog(
     title: String,
     onDismiss: () -> Unit,
     message: String? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
     buttons: @Composable () -> Unit,
 ) {
     val spacing = EssageTheme.spacing
@@ -37,6 +42,7 @@ fun EssageDialog(
                 if (message != null) {
                     Text(message, style = EssageTheme.typography.body, color = EssageTheme.colors.contentMuted)
                 }
+                content?.invoke(this)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.End),

@@ -19,6 +19,11 @@ class MmsWapPushReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.appScope.launch(Dispatchers.IO) {
             try {
+                // Blocked senders are dropped before anything is stored or downloaded.
+                if (isBlocked { app.data.blocking.shouldDropMms(intent) }) {
+                    Log.i(TAG, "Dropped MMS from a blocked sender")
+                    return@launch
+                }
                 app.telephony.incomingMms.process(intent)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to handle MMS notification", e)

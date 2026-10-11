@@ -3,6 +3,9 @@ package com.essage.app.inbox
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.core.data.ConversationItem
+import com.essage.core.data.ConversationPrefs
+import com.essage.core.intelligence.Intelligence
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
@@ -22,22 +25,36 @@ import kotlinx.coroutines.launch
 
 data class InboxUiState(
     val loading: Boolean = true,
+    /** The chip in effect (a chip that emptied out falls back to All). */
     val filter: InboxFilter = InboxFilter.All,
+    /** Chips worth showing: All plus every section with threads in it. */
+    val filters: List<InboxFilter> = listOf(InboxFilter.All),
+    /** Pinned threads matching [filter], in pin order. */
+    val pinned: List<InboxItem> = emptyList(),
+    /** Everything else matching [filter], newest first. */
     val items: List<InboxItem> = emptyList(),
-    /** When [items] were built; rows format their times against it. */
+    /** Archived threads, newest first (unfiltered). */
+    val archived: List<InboxItem> = emptyList(),
+    /** When the lists were built; rows format their times against it. */
     val now: Long = 0L,
 )
 
+private data class Classified(val pinned: List<InboxItem>, val inbox: List<InboxItem>, val archived: List<InboxItem>)
+
 /**
+ * Inbox and archive. Pins, archive and mutes come from core:data's [ConversationPrefs]; each
+ * thread is put into a smart section by [InboxClassifier] off the main thread.
+ *
  * @param commitScope outlives the screen, so a delete whose undo window closed still finishes
  * when the user has already moved on (the application scope).
  */
 class InboxViewModel(
     private val repository: MessagesRepository,
+    private val prefs: ConversationPrefs,
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
 ) : ViewModel() {
-    private val filter = MutableStateFlow(InboxFilter.All)
+    private val selectedFilter = MutableStateFlow(InboxFilter.All)
 
     /** Swiped away, undo still possible: hidden but not deleted yet. */
     private val pendingDeletes = MutableStateFlow<Set<Long>>(emptySet())
@@ -45,39 +62,89 @@ class InboxViewModel(
     /** Deleted, but the provider may not have reported it yet: kept hidden to avoid a flash. */
     private val deleted = MutableStateFlow<Set<Long>>(emptySet())
 
-    private val classified = repository.conversations()
-        .onEach { list ->
-            // Forget deletions once the provider no longer lists them.
-            val present = list.mapTo(HashSet()) { it.threadId }
-            deleted.update { ids -> ids.filterTo(HashSet()) { it in present } }
+    /** Moving between inbox and archive; hidden from the list they leave until the store agrees. */
+    private val archiving = MutableStateFlow<Set<Long>>(emptySet())
+    private val unarchiving = MutableStateFlow<Set<Long>>(emptySet())
+
+    private val cache = ClassificationCache()
+
+    private val classified = prefs.organize(repository.conversations())
+        .onEach { organized ->
+            cache.retain(organized.pinned.ids() + organized.inbox.ids() + organized.archived.ids())
         }
-        .map { list ->
-            list.map { InboxClassifier.classify(it, OtpDetector::detect, OtpDetector.POPUP_THRESHOLD) }
+        .map { organized ->
+            Classified(
+                pinned = organized.pinned.map(::toItem),
+                inbox = organized.inbox.map(::toItem),
+                archived = organized.archived.map(::toItem),
+            )
         }
         .flowOn(Dispatchers.Default)
         .catch { e ->
             Log.e(TAG, "Could not load conversations", e)
-            emit(emptyList())
+            emit(Classified(emptyList(), emptyList(), emptyList()))
         }
 
-    val state: StateFlow<InboxUiState> = combine(classified, filter, pendingDeletes, deleted) { items, f, pending, gone ->
-        val visible = if (pending.isEmpty() && gone.isEmpty()) {
-            items
-        } else {
-            items.filter { it.conversation.threadId !in pending && it.conversation.threadId !in gone }
-        }
+    private val hidden = combine(pendingDeletes, deleted, archiving, unarchiving) { pending, gone, toArchive, fromArchive ->
+        Hidden(pending + gone, toArchive, fromArchive)
+    }
+
+    val state: StateFlow<InboxUiState> = combine(classified, selectedFilter, hidden) { lists, selected, hide ->
+        forgetSettled(lists)
+        val pinned = lists.pinned.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
+        val inbox = lists.inbox.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
+        val archived = lists.archived.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromArchive }
+        val filters = InboxClassifier.available(pinned + inbox)
+        val filter = InboxClassifier.effective(selected, filters)
         InboxUiState(
             loading = false,
-            filter = f,
-            items = InboxClassifier.filter(visible, f),
+            filter = filter,
+            filters = filters,
+            pinned = InboxClassifier.filter(pinned, filter),
+            items = InboxClassifier.filter(inbox, filter),
+            archived = archived,
             now = System.currentTimeMillis(),
         )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
 
+    /**
+     * Drops optimistic entries once the lists they hide things from agree with them: deletions
+     * the provider no longer lists, moves that have landed. Judged against the same lists this
+     * state is built from, so a hidden thread never flashes back for a frame. A change here
+     * re-runs the state with identical lists, which then finds nothing more to drop.
+     */
+    private fun forgetSettled(lists: Classified) {
+        val archivedIds = lists.archived.mapTo(HashSet()) { it.threadId }
+        val present = HashSet<Long>(archivedIds).apply {
+            lists.pinned.mapTo(this) { it.threadId }
+            lists.inbox.mapTo(this) { it.threadId }
+        }
+        deleted.update { ids -> ids.filterTo(HashSet()) { it in present } }
+        archiving.update { ids -> ids.filterTo(HashSet()) { it in present && it !in archivedIds } }
+        unarchiving.update { ids -> ids.filterTo(HashSet()) { it in archivedIds } }
+    }
+
+    private fun List<ConversationItem>.ids(): Set<Long> = mapTo(HashSet()) { it.threadId }
+
+    private fun toItem(entry: ConversationItem): InboxItem {
+        val classification = cache.get(entry.conversation) { conversation ->
+            InboxClassifier.classify(conversation, OtpDetector::detect, OtpDetector.POPUP_THRESHOLD) { input ->
+                Intelligence.categorize(input).category
+            }
+        }
+        return InboxItem(
+            conversation = entry.conversation,
+            code = classification.code,
+            category = classification.category,
+            isPinned = entry.isPinned,
+            isMuted = entry.isMuted,
+        )
+    }
+
     fun setFilter(value: InboxFilter) {
-        filter.value = value
+        selectedFilter.value = value
     }
 
     /** Hides the thread at once; [commitDelete] or [undoDelete] decides its fate. */
@@ -97,6 +164,7 @@ class InboxViewModel(
         commitScope.launch {
             try {
                 repository.deleteThread(threadId)
+                prefs.forget(threadId)
                 onThreadDeleted(threadId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -106,9 +174,9 @@ class InboxViewModel(
         }
     }
 
-    /** Read <-> unread, the inbox swipe. */
+    /** Read <-> unread. */
     fun toggleRead(item: InboxItem) {
-        val threadId = item.conversation.threadId
+        val threadId = item.threadId
         val unread = item.conversation.unreadCount > 0
         viewModelScope.launch {
             try {
@@ -120,10 +188,41 @@ class InboxViewModel(
         }
     }
 
+    fun togglePin(item: InboxItem) {
+        write("Pin") { if (item.isPinned) prefs.unpin(item.threadId) else prefs.pin(item.threadId, item.addresses) }
+    }
+
+    /** Moves the thread to the archive at once (the list hides it before the store answers). */
+    fun archive(item: InboxItem) {
+        val threadId = item.threadId
+        archiving.update { it + threadId }
+        write("Archive", onError = { archiving.update { it - threadId } }) { prefs.archive(threadId, item.addresses) }
+    }
+
+    fun unarchive(item: InboxItem) {
+        val threadId = item.threadId
+        unarchiving.update { it + threadId }
+        write("Unarchive", onError = { unarchiving.update { it - threadId } }) { prefs.unarchive(threadId) }
+    }
+
+    private fun write(what: String, onError: () -> Unit = {}, block: suspend () -> Unit) {
+        commitScope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "$what failed", e)
+                onError()
+            }
+        }
+    }
+
     override fun onCleared() {
         // The screen is gone for good: whatever is still waiting on undo goes through.
         pendingDeletes.value.forEach(::commitDelete)
     }
+
+    private data class Hidden(val everywhere: Set<Long>, val fromInbox: Set<Long>, val fromArchive: Set<Long>)
 
     private companion object {
         const val TAG = "Inbox"

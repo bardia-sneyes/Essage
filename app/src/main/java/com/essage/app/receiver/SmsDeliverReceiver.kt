@@ -19,6 +19,11 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.appScope.launch(Dispatchers.IO) {
             try {
+                // Blocked senders are dropped before anything is stored, like the system does.
+                if (isBlocked { app.data.blocking.shouldDropSms(intent) }) {
+                    Log.i(TAG, "Dropped SMS from a blocked sender")
+                    return@launch
+                }
                 val sms = app.telephony.incoming.process(intent) ?: return@launch
                 app.incomingHandler.handle(sms)
             } catch (e: Exception) {

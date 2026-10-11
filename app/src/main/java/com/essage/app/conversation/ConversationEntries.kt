@@ -2,6 +2,7 @@ package com.essage.app.conversation
 
 import com.essage.app.util.Addresses
 import com.essage.app.util.TimeFormat
+import com.essage.core.intelligence.Extraction
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -24,6 +25,10 @@ sealed interface ConversationEntry {
         val showMeta: Boolean,
         /** In a group, the sender's name above the first incoming bubble of each run. */
         val sender: String? = null,
+        /** Key facts found in an incoming message (links, numbers, dates...), for links in the text. */
+        val extractions: List<Extraction> = emptyList(),
+        /** What the chips under an incoming message do. */
+        val chips: List<ChipAction> = emptyList(),
     ) : ConversationEntry {
         override val key: String get() = ConversationEntries.keyOf(message)
     }
@@ -49,6 +54,10 @@ object ConversationEntries {
         threshold: Float,
         zone: ZoneId = ZoneId.systemDefault(),
         senderLabel: ((String) -> String)? = null,
+        /** Finds key facts in an incoming message; null skips extraction. */
+        extract: ((Message) -> List<Extraction>)? = null,
+        /** Turns those facts into chip actions. */
+        chips: ((Message, List<Extraction>) -> List<ChipAction>)? = null,
     ): List<ConversationEntry> {
         val out = ArrayList<ConversationEntry>(messages.size + 8)
         var lastDay = Long.MIN_VALUE
@@ -82,7 +91,13 @@ object ConversationEntries {
                 null
             }
             val showMeta = endsRun || message.status == MessageStatus.Failed || message.status == MessageStatus.Sending
-            out += ConversationEntry.Bubble(message, code, showMeta, sender)
+            val found = if (extract != null && message.direction == Direction.Incoming && message.body.isNotBlank()) {
+                extract(message)
+            } else {
+                emptyList()
+            }
+            val actions = if (chips != null && found.isNotEmpty()) chips(message, found) else emptyList()
+            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions)
         }
         return out
     }

@@ -118,6 +118,10 @@ fun ConversationScreen(
             initialAttachments = if (withShared) PendingShare.take() else emptyList(),
             telephony = app.telephony,
             preferredSubscriptionId = { app.settings.current.preferredSubscriptionId },
+            prefs = app.data.conversations,
+            blocking = app.data.blocking,
+            scheduler = app.data.scheduled,
+            onThreadDeleted = app.notifier::cancelThread,
         )
     }
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -125,6 +129,18 @@ fun ConversationScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val sims by viewModel.sims.collectAsStateWithLifecycle()
     val subscriptionId by viewModel.subscriptionId.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val mutedUntil by viewModel.mutedUntil.collectAsStateWithLifecycle()
+    val blocked by viewModel.blocked.collectAsStateWithLifecycle()
+    val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
+    val replies by viewModel.replies.collectAsStateWithLifecycle()
+    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    var canScheduleExact by remember { mutableStateOf(true) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showMute by remember { mutableStateOf(false) }
+    var showBlock by remember { mutableStateOf(false) }
+    // Schedule the draft (id null) or move an already scheduled message.
+    var scheduling by remember { mutableStateOf<ScheduleTarget?>(null) }
     val simMarkers = remember(sims) { SimChoice.markers(sims) }
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
@@ -171,6 +187,7 @@ fun ConversationScreen(
         ActiveConversation.threadId = threadId
         viewModel.setVisible(true)
         viewModel.refreshSims()
+        canScheduleExact = viewModel.canScheduleExact()
         app.notifier.cancelThread(threadId)
         onPauseOrDispose {
             if (ActiveConversation.threadId == threadId) ActiveConversation.threadId = null
@@ -188,6 +205,36 @@ fun ConversationScreen(
         }
     }
 
+    LaunchedEffect(notice) {
+        val message = notice ?: return@LaunchedEffect
+        try {
+            snackbar.show(message)
+        } finally {
+            if (viewModel.notice.value == message) viewModel.clearNotice()
+        }
+    }
+
+    val onChip: (ChipAction) -> Unit = { chip ->
+        haptics.confirm()
+        when (val outcome = performChip(context, chip)) {
+            is ChipOutcome.Copied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                scope.launch { snackbar.show("Copied ${outcome.text}") }
+            }
+            is ChipOutcome.NoApp -> scope.launch { snackbar.show(outcome.message) }
+            ChipOutcome.Launched -> Unit
+        }
+    }
+    val requestSchedule: () -> Unit = {
+        if (viewModel.draft.isBlank() && viewModel.attachments.isEmpty()) {
+            scope.launch { snackbar.show("Type a message to schedule") }
+        } else {
+            scheduling = ScheduleTarget(id = null, currentMillis = null)
+        }
+    }
+    val showExactNotice = scheduled.isNotEmpty() && !canScheduleExact
+    // Rows below the newest message: the scheduled bubbles and their notice.
+    val trailingRows = scheduled.size + if (showExactNotice) 1 else 0
+
     val listState = rememberLazyListState()
     val newestKey = entries?.firstOrNull()?.key
     var focusPending by rememberSaveable { mutableStateOf(focusKey != null) }
@@ -199,14 +246,14 @@ fun ConversationScreen(
             val index = list.indexOfFirst { it.key == focusKey }
             if (index >= 0) {
                 // Bottom-anchored list: land a couple of rows above the bottom edge, not on it.
-                listState.scrollToItem((index - 2).coerceAtLeast(0))
+                listState.scrollToItem((index + trailingRows - 2).coerceAtLeast(0))
                 flashKey = focusKey
                 return@LaunchedEffect
             }
         }
         // Stay pinned to the newest message unless the user scrolled back through history.
         // An instant jump: the new bubble animates itself in from the composer.
-        if (newestKey != null && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
+        if (newestKey != null && listState.firstVisibleItemIndex <= 2 + trailingRows) listState.scrollToItem(0)
     }
     LaunchedEffect(flashKey) {
         if (flashKey != null) {
@@ -224,10 +271,15 @@ fun ConversationScreen(
             .background(EssageTheme.colors.background),
     ) {
         val members = if (header.addresses.isNotEmpty()) header.addresses.size else membersHint
+        val muteLabel = remember(mutedUntil) { MuteDuration.describe(mutedUntil, System.currentTimeMillis()) }
+        val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
         BackTopBar(
             title = header.title.ifEmpty { "Conversation" },
-            subtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title },
+            subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
             onBack = onBack,
+            actions = {
+                GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = { showMenu = true })
+            },
             leading = {
                 SharedElement(SharedKeys.monogram(threadId)) { shared ->
                     if (members > 1) {
@@ -239,6 +291,11 @@ fun ConversationScreen(
             },
             titleWrapper = { title -> SharedBounds(SharedKeys.title(threadId)) { shared -> title(shared) } },
         )
+
+        if (blocked) {
+            BlockedBanner(onUnblock = viewModel::unblock)
+        }
+        summary?.let { SummaryBlock(it) }
 
         Box(Modifier.weight(1f)) {
             val list = entries
@@ -258,6 +315,42 @@ fun ConversationScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.m),
             ) {
+                if (showExactNotice) {
+                    item(key = "exact-notice", contentType = "notice") {
+                        ExactAlarmNotice(
+                            onAllow = {
+                                val intent = viewModel.exactAlarmSettingsIntent()
+                                if (intent != null) {
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (e: ActivityNotFoundException) {
+                                        Log.w("Conversation", "No exact alarm settings", e)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+                // Newest first in this reversed list: the last to go out sits at the bottom.
+                items(
+                    items = scheduled.asReversed(),
+                    key = { "scheduled-" + it.id },
+                    contentType = { "scheduled" },
+                ) { message ->
+                    Box(Modifier.animateItem()) {
+                        ScheduledBubble(
+                            message = message,
+                            now = now,
+                            onSendNow = {
+                                haptics.confirm()
+                                viewModel.sendScheduledNow(message.id)
+                            },
+                            onEditTime = { scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
+                            onCancel = { viewModel.cancelScheduled(message.id) },
+                        )
+                    }
+                }
                 items(
                     items = list.orEmpty(),
                     key = { it.key },
@@ -301,6 +394,7 @@ fun ConversationScreen(
                                     if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
                                 },
                                 onDownload = { viewModel.download(entry.message) },
+                                onChip = onChip,
                             )
                         }
                     }
@@ -327,6 +421,64 @@ fun ConversationScreen(
             onSend = {
                 haptics.confirm()
                 viewModel.send()
+            },
+            onSchedule = requestSchedule,
+            replies = replies,
+            onReply = viewModel::useReply,
+        )
+    }
+
+    if (showMenu) {
+        ConversationMenu(
+            muted = mutedUntil != null,
+            canBlock = header.addresses.size == 1,
+            blocked = blocked,
+            onDismiss = { showMenu = false },
+            onSchedule = {
+                showMenu = false
+                requestSchedule()
+            },
+            onMute = {
+                showMenu = false
+                if (mutedUntil != null) viewModel.unmute() else showMute = true
+            },
+            onBlock = {
+                showMenu = false
+                if (blocked) viewModel.unblock() else showBlock = true
+            },
+        )
+    }
+
+    if (showMute) {
+        MuteDialog(
+            onDismiss = { showMute = false },
+            onPick = { duration ->
+                showMute = false
+                viewModel.mute(duration)
+            },
+        )
+    }
+
+    if (showBlock) {
+        BlockDialog(
+            address = header.addresses.firstOrNull().orEmpty(),
+            onDismiss = { showBlock = false },
+            onBlock = { delete ->
+                showBlock = false
+                viewModel.block(deleteThread = delete, onDeleted = onBack)
+            },
+        )
+    }
+
+    scheduling?.let { target ->
+        SchedulePickerDialog(
+            title = if (target.id == null) "Schedule message" else "Move scheduled message",
+            initialMillis = target.currentMillis,
+            onDismiss = { scheduling = null },
+            onPicked = { millis ->
+                scheduling = null
+                haptics.confirm()
+                if (target.id == null) viewModel.schedule(millis) else viewModel.reschedule(target.id, millis)
             },
         )
     }
@@ -413,6 +565,11 @@ private fun Composer(
     onNextSim: () -> Unit,
     canSend: Boolean,
     onSend: () -> Unit,
+    /** Long-press on Send: pick a time instead of sending now. */
+    onSchedule: () -> Unit,
+    /** Suggested replies to the latest incoming message; hidden once the user types. */
+    replies: List<String>,
+    onReply: (String) -> Unit,
 ) {
     val spacing = EssageTheme.spacing
     val count = remember(draft) { SmsCounter.count(draft) }
@@ -423,6 +580,19 @@ private fun Composer(
             .navigationBarsPadding()
             .imePadding(),
     ) {
+        if (replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = spacing.l, end = spacing.l, top = spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            ) {
+                replies.forEach { reply ->
+                    SuggestionChip(text = reply, onClick = { onReply(reply) })
+                }
+            }
+        }
         if (attachments.isNotEmpty()) {
             Row(
                 Modifier
@@ -491,6 +661,8 @@ private fun Composer(
                 enabled = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
                 // The screen plays a confirm haptic for a send instead of the generic press.
                 pressHaptic = false,
+                onLongClick = onSchedule,
+                onLongClickLabel = "Schedule",
             )
         }
     }

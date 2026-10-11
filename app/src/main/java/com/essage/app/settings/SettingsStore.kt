@@ -20,6 +20,8 @@ data class AppSettings(
     val autoDownloadMms: Boolean = true,
     /** SIM to send from when the thread has no history; -1 follows the system default. */
     val preferredSubscriptionId: Int = -1,
+    /** Put MMS pictures and video into backups (makes the file much bigger). */
+    val backupIncludeMedia: Boolean = false,
 )
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
@@ -47,6 +49,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_DELIVERY_REPORTS, next.deliveryReports)
             putBoolean(KEY_AUTO_DOWNLOAD_MMS, next.autoDownloadMms)
             putInt(KEY_PREFERRED_SUB, next.preferredSubscriptionId)
+            putBoolean(KEY_BACKUP_MEDIA, next.backupIncludeMedia)
         }
     }
 
@@ -64,6 +67,7 @@ class SettingsStore(context: Context) {
             deliveryReports = prefs.getBoolean(KEY_DELIVERY_REPORTS, defaults.deliveryReports),
             autoDownloadMms = prefs.getBoolean(KEY_AUTO_DOWNLOAD_MMS, defaults.autoDownloadMms),
             preferredSubscriptionId = prefs.getInt(KEY_PREFERRED_SUB, defaults.preferredSubscriptionId),
+            backupIncludeMedia = prefs.getBoolean(KEY_BACKUP_MEDIA, defaults.backupIncludeMedia),
         )
     }
 
@@ -76,5 +80,6 @@ class SettingsStore(context: Context) {
         const val KEY_DELIVERY_REPORTS = "delivery_reports"
         const val KEY_AUTO_DOWNLOAD_MMS = "auto_download_mms"
         const val KEY_PREFERRED_SUB = "preferred_subscription_id"
+        const val KEY_BACKUP_MEDIA = "backup_include_media"
     }
 }

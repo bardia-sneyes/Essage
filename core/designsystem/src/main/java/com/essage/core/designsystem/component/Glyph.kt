@@ -27,6 +27,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 enum class GlyphType {
     Plus, Back, Send, Settings, Close, Check, Image, Share,
     Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
+    More, Clock, Mute, Block,
 }
 
 @Composable
@@ -167,6 +168,38 @@ fun Glyph(
                 line(5f, 20f, 19f, 20f)
                 line(19f, 20f, 19f, 9f)
                 line(10f, 13f, 14f, 13f)
+            }
+            GlyphType.More -> {
+                knob(5f, 12f)
+                knob(12f, 12f)
+                knob(19f, 12f)
+            }
+            GlyphType.Clock -> {
+                // A square face: the hands are the only thing that says "time".
+                line(4f, 4f, 20f, 4f)
+                line(20f, 4f, 20f, 20f)
+                line(20f, 20f, 4f, 20f)
+                line(4f, 20f, 4f, 4f)
+                line(12f, 12f, 12f, 7f)
+                line(12f, 12f, 16f, 12f)
+            }
+            GlyphType.Mute -> {
+                // A speaker with a hard X beside it.
+                line(3f, 9f, 7f, 9f)
+                line(7f, 9f, 12f, 5f)
+                line(12f, 5f, 12f, 19f)
+                line(12f, 19f, 7f, 15f)
+                line(7f, 15f, 3f, 15f)
+                line(3f, 15f, 3f, 9f)
+                line(15f, 9f, 21f, 15f)
+                line(21f, 9f, 15f, 15f)
+            }
+            GlyphType.Block -> {
+                line(4f, 4f, 20f, 4f)
+                line(20f, 4f, 20f, 20f)
+                line(20f, 20f, 4f, 20f)
+                line(4f, 20f, 4f, 4f)
+                line(6f, 18f, 18f, 6f)
             }
         }
     }

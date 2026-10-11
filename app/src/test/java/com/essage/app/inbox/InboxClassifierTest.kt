@@ -1,5 +1,7 @@
 package com.essage.app.inbox
 
+import com.essage.core.intelligence.MessageCategory
+import com.essage.core.intelligence.MessageInput
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Recipient
@@ -14,55 +16,138 @@ class InboxClassifierTest {
         Regex("\\b\\d{6}\\b").find(body)?.let { OtpMatch(it.value, if ("code" in body) 0.9f else 0.3f, it.range.first, it.range.last + 1) }
     }
 
-    private fun conversation(address: String, snippet: String, name: String? = null) = Conversation(
-        threadId = 1L,
-        recipients = listOf(Recipient(address, name, null)),
+    /** Records what it was asked and answers by keyword. */
+    private val seen = ArrayList<MessageInput>()
+    private val fakeCategorizer: (MessageInput) -> MessageCategory = { input ->
+        seen += input
+        when {
+            "SALE" in input.body.uppercase() -> MessageCategory.Promotion
+            "WIN" in input.body.uppercase() -> MessageCategory.Spam
+            "DEBITED" in input.body.uppercase() -> MessageCategory.Transaction
+            else -> MessageCategory.Personal
+        }
+    }
+
+    private fun conversation(
+        address: String,
+        snippet: String,
+        name: String? = null,
+        threadId: Long = 1L,
+        date: Long = 0L,
+        others: List<String> = emptyList(),
+    ) = Conversation(
+        threadId = threadId,
+        recipients = listOf(Recipient(address, name, null)) + others.map { Recipient(it, null, null) },
         snippet = snippet,
-        dateMillis = 0L,
+        dateMillis = date,
         unreadCount = 0,
     )
 
-    @Test
-    fun confidentCodeIsOtpNotPersonal() {
-        val item = InboxClassifier.classify(conversation("+15550100", "Your code is 482913"), fakeDetector, 0.6f)
-        assertEquals("482913", item.code)
-        assertFalse(item.personal)
+    private fun classify(c: Conversation) = InboxClassifier.classify(c, fakeDetector, 0.6f, fakeCategorizer)
+
+    private fun item(c: Conversation, pinned: Boolean = false): InboxItem {
+        val result = classify(c)
+        return InboxItem(c, result.code, result.category, isPinned = pinned)
     }
 
     @Test
-    fun lowConfidenceIsIgnored() {
-        val item = InboxClassifier.classify(conversation("+15550100", "Order 482913 shipped"), fakeDetector, 0.6f)
-        assertNull(item.code)
-        assertTrue(item.personal)
+    fun confidentCodeIsOtpWithoutAskingTheCategorizer() {
+        val result = classify(conversation("+15550100", "Your code is 482913"))
+        assertEquals("482913", result.code)
+        assertEquals(MessageCategory.Otp, result.category)
+        assertTrue(seen.isEmpty())
     }
 
     @Test
-    fun alphanumericSenderIsNotPersonal() {
-        assertFalse(InboxClassifier.classify(conversation("BANK", "Hello"), fakeDetector, 0.6f).personal)
-        assertFalse(InboxClassifier.classify(conversation("72345", "Hello"), fakeDetector, 0.6f).personal)
+    fun lowConfidenceCodeFallsBackToCategorizer() {
+        val result = classify(conversation("+15550100", "Order 482913 shipped"))
+        assertNull(result.code)
+        assertEquals(MessageCategory.Personal, result.category)
     }
 
     @Test
-    fun savedContactIsPersonal() {
-        assertTrue(InboxClassifier.classify(conversation("BANK", "Hi", name = "My Bank"), fakeDetector, 0.6f).personal)
+    fun categorizerSeesSnippetSenderAndContactFlag() {
+        classify(conversation("BANK", "Hi", name = "My Bank", date = 42L))
+        val input = seen.single()
+        assertEquals("Hi", input.body)
+        assertEquals("BANK", input.sender)
+        assertTrue(input.senderIsContact)
+        assertEquals(42L, input.timestampMillis)
+
+        seen.clear()
+        classify(conversation("SHOP", "Big sale"))
+        assertFalse(seen.single().senderIsContact)
     }
 
     @Test
-    fun filters() {
+    fun groupsArePersonal() {
+        val result = classify(conversation("+15550100", "Big sale", others = listOf("+15550101")))
+        assertEquals(MessageCategory.Personal, result.category)
+    }
+
+    @Test
+    fun allHidesSpamUnlessPinned() {
+        val spam = item(conversation("+15550199", "You WIN a prize", threadId = 2))
+        val pinnedSpam = item(conversation("+15550198", "You WIN again", threadId = 3), pinned = true)
+        val friend = item(conversation("+15550101", "See you", threadId = 4))
+        val items = listOf(spam, pinnedSpam, friend)
+        assertEquals(listOf(pinnedSpam, friend), InboxClassifier.filter(items, InboxFilter.All))
+        assertEquals(listOf(spam, pinnedSpam), InboxClassifier.filter(items, InboxFilter.Spam))
+        assertEquals(listOf(friend), InboxClassifier.filter(items, InboxFilter.Personal))
+    }
+
+    @Test
+    fun filtersBySection() {
         val items = listOf(
-            InboxClassifier.classify(conversation("+15550100", "Your code is 482913"), fakeDetector, 0.6f),
-            InboxClassifier.classify(conversation("+15550101", "See you"), fakeDetector, 0.6f),
-            InboxClassifier.classify(conversation("SHOP", "Sale"), fakeDetector, 0.6f),
+            item(conversation("+15550100", "Your code is 482913", threadId = 1)),
+            item(conversation("+15550101", "See you", threadId = 2)),
+            item(conversation("SHOP", "Sale", threadId = 3)),
+            item(conversation("BANK", "Debited 50", threadId = 4)),
         )
-        assertEquals(3, InboxClassifier.filter(items, InboxFilter.All).size)
+        assertEquals(4, InboxClassifier.filter(items, InboxFilter.All).size)
         assertEquals(1, InboxClassifier.filter(items, InboxFilter.Personal).size)
         assertEquals(1, InboxClassifier.filter(items, InboxFilter.Codes).size)
+        assertEquals(1, InboxClassifier.filter(items, InboxFilter.Promotions).size)
+        assertEquals(1, InboxClassifier.filter(items, InboxFilter.Transactions).size)
+        assertEquals(0, InboxClassifier.filter(items, InboxFilter.Deliveries).size)
     }
 
     @Test
-    fun likelyPerson() {
-        assertTrue(InboxClassifier.isLikelyPerson("+1 (555) 010-0100"))
-        assertFalse(InboxClassifier.isLikelyPerson("12345"))
-        assertFalse(InboxClassifier.isLikelyPerson("AMAZON"))
+    fun onlyChipsWithItemsAreAvailable() {
+        val items = listOf(
+            item(conversation("SHOP", "Sale", threadId = 1)),
+            item(conversation("+15550199", "WIN", threadId = 2)),
+        )
+        assertEquals(
+            listOf(InboxFilter.All, InboxFilter.Promotions, InboxFilter.Spam),
+            InboxClassifier.available(items),
+        )
+        assertEquals(listOf(InboxFilter.All), InboxClassifier.available(emptyList()))
+    }
+
+    @Test
+    fun emptiedChipFallsBackToAll() {
+        val available = listOf(InboxFilter.All, InboxFilter.Personal)
+        assertEquals(InboxFilter.Personal, InboxClassifier.effective(InboxFilter.Personal, available))
+        assertEquals(InboxFilter.All, InboxClassifier.effective(InboxFilter.Spam, available))
+    }
+
+    @Test
+    fun cacheReclassifiesOnlyWhenTheLatestMessageChanges() {
+        val cache = ClassificationCache()
+        var calls = 0
+        val compute: (Conversation) -> Classification = {
+            calls++
+            classify(it)
+        }
+        val first = conversation("+15550101", "See you", threadId = 7, date = 100)
+        cache.get(first, compute)
+        cache.get(first.copy(unreadCount = 3), compute)
+        assertEquals(1, calls)
+        val newer = first.copy(snippet = "Big sale", dateMillis = 200)
+        assertEquals(MessageCategory.Promotion, cache.get(newer, compute).category)
+        assertEquals(2, calls)
+        cache.retain(emptySet())
+        assertEquals(0, cache.size)
     }
 }

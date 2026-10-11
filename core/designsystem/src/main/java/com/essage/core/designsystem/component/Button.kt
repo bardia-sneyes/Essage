@@ -3,7 +3,8 @@ package com.essage.core.designsystem.component
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ enum class EssageButtonStyle { Solid, Accent, Outline }
  * A slab with a hard offset shadow. Pressing pushes the slab down onto its shadow on a spring,
  * so it reacts instantly and can be released mid-way.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EssageButton(
     text: String,
@@ -45,6 +47,9 @@ fun EssageButton(
     leading: (@Composable () -> Unit)? = null,
     /** False when the caller plays a more specific haptic itself (e.g. confirm on send). */
     pressHaptic: Boolean = true,
+    /** A secondary action on long-press (e.g. schedule instead of send); [onLongClickLabel] names it. */
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val colors = EssageTheme.colors
     val stroke = EssageTheme.stroke
@@ -74,11 +79,18 @@ fun EssageButton(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.4f)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick?.let { action ->
+                    {
+                        haptics.longPress()
+                        action()
+                    }
+                },
             ) {
                 if (pressHaptic) haptics.press()
                 onClick()

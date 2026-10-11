@@ -25,6 +25,8 @@ fun Tag(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     accent: Boolean = false,
+    /** A quiet warning: danger ink and frame, no fill (e.g. likely spam). */
+    danger: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = EssageTheme.colors
@@ -42,6 +44,7 @@ fun Tag(
         targetValue = when {
             selected -> colors.background
             accent -> colors.onAccent
+            danger -> colors.danger
             else -> colors.content
         },
         animationSpec = EssageMotion.snappy(),
@@ -62,7 +65,7 @@ fun Tag(
         modifier = modifier
             .then(clickable)
             .background(fill)
-            .border(EssageTheme.stroke.regular, colors.line)
+            .border(EssageTheme.stroke.regular, if (danger && !selected) colors.danger else colors.line)
             .padding(horizontal = EssageTheme.spacing.m, vertical = EssageTheme.spacing.s),
     )
 }

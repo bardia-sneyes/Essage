@@ -53,6 +53,8 @@ import com.essage.core.telephony.SimCard
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenCatalog: () -> Unit,
+    onOpenBlocked: () -> Unit,
+    onOpenScheduled: () -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -198,7 +200,22 @@ fun SettingsScreen(
                 }
             }
             item {
-                Section(4, "Default app") {
+                Section(4, "Privacy & later") {
+                    LinkRow(title = "Blocked numbers", onClick = onOpenBlocked)
+                    LinkRow(title = "Scheduled messages", onClick = onOpenScheduled)
+                }
+            }
+            item {
+                Section(5, "Backup & restore") {
+                    BackupSection(
+                        controller = app.backup,
+                        includeMedia = settings.backupIncludeMedia,
+                        onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
+                    )
+                }
+            }
+            item {
+                Section(6, "Default app") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
                         Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault)
                         Text(
@@ -217,7 +234,7 @@ fun SettingsScreen(
                 }
             }
             item {
-                Section(5, "About") {
+                Section(7, "About") {
                     LinkRow(title = "Design system", onClick = onOpenCatalog)
                     Text(
                         text = "ESSAGE $version",

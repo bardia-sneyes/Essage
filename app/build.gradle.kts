@@ -57,6 +57,8 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:otp"))
     implementation(project(":core:telephony"))
+    implementation(project(":core:data"))
+    implementation(project(":core:intelligence"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

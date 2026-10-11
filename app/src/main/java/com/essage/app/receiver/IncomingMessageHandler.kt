@@ -13,7 +13,13 @@ import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What happens after a text is stored: OTP popup, code notification or message notification. */
+/**
+ * What happens after a text is stored: OTP popup, code notification or message notification.
+ *
+ * Muted threads: no message notification at all. A one-time code is still surfaced (it is
+ * time-critical and the user asked for it): the popup shows as usual and the code notification
+ * is posted silently.
+ */
 class IncomingMessageHandler(private val app: EssageApp) {
 
     suspend fun handle(sms: IncomingSms) {
@@ -25,9 +31,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
         val code = detectCode(sms)
         val onScreen = ActiveConversation.isShowing(sms.threadId)
+        val muted = isMuted(sms)
 
         if (code == null) {
-            if (!onScreen) app.notifier.showMessage(sms, sender)
+            if (!onScreen && !muted) app.notifier.showMessage(sms, sender)
             return
         }
 
@@ -43,10 +50,17 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 sms = sms,
                 sender = sender,
                 code = code.code,
-                silent = overlayShown,
+                silent = overlayShown || muted,
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
         }
+    }
+
+    private fun isMuted(sms: IncomingSms): Boolean = try {
+        app.data.conversations.isMuted(sms.threadId, sms.address)
+    } catch (e: Exception) {
+        Log.w(TAG, "Mute check failed", e)
+        false
     }
 
     private fun detectCode(sms: IncomingSms): OtpMatch? = try {

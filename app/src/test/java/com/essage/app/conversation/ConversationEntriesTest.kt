@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.core.intelligence.Extraction
+import com.essage.core.intelligence.ExtractionType
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -146,5 +148,28 @@ class ConversationEntriesTest {
             message(1, at(10, 9, 0), Direction.Incoming),
         ).filterIsInstance<ConversationEntry.Bubble>()
         assertNull(entries[0].sender)
+    }
+
+    @Test
+    fun extractionsAndChipsOnlyOnIncomingText() {
+        val asked = ArrayList<Long>()
+        val entries = ConversationEntries.build(
+            messages = listOf(
+                message(1, at(10, 9, 0), Direction.Incoming, body = "Pay $5"),
+                message(2, at(10, 9, 1), Direction.Outgoing, body = "Pay $6"),
+            ),
+            detect = detector,
+            threshold = 0.6f,
+            zone = zone,
+            extract = { m ->
+                asked += m.id
+                listOf(Extraction(ExtractionType.Amount, "$5", "5", 4, 6))
+            },
+            chips = { _, found -> found.map { ChipAction.Copy("Copy ${it.text}", it.text) } },
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertEquals(listOf(1L), asked)
+        assertEquals(listOf(ChipAction.Copy("Copy $5", "$5")), entries[0].chips)
+        assertEquals(1, entries[0].extractions.size)
+        assertTrue(entries[1].chips.isEmpty())
     }
 }
