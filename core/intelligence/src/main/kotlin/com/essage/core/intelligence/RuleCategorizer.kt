@@ -44,7 +44,7 @@ class RuleCategorizer(
         val automated = kind.isAutomated
 
         // ------------------------------------------------------------ spam
-        val spam = spamScore(t, extractions, kind)
+        val spam = if (input.spamRules) spamScore(t, extractions, kind) else null
         if (spam != null) return spam
 
         // ------------------------------------------------------------ machine categories

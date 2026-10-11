@@ -5,7 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.core.data.ConversationItem
 import com.essage.core.data.ConversationPrefs
+import com.essage.core.data.SpamLists
 import com.essage.core.intelligence.Intelligence
+import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
@@ -51,6 +54,7 @@ private data class Classified(val pinned: List<InboxItem>, val inbox: List<Inbox
 class InboxViewModel(
     private val repository: MessagesRepository,
     private val prefs: ConversationPrefs,
+    private val spam: SpamLists,
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
 ) : ViewModel() {
@@ -68,15 +72,23 @@ class InboxViewModel(
 
     private val cache = ClassificationCache()
 
-    private val classified = prefs.organize(repository.conversations())
-        .onEach { organized ->
+    /** A new filter (any list edit) re-classifies every thread at once. */
+    private val spamFilter = spam.changes()
+        .map { it.filter }
+        .catch { e ->
+            Log.w(TAG, "Could not read the spam lists", e)
+            emit(SpamFilter.EMPTY)
+        }
+
+    private val classified = combine(prefs.organize(repository.conversations()), spamFilter, ::Pair)
+        .onEach { (organized, _) ->
             cache.retain(organized.pinned.ids() + organized.inbox.ids() + organized.archived.ids())
         }
-        .map { organized ->
+        .map { (organized, filter) ->
             Classified(
-                pinned = organized.pinned.map(::toItem),
-                inbox = organized.inbox.map(::toItem),
-                archived = organized.archived.map(::toItem),
+                pinned = organized.pinned.map { toItem(it, filter) },
+                inbox = organized.inbox.map { toItem(it, filter) },
+                archived = organized.archived.map { toItem(it, filter) },
             )
         }
         .flowOn(Dispatchers.Default)
@@ -128,11 +140,16 @@ class InboxViewModel(
 
     private fun List<ConversationItem>.ids(): Set<Long> = mapTo(HashSet()) { it.threadId }
 
-    private fun toItem(entry: ConversationItem): InboxItem {
-        val classification = cache.get(entry.conversation) { conversation ->
-            InboxClassifier.classify(conversation, OtpDetector::detect, OtpDetector.POPUP_THRESHOLD) { input ->
-                Intelligence.categorize(input).category
-            }
+    private fun toItem(entry: ConversationItem, filter: SpamFilter): InboxItem {
+        val classification = cache.get(entry.conversation, filter) { conversation ->
+            InboxClassifier.classify(
+                conversation = conversation,
+                detect = OtpDetector::detect,
+                threshold = OtpDetector.POPUP_THRESHOLD,
+                // The filter this pass is keyed by, around the installed rules.
+                categorize = { input -> filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category },
+                spam = filter,
+            )
         }
         return InboxItem(
             conversation = entry.conversation,
@@ -141,6 +158,18 @@ class InboxViewModel(
             isPinned = entry.isPinned,
             isMuted = entry.isMuted,
         )
+    }
+
+    /** "Report spam": the sender goes on the spam numbers list; the inbox re-sorts on its own. */
+    fun reportSpam(item: InboxItem) {
+        val address = item.addresses.singleOrNull() ?: return
+        write("Report spam") { spam.reportSpam(address) }
+    }
+
+    /** "Not spam": the sender goes on the allow list and off the spam numbers list. */
+    fun markNotSpam(item: InboxItem) {
+        val address = item.addresses.singleOrNull() ?: return
+        write("Not spam") { spam.markNotSpam(address) }
     }
 
     fun setFilter(value: InboxFilter) {

@@ -6,6 +6,9 @@ import com.essage.app.ActiveConversation
 import com.essage.app.EssageApp
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.util.copySensitive
+import com.essage.core.intelligence.Intelligence
+import com.essage.core.intelligence.MessageCategory
+import com.essage.core.intelligence.MessageInput
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.IncomingSms
@@ -19,6 +22,9 @@ import kotlinx.coroutines.withContext
  * Muted threads: no message notification at all. A one-time code is still surfaced (it is
  * time-critical and the user asked for it): the popup shows as usual and the code notification
  * is posted silently.
+ *
+ * Spam (by the rules or the user's spam lists): no notification and no popup, unless
+ * "Notify for spam" is on; then it is an ordinary message notification.
  */
 class IncomingMessageHandler(private val app: EssageApp) {
 
@@ -29,7 +35,11 @@ class IncomingMessageHandler(private val app: EssageApp) {
             Log.w(TAG, "Contact lookup failed", e)
             Recipient(sms.address, displayName = null, photoUri = null)
         }
-        val code = detectCode(sms)
+        // Spam (the rules or the user's spam lists) arrives silently unless the user asked otherwise.
+        // A real one-time code is never spam unless its sender is on the spam numbers list.
+        val spam = isSpam(sms, sender)
+        if (spam && !app.settings.current.notifySpam) return
+        val code = if (spam) null else detectCode(sms)
         val onScreen = ActiveConversation.isShowing(sms.threadId)
         val muted = isMuted(sms)
 
@@ -60,6 +70,19 @@ class IncomingMessageHandler(private val app: EssageApp) {
         app.data.conversations.isMuted(sms.threadId, sms.address)
     } catch (e: Exception) {
         Log.w(TAG, "Mute check failed", e)
+        false
+    }
+
+    private fun isSpam(sms: IncomingSms, sender: Recipient): Boolean = try {
+        val input = MessageInput(
+            body = sms.body,
+            sender = sms.address,
+            senderIsContact = sender.displayName != null,
+            timestampMillis = sms.dateMillis,
+        )
+        Intelligence.categorize(input).category == MessageCategory.Spam
+    } catch (e: Exception) {
+        Log.w(TAG, "Spam check failed", e)
         false
     }
 

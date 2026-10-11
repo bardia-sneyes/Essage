@@ -54,6 +54,12 @@ class BackupFormatTest {
             PrefRecord("bank", null, 20, null),
         ),
         blocked = listOf("+15550100100", "SPAM-CO"),
+        spam = BackupSpam(
+            words = listOf("you have won", "برنده شدید", "Crypto \"Doubler\""),
+            removedDefaults = listOf("tax refund"),
+            senders = listOf(SpamSenderRecord("+98990", isPrefix = true), SpamSenderRecord("PROMO-CO", isPrefix = false)),
+            allowed = listOf(SpamSenderRecord("+15551234567", isPrefix = false)),
+        ),
     )
     private val sms = listOf(
         SmsRecord("+15550100199", "Hello \"world\" é你😀\n2nd line", 1_000, 900, type = 1, read = false, seen = true, status = -1, serviceCenter = "+1555000", protocol = 0),
@@ -133,6 +139,27 @@ class BackupFormatTest {
         val back = read(json)
         assertEquals(5L, back.header?.createdAtMillis)
         assertEquals(SmsRecord("1", "b", 7, type = 2), back.sms.single())
+    }
+
+    @Test
+    fun `backups from before the spam lists have no spam section`() {
+        val json = """
+            {"format":"essage-backup","version":1,"createdAt":5,
+             "prefs":{"conversations":[],"blocked":["X"]},"sms":[]}
+        """.trimIndent()
+        val back = read(json)
+        assertEquals(BackupPrefs(blocked = listOf("X"), spam = null), back.prefs)
+    }
+
+    @Test
+    fun `spam section with missing or unknown fields is read leniently`() {
+        val json = """
+            {"format":"essage-backup","version":1,
+             "prefs":{"spam":{"words":["a"],"senders":[{"pattern":"1400","prefix":true,"note":1},{"prefix":false}],"later":[]}},
+             "sms":[]}
+        """.trimIndent()
+        val back = read(json)
+        assertEquals(BackupSpam(words = listOf("a"), senders = listOf(SpamSenderRecord("1400", true))), back.prefs?.spam)
     }
 
     @Test

@@ -22,6 +22,8 @@ data class AppSettings(
     val preferredSubscriptionId: Int = -1,
     /** Put MMS pictures and video into backups (makes the file much bigger). */
     val backupIncludeMedia: Boolean = false,
+    /** Post notifications for texts judged spam on arrival (off: they arrive silently). */
+    val notifySpam: Boolean = false,
 )
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
@@ -50,6 +52,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_AUTO_DOWNLOAD_MMS, next.autoDownloadMms)
             putInt(KEY_PREFERRED_SUB, next.preferredSubscriptionId)
             putBoolean(KEY_BACKUP_MEDIA, next.backupIncludeMedia)
+            putBoolean(KEY_NOTIFY_SPAM, next.notifySpam)
         }
     }
 
@@ -68,6 +71,7 @@ class SettingsStore(context: Context) {
             autoDownloadMms = prefs.getBoolean(KEY_AUTO_DOWNLOAD_MMS, defaults.autoDownloadMms),
             preferredSubscriptionId = prefs.getInt(KEY_PREFERRED_SUB, defaults.preferredSubscriptionId),
             backupIncludeMedia = prefs.getBoolean(KEY_BACKUP_MEDIA, defaults.backupIncludeMedia),
+            notifySpam = prefs.getBoolean(KEY_NOTIFY_SPAM, defaults.notifySpam),
         )
     }
 
@@ -81,5 +85,6 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_DOWNLOAD_MMS = "auto_download_mms"
         const val KEY_PREFERRED_SUB = "preferred_subscription_id"
         const val KEY_BACKUP_MEDIA = "backup_include_media"
+        const val KEY_NOTIFY_SPAM = "notify_spam"
     }
 }

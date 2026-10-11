@@ -152,6 +152,7 @@ fun ConversationScreen(
             preferredSubscriptionId = { app.settings.current.preferredSubscriptionId },
             prefs = app.data.conversations,
             blocking = app.data.blocking,
+            spam = app.data.spam,
             scheduler = app.data.scheduled,
             onThreadDeleted = app.notifier::cancelThread,
         )
@@ -164,6 +165,7 @@ fun ConversationScreen(
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val mutedUntil by viewModel.mutedUntil.collectAsStateWithLifecycle()
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
+    val isSpam by viewModel.isSpam.collectAsStateWithLifecycle()
     val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
     val replies by viewModel.replies.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
@@ -384,6 +386,11 @@ fun ConversationScreen(
             onBlock = {
                 showMenu = false
                 if (blocked) viewModel.unblock() else showBlock = true
+            },
+            isSpam = isSpam,
+            onSpam = {
+                showMenu = false
+                viewModel.toggleSpam()
             },
         )
     }

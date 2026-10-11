@@ -13,7 +13,7 @@ data class ImportResult(
     val duplicatesSkipped: Int,
     /** Rows the provider refused. */
     val failed: Int,
-    /** Pinned / archived / muted conversations and blocked senders taken from the backup. */
+    /** Pinned / archived / muted conversations, blocked senders and spam list entries taken from the backup. */
     val prefsRestored: Int,
 )
 
@@ -30,7 +30,7 @@ interface Backup {
 
     /**
      * Writes every SMS, and with [includeMms] every sent/received MMS (text, addresses, subject),
-     * plus conversation flags and blocked senders. MMS media is included only with
+     * plus conversation flags, blocked senders and the spam lists. MMS media is included only with
      * [includeAttachments] (makes the file much bigger).
      * @param progress (messages written, total messages)
      */

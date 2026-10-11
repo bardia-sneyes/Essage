@@ -84,6 +84,7 @@ internal fun inboxViewModel(): InboxViewModel {
         InboxViewModel(
             repository = app.telephony.repository,
             prefs = app.data.conversations,
+            spam = app.data.spam,
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::cancelThread,
         )
@@ -158,6 +159,7 @@ fun InboxScreen(
     val actions = rememberThreadActions(viewModel, snackbar)
     var menuFor by remember { mutableStateOf<InboxItem?>(null) }
     var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
+    val scope = rememberCoroutineScope()
     InboxContent(
         state = state,
         snackbar = snackbar,
@@ -193,6 +195,13 @@ fun InboxScreen(
                 menuFor = null
                 pendingDelete = item
             },
+            onSpam = if (item.conversation.isGroup) null else ({
+                menuFor = null
+                if (item.isSpam) viewModel.markNotSpam(item) else viewModel.reportSpam(item)
+                scope.launch {
+                    snackbar.show(if (item.isSpam) "${item.conversation.title} is not spam" else "Moved ${item.conversation.title} to spam")
+                }
+            }),
         )
     }
 

@@ -31,6 +31,7 @@ internal class ProviderBackup(
     context: Context,
     private val prefs: SqlConversationPrefs,
     private val blocking: SystemBlocking,
+    private val spam: SqlSpamLists,
     private val telephony: () -> Telephony,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : Backup {
@@ -94,7 +95,7 @@ internal class ProviderBackup(
             .map { PrefRecord(it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis) }
         val blocked = (blocking.systemList() + blocking.localAddresses())
             .distinctBy { ParticipantKey.normalize(it) }
-        return BackupPrefs(conversations, blocked)
+        return BackupPrefs(conversations, blocked, spam.backup())
     }
 
     private fun openForWriting(uri: Uri): OutputStream = try {
@@ -398,7 +399,8 @@ internal class ProviderBackup(
         } catch (e: Exception) {
             Log.w(TAG, "Could not match restored conversation flags yet", e)
         }
-        return backup.conversations.size + restoredBlocks
+        val restoredSpam = backup.spam?.let { spam.restore(it) } ?: 0
+        return backup.conversations.size + restoredBlocks + restoredSpam
     }
 
     private fun existingSmsKeys(into: DuplicateSet) {

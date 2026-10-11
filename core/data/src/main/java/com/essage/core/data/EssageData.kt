@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Entry point of core:data: local state the system provider has no place for (pinned, archived,
- * muted conversations; locally blocked senders; scheduled messages) and backup / restore.
+ * muted conversations; locally blocked senders; spam lists; scheduled messages) and backup / restore.
  * One instance per process; [create] is cheap and safe from any thread (nothing is read from
  * disk until first use).
  */
@@ -25,14 +25,18 @@ class EssageData private constructor(context: Context) {
 
     private val prefsImpl = SqlConversationPrefs(database)
     private val blockingImpl = SystemBlocking(appContext, database)
+    private val spamImpl = SqlSpamLists(database)
 
     val conversations: ConversationPrefs get() = prefsImpl
 
     val blocking: Blocking get() = blockingImpl
 
+    /** Spam words, spam senders and the "not spam" list. */
+    val spam: SpamLists get() = spamImpl
+
     val scheduled: ScheduledMessages = AlarmScheduledMessages(appContext, database, telephony)
 
-    val backup: Backup = ProviderBackup(appContext, prefsImpl, blockingImpl, telephony)
+    val backup: Backup = ProviderBackup(appContext, prefsImpl, blockingImpl, spamImpl, telephony)
 
     companion object {
         @Volatile private var instance: EssageData? = null

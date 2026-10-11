@@ -315,9 +315,14 @@ internal fun ThreadActionsDialog(
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
     archived: Boolean,
+    /** "Report spam" or "Not spam" for one-to-one threads; null hides it. */
+    onSpam: (() -> Unit)? = null,
 ) {
     val unread = item.conversation.unreadCount > 0
     EssageDialog(title = item.conversation.title, onDismiss = onDismiss) {
+        if (onSpam != null) {
+            EssageButton(text = if (item.isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)
+        }
         EssageButton(text = "Delete", style = EssageButtonStyle.Outline, onClick = onDelete)
         EssageButton(text = if (archived) "Unarchive" else "Archive", style = EssageButtonStyle.Outline, onClick = onToggleArchive)
         EssageButton(text = if (unread) "Mark read" else "Mark unread", style = EssageButtonStyle.Outline, onClick = onToggleRead)

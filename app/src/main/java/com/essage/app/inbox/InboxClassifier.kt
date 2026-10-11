@@ -2,6 +2,7 @@ package com.essage.app.inbox
 
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
 
@@ -37,9 +38,12 @@ data class InboxItem(
 }
 
 /**
- * Rules-first sorting of threads into inbox sections. Pure: the OTP detector and the
- * categorizer are passed in. Threads are judged from their snippet (the latest message) and
- * sender, which is cheap enough to run over the whole inbox on every change.
+ * Rules-first sorting of threads into inbox sections. Pure: the OTP detector, the categorizer
+ * and the user's spam lists are passed in. Threads are judged from their snippet (the latest
+ * message) and sender, which is cheap enough to run over the whole inbox on every change.
+ *
+ * A sender on the spam numbers list (and not on the allow list) is spam even when the snippet
+ * reads like a one-time code; the spam words and the allow list are applied by `categorize`.
  */
 object InboxClassifier {
 
@@ -48,10 +52,13 @@ object InboxClassifier {
         detect: (String, String?) -> OtpMatch?,
         threshold: Float,
         categorize: (MessageInput) -> MessageCategory,
+        spam: SpamFilter = SpamFilter.EMPTY,
     ): Classification {
         val sender = conversation.recipients.firstOrNull()?.address
-        val code = detect(conversation.snippet, sender)?.takeIf { it.confidence >= threshold }?.code
+        val listed = !conversation.isGroup && spam.allowedEntry(sender) == null && spam.listedEntry(sender) != null
+        val code = if (listed) null else detect(conversation.snippet, sender)?.takeIf { it.confidence >= threshold }?.code
         val category = when {
+            listed -> MessageCategory.Spam
             code != null -> MessageCategory.Otp
             // A group MMS is people talking; services never text a group.
             conversation.isGroup -> MessageCategory.Personal
@@ -91,17 +98,24 @@ object InboxClassifier {
 
 /**
  * Remembers classifications by thread id and latest message time, so only threads with a new
- * message are classified again. Not thread-safe: use it from one coroutine.
+ * message are classified again. [get]'s `rules` is whatever else the result depends on (the
+ * spam lists): a different instance re-classifies every thread. Not thread-safe: use it from
+ * one coroutine.
  */
 class ClassificationCache {
-    private val entries = HashMap<Long, Pair<Long, Classification>>()
+    private class Entry(val dateMillis: Long, val rules: Any?, val value: Classification)
+
+    private val entries = HashMap<Long, Entry>()
 
     val size: Int get() = entries.size
 
-    fun get(conversation: Conversation, compute: (Conversation) -> Classification): Classification {
+    fun get(conversation: Conversation, compute: (Conversation) -> Classification): Classification =
+        get(conversation, null, compute)
+
+    fun get(conversation: Conversation, rules: Any?, compute: (Conversation) -> Classification): Classification {
         val cached = entries[conversation.threadId]
-        if (cached != null && cached.first == conversation.dateMillis) return cached.second
-        return compute(conversation).also { entries[conversation.threadId] = conversation.dateMillis to it }
+        if (cached != null && cached.dateMillis == conversation.dateMillis && cached.rules === rules) return cached.value
+        return compute(conversation).also { entries[conversation.threadId] = Entry(conversation.dateMillis, rules, it) }
     }
 
     /** Drops threads that no longer exist. */

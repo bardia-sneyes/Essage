@@ -13,9 +13,12 @@ import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.data.ScheduledMessages
+import com.essage.core.data.SpamLists
 import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.Intelligence
+import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.AttachmentTooLargeException
@@ -71,6 +74,7 @@ class ConversationViewModel(
     private val preferredSubscriptionId: () -> Int,
     private val prefs: ConversationPrefs,
     private val blocking: Blocking,
+    private val spam: SpamLists,
     private val scheduler: ScheduledMessages,
     /** Called after the thread was deleted (e.g. "block and delete"), to drop its notification. */
     private val onThreadDeleted: (Long) -> Unit = {},
@@ -156,6 +160,23 @@ class ConversationViewModel(
             Log.w(TAG, "Could not read block list", e)
             emit(false)
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /**
+     * Whether this one-to-one thread counts as spam right now: the spam lists, then the rules on
+     * the latest incoming text. Drives "Report spam" / "Not spam" in the menu.
+     */
+    val isSpam: StateFlow<Boolean> = combine(messages, _header, spam.changes()) { list, header, lists ->
+        spamInput(list.orEmpty(), header)?.let { input ->
+            lists.filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category == MessageCategory.Spam
+        } ?: false
+    }
+        .distinctUntilChanged()
+        .catch { e ->
+            Log.w(TAG, "Spam check failed", e)
+            emit(false)
+        }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Messages waiting to be sent later in this thread, soonest first. */
@@ -328,6 +349,16 @@ class ConversationViewModel(
         launchWrite("Unblock") {
             blocking.unblock(address)
             _notice.value = "Unblocked $address"
+        }
+    }
+
+    /** Report spam (onto the spam numbers list) or, when it is spam now, mark it not spam (allow list). */
+    fun toggleSpam() {
+        val address = _header.value.addresses.singleOrNull() ?: return
+        val wasSpam = isSpam.value
+        launchWrite(if (wasSpam) "Not spam" else "Report spam") {
+            if (wasSpam) spam.markNotSpam(address) else spam.reportSpam(address)
+            _notice.value = if (wasSpam) "Marked $address as not spam" else "Reported $address as spam"
         }
     }
 
@@ -545,6 +576,23 @@ class ConversationViewModel(
                 senderIsContact = header.recipients.any { it.displayName != null },
                 isIncoming = true,
                 timestampMillis = latest.dateMillis,
+            )
+        }
+
+        /**
+         * What the spam check judges for a 1:1 thread: its latest incoming text, or just the
+         * sender when nothing came in yet. Null for groups.
+         */
+        fun spamInput(messages: List<Message>, header: ConversationHeader): MessageInput? {
+            if (header.isGroup) return null
+            val address = header.addresses.singleOrNull() ?: return null
+            val latest = messages.lastOrNull { it.direction == Direction.Incoming }
+            return MessageInput(
+                body = latest?.body.orEmpty(),
+                sender = latest?.address ?: address,
+                senderIsContact = header.recipients.any { it.displayName != null },
+                isIncoming = true,
+                timestampMillis = latest?.dateMillis ?: 0L,
             )
         }
 
