@@ -58,7 +58,9 @@ internal class MmsStore(
             put(MmsColumns.TRANSACTION_ID, ind.transactionId)
             put(MmsColumns.CONTENT_LOCATION, ind.contentLocation)
             put(MmsColumns.MESSAGE_SIZE, ind.messageSize)
-            ind.expirySeconds?.let { put(MmsColumns.EXPIRY, mmsExpiryToMillis(it) / 1000L) }
+            ind.expirySeconds?.let {
+                put(MmsColumns.EXPIRY, if (ind.expiryAbsolute) it else System.currentTimeMillis() / 1000L + it)
+            }
             ind.messageClass?.let { put(MmsColumns.MESSAGE_CLASS, it) }
             ind.subject?.let {
                 put(MmsColumns.SUBJECT, it)
@@ -227,6 +229,7 @@ internal class MmsStore(
      * except us. Our own number is only known when the SIM exposes it, so a lone "to" is
      * always taken to be us.
      */
+    @Suppress("DEPRECATION") // areSamePhoneNumber needs API 31 and a country code we don't have
     private fun threadParticipants(from: String, recipients: List<String>, subscriptionId: Int): List<String> {
         if (recipients.size <= 1) return listOf(from)
         val own = ownNumbers(subscriptionId)
@@ -267,7 +270,7 @@ internal class MmsStore(
                 part.fileName?.let { put(MmsPartColumns.FILE_NAME, it) }
                 if (part.isTextOrSmil()) {
                     put(MmsPartColumns.CHARSET, MmsTokens.UTF_8)
-                    put(MmsPartColumns.TEXT, part.text().orEmpty())
+                    put(MmsPartColumns.TEXT, part.text() ?: part.data.toString(Charsets.UTF_8))
                 } else {
                     part.charset?.let { put(MmsPartColumns.CHARSET, it) }
                 }
