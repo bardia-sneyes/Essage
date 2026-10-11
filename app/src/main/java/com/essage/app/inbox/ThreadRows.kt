@@ -42,6 +42,7 @@ import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedElement
 import com.essage.app.ui.SharedKeys
 import com.essage.app.util.TimeFormat
+import com.essage.core.intelligence.ReactionParser
 import com.essage.core.designsystem.component.Counter
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -269,7 +270,7 @@ internal fun ConversationRow(
                     text = if (draft != null) {
                         remember(draft, draftLabel) { draftPreview(draft, draftLabel) }
                     } else {
-                        AnnotatedString(conversation.snippet.ifBlank { "Attachment" })
+                        AnnotatedString(ReactionParser.preview(conversation.snippet) ?: conversation.snippet.ifBlank { "Attachment" })
                     },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
                     color = if (unread) colors.content.copy(alpha = 0.86f) else colors.contentMuted,

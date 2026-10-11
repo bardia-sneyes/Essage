@@ -197,17 +197,26 @@ class InboxViewModel(
 
     private fun List<ConversationItem>.ids(): Set<Long> = mapTo(HashSet()) { it.threadId }
 
-    private fun toItem(entry: ConversationItem, rules: Rules): InboxItem {
+    private suspend fun toItem(entry: ConversationItem, rules: Rules): InboxItem {
         val filter = rules.spam
-        val classification = cache.get(entry.conversation, rules) { conversation ->
+        val classification = cache.peek(entry.conversation, rules) ?: run {
+            val conversation = entry.conversation
+            // Only a thread with a new message (or new rules) reads its last few texts.
+            val sample = try {
+                repository.threadSample(conversation.threadId, InboxClassifier.RECENT)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                null
+            }
             InboxClassifier.classify(
                 conversation = conversation,
+                recent = sample,
                 detect = { body, sender -> OtpDetector.detect(body, sender, rules.codes.ruleFor(sender)) },
                 threshold = OtpDetector.POPUP_THRESHOLD,
                 // The filter this pass is keyed by, around the installed rules.
                 categorize = { input -> filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category },
                 spam = filter,
-            )
+            ).also { cache.put(conversation, rules, it) }
         }
         return InboxItem(
             conversation = entry.conversation,

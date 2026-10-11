@@ -103,6 +103,21 @@ data class SearchHit(
     val title: String,
 )
 
+/**
+ * A cheap look into one thread for sorting it: its latest incoming texts and whether the user
+ * ever wrote in it.
+ */
+data class ThreadSample(
+    /** Bodies of the latest incoming messages, newest first. */
+    val incoming: List<String> = emptyList(),
+    /** True when the user has sent at least one message here. */
+    val hasOutgoing: Boolean = false,
+) {
+    companion object {
+        val EMPTY = ThreadSample()
+    }
+}
+
 interface MessagesRepository {
     /** All threads, newest first. Re-emits whenever the provider changes. */
     fun conversations(): Flow<List<Conversation>>
@@ -139,6 +154,12 @@ interface MessagesRepository {
      * For housekeeping such as deleting old one-time codes. Runs on IO.
      */
     suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int = 500): List<Message> = emptyList()
+
+    /**
+     * The newest [limit] incoming SMS bodies of a thread (newest first) and whether the user
+     * sent anything in it. One small provider query each; runs on IO.
+     */
+    suspend fun threadSample(threadId: Long, limit: Int = 5): ThreadSample = ThreadSample.EMPTY
 
     /** Sent / received times, size and recipients of one message, or null when it is gone. */
     suspend fun details(message: Message): MessageDetails? = null

@@ -262,6 +262,25 @@ internal class ProviderMessagesRepository(
             }
         }
 
+    override suspend fun threadSample(threadId: Long, limit: Int): ThreadSample = withContext(Dispatchers.IO) {
+        val incoming = resolver.queryList(
+            uri = Sms.CONTENT_URI,
+            projection = arrayOf(SmsColumns.BODY),
+            selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} = ?",
+            selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
+            sortOrder = "${SmsColumns.DATE} DESC LIMIT $limit",
+        ) { c -> c.string(SmsColumns.BODY).orEmpty() }
+        // Anything that is neither received (1) nor a draft (3) is something the user sent.
+        val sent = resolver.queryList(
+            uri = Sms.CONTENT_URI,
+            projection = arrayOf(SmsColumns.ID),
+            selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} NOT IN (?, 3)",
+            selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
+            sortOrder = "${SmsColumns.DATE} DESC LIMIT 1",
+        ) { c -> c.long(SmsColumns.ID) }
+        ThreadSample(incoming, sent.isNotEmpty())
+    }
+
     private fun queryMessages(threadId: Long): List<Message> =
         (querySms(threadId) + queryMms(threadId)).sortedWith(MessageOrder)
 

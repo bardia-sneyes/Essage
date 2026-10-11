@@ -243,6 +243,7 @@ internal fun MessageBubble(
                             .border(1.dp, colors.glassBorder, shape)
                     }
                     val ink = if (outgoing && !failed) colors.onAccent else colors.content
+                    ReactionOverlay(entry.reactions, outgoing) {
                     Box(
                         Modifier
                             .then(face)
@@ -263,6 +264,7 @@ internal fun MessageBubble(
                                 Text(text = body, style = type.body, color = ink)
                             }
                         }
+                    }
                     }
                 }
                 if (code != null || entry.chips.isNotEmpty()) {

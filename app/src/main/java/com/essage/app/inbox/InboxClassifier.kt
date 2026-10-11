@@ -5,6 +5,7 @@ import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
+import com.essage.core.telephony.ThreadSample
 
 /** The smart inbox chips, in display order. [category] null means "everything but spam". */
 enum class InboxFilter(val label: String, val category: MessageCategory?) {
@@ -46,39 +47,76 @@ data class InboxItem(
 
 /**
  * Rules-first sorting of threads into inbox sections. Pure: the OTP detector, the categorizer
- * and the user's spam lists are passed in. Threads are judged from their snippet (the latest
- * message) and sender, which is cheap enough to run over the whole inbox on every change.
+ * and the user's spam lists are passed in. A thread is judged from its snippet (the latest
+ * message) and sender, plus a [ThreadSample] of its last few incoming texts: a saved contact or
+ * a thread the user has written in stays Personal, any other thread takes its dominant category.
  *
  * A sender on the spam numbers list (and not on the allow list) is spam even when the snippet
  * reads like a one-time code; the spam words and the allow list are applied by `categorize`.
  */
 object InboxClassifier {
 
+    /** How many incoming messages vote on a thread's section. */
+    const val RECENT = 5
+
+    /** Newest first: the latest message weighs most, so a long run of older texts is needed to outvote it. */
+    private val WEIGHTS = intArrayOf(5, 4, 3, 2, 1)
+
+    /**
+     * @param recent a look into the thread beyond its snippet (see [ThreadSample]); null judges
+     * by the latest message alone.
+     */
     fun classify(
         conversation: Conversation,
         detect: (String, String?) -> OtpMatch?,
         threshold: Float,
         categorize: (MessageInput) -> MessageCategory,
         spam: SpamFilter = SpamFilter.EMPTY,
+        recent: ThreadSample? = null,
     ): Classification {
         val sender = conversation.recipients.firstOrNull()?.address
         val listed = !conversation.isGroup && spam.allowedEntry(sender) == null && spam.listedEntry(sender) != null
         val code = if (listed) null else detect(conversation.snippet, sender)?.takeIf { it.confidence >= threshold }?.code
-        val category = when {
-            listed -> MessageCategory.Spam
-            code != null -> MessageCategory.Otp
-            // A group MMS is people talking; services never text a group.
-            conversation.isGroup -> MessageCategory.Personal
-            else -> categorize(
-                MessageInput(
-                    body = conversation.snippet,
-                    sender = sender,
-                    senderIsContact = conversation.recipients.any { it.displayName != null },
-                    timestampMillis = conversation.dateMillis,
-                ),
-            )
+        val isContact = conversation.recipients.any { it.displayName != null }
+
+        fun input(body: String) = MessageInput(
+            body = body,
+            sender = sender,
+            senderIsContact = isContact,
+            timestampMillis = conversation.dateMillis,
+        )
+
+        if (listed) return Classification(null, MessageCategory.Spam)
+        // A group MMS is people talking; services never text a group. A saved contact is a
+        // conversation whatever the latest text says. The code pill still shows.
+        if (conversation.isGroup || isContact) return Classification(code, MessageCategory.Personal)
+        if (code != null) {
+            return Classification(code, if (recent?.hasOutgoing == true) MessageCategory.Personal else MessageCategory.Otp)
         }
-        return Classification(code, category)
+        val latest = categorize(input(conversation.snippet))
+        // Spam rules judge the latest message, even in a thread the user has answered.
+        if (latest == MessageCategory.Spam) return Classification(code, MessageCategory.Spam)
+        // A thread the user has written in is a conversation too.
+        if (recent?.hasOutgoing == true) return Classification(code, MessageCategory.Personal)
+
+        // The dominant category over the last few incoming texts, newest weighing most.
+        val older = recent?.incoming.orEmpty()
+            .filter { it.isNotBlank() && it != conversation.snippet }
+            .take(RECENT - 1)
+        if (older.isEmpty()) return Classification(null, latest)
+        val scores = HashMap<MessageCategory, Int>()
+        scores.merge(latest, WEIGHTS[0], Int::plus)
+        older.forEachIndexed { i, body ->
+            var category = detect(body, sender)?.takeIf { it.confidence >= threshold }
+                ?.let { MessageCategory.Otp } ?: categorize(input(body))
+            // Only the latest message can make a thread spam.
+            if (category == MessageCategory.Spam) category = MessageCategory.Promotion
+            scores.merge(category, WEIGHTS[i + 1], Int::plus)
+        }
+        val best = scores.values.max()
+        // A tie goes to the latest message.
+        val category = if (scores[latest] == best) latest else scores.entries.first { it.value == best }.key
+        return Classification(null, category)
     }
 
     /**
@@ -127,6 +165,16 @@ class ClassificationCache {
         val cached = entries[conversation.threadId]
         if (cached != null && cached.dateMillis == conversation.dateMillis && cached.rules === rules) return cached.value
         return compute(conversation).also { entries[conversation.threadId] = Entry(conversation.dateMillis, rules, it) }
+    }
+
+    /** The remembered result, or null when the thread needs classifying again. */
+    fun peek(conversation: Conversation, rules: Any?): Classification? {
+        val cached = entries[conversation.threadId] ?: return null
+        return if (cached.dateMillis == conversation.dateMillis && cached.rules === rules) cached.value else null
+    }
+
+    fun put(conversation: Conversation, rules: Any?, value: Classification) {
+        entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value)
     }
 
     /** Drops threads that no longer exist. */
