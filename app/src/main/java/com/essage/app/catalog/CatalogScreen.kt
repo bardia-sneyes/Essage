@@ -1,11 +1,6 @@
 package com.essage.app.catalog
 
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
-import android.os.PersistableBundle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -46,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.CodeText
 import com.essage.core.designsystem.component.EssageButton
@@ -292,19 +288,6 @@ private fun CodeDemo() {
             onClick = { code = Random.nextInt(100_000, 1_000_000).toString() },
         )
     }
-}
-
-private fun copySensitive(context: Context, text: String) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    val clip = ClipData.newPlainText("code", text)
-    // Keeps the code out of the clipboard preview on Android 13+.
-    val sensitiveKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ClipDescription.EXTRA_IS_SENSITIVE
-    } else {
-        "android.content.extra.IS_SENSITIVE"
-    }
-    clip.description.extras = PersistableBundle().apply { putBoolean(sensitiveKey, true) }
-    clipboard.setPrimaryClip(clip)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

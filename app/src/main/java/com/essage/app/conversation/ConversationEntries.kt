@@ -1,0 +1,66 @@
+package com.essage.app.conversation
+
+import com.essage.app.util.TimeFormat
+import com.essage.core.otp.OtpMatch
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageStatus
+import java.time.ZoneId
+
+/** One row of the conversation list: a day separator or a message. */
+sealed interface ConversationEntry {
+    val key: String
+
+    data class Day(val millis: Long, val epochDay: Long) : ConversationEntry {
+        override val key: String get() = "day-$epochDay"
+    }
+
+    data class Bubble(
+        val message: Message,
+        /** A one-time code inside an incoming message, at or above the popup threshold. */
+        val code: OtpMatch?,
+        /** Time and status are shown once per run of messages from the same side. */
+        val showMeta: Boolean,
+    ) : ConversationEntry {
+        override val key: String get() = (if (message.isMms) "mms-" else "sms-") + message.id
+    }
+}
+
+object ConversationEntries {
+    /** Messages within this gap and from the same side share one time/status line. */
+    const val GROUP_GAP_MS = 5 * 60 * 1000L
+
+    /**
+     * Turns oldest-first [messages] into oldest-first entries with a [ConversationEntry.Day]
+     * before each new calendar day. The screen reverses them for its bottom-anchored list.
+     */
+    fun build(
+        messages: List<Message>,
+        detect: (String, String?) -> OtpMatch?,
+        threshold: Float,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<ConversationEntry> {
+        val out = ArrayList<ConversationEntry>(messages.size + 8)
+        var lastDay = Long.MIN_VALUE
+        messages.forEachIndexed { index, message ->
+            val day = TimeFormat.epochDay(message.dateMillis, zone)
+            if (day != lastDay) {
+                out += ConversationEntry.Day(message.dateMillis, day)
+                lastDay = day
+            }
+            val next = messages.getOrNull(index + 1)
+            val endsRun = next == null ||
+                next.direction != message.direction ||
+                next.dateMillis - message.dateMillis > GROUP_GAP_MS ||
+                TimeFormat.epochDay(next.dateMillis, zone) != day
+            val code = if (message.direction == Direction.Incoming) {
+                detect(message.body, message.address)?.takeIf { it.confidence >= threshold }
+            } else {
+                null
+            }
+            val showMeta = endsRun || message.status == MessageStatus.Failed || message.status == MessageStatus.Sending
+            out += ConversationEntry.Bubble(message, code, showMeta)
+        }
+        return out
+    }
+}

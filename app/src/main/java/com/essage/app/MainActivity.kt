@@ -1,5 +1,6 @@
 package com.essage.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,21 +11,25 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.essage.app.catalog.CatalogScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
+    /** The latest Intent's target, consumed by the nav host once it is ready. */
+    private var pendingLaunch by mutableStateOf<LaunchRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // After a configuration change the back stack already reflects the original Intent.
+        if (savedInstanceState == null) pendingLaunch = LaunchRequest.from(intent)
+
+        val app = essageApp
         setContent {
-            // Held in memory for now; persisted settings arrive with the settings screen.
-            var themeMode by rememberSaveable { mutableStateOf(ThemeMode.System) }
-            var dynamicColor by rememberSaveable { mutableStateOf(false) }
-            val dark = when (themeMode) {
+            val settings by app.settings.settings.collectAsStateWithLifecycle()
+            val dark = when (settings.themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
@@ -41,14 +46,19 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
 
-            EssageTheme(darkTheme = dark, dynamicColor = dynamicColor) {
-                CatalogScreen(
-                    themeMode = themeMode,
-                    onThemeModeChange = { themeMode = it },
-                    dynamicColor = dynamicColor,
-                    onDynamicColorChange = { dynamicColor = it },
+            EssageTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+                EssageRoot(
+                    app = app,
+                    launch = pendingLaunch,
+                    onLaunchHandled = { pendingLaunch = null },
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingLaunch = LaunchRequest.from(intent)
     }
 }

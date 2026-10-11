@@ -1,0 +1,94 @@
+package com.essage.app.conversation
+
+import com.essage.core.otp.OtpMatch
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+class ConversationEntriesTest {
+    private val zone = ZoneOffset.UTC
+    private val detector: (String, String?) -> OtpMatch? = { body, _ ->
+        Regex("\\d{6}").find(body)?.let { OtpMatch(it.value, 0.9f, it.range.first, it.range.last + 1) }
+    }
+
+    private fun at(d: Int, h: Int, m: Int) = LocalDateTime.of(2026, 10, d, h, m).toInstant(zone).toEpochMilli()
+
+    private fun message(
+        id: Long,
+        millis: Long,
+        direction: Direction,
+        body: String = "hi",
+        status: MessageStatus = if (direction == Direction.Incoming) MessageStatus.Received else MessageStatus.Sent,
+    ) = Message(
+        id = id,
+        threadId = 1L,
+        address = "+15550100",
+        body = body,
+        dateMillis = millis,
+        direction = direction,
+        status = status,
+        read = true,
+        isMms = false,
+        subscriptionId = -1,
+    )
+
+    private fun build(vararg messages: Message) = ConversationEntries.build(messages.toList(), detector, 0.6f, zone)
+
+    @Test
+    fun daySeparatorBeforeEachNewDay() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Incoming),
+            message(2, at(10, 9, 1), Direction.Outgoing),
+            message(3, at(11, 8, 0), Direction.Incoming),
+        )
+        val kinds = entries.map { if (it is ConversationEntry.Day) "D" else "M" }
+        assertEquals(listOf("D", "M", "M", "D", "M"), kinds)
+    }
+
+    @Test
+    fun metaOnlyAtEndOfRun() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Outgoing),
+            message(2, at(10, 9, 2), Direction.Outgoing),
+            message(3, at(10, 9, 30), Direction.Outgoing),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertFalse(entries[0].showMeta)
+        assertTrue(entries[1].showMeta) // 28 minute gap ends the run
+        assertTrue(entries[2].showMeta)
+    }
+
+    @Test
+    fun failedAlwaysShowsMeta() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Outgoing, status = MessageStatus.Failed),
+            message(2, at(10, 9, 1), Direction.Outgoing),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertTrue(entries[0].showMeta)
+    }
+
+    @Test
+    fun codesOnlyOnIncoming() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Incoming, body = "Code 482913"),
+            message(2, at(10, 9, 1), Direction.Outgoing, body = "Sent you 123456"),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertEquals("482913", entries[0].code?.code)
+        assertNull(entries[1].code)
+    }
+
+    @Test
+    fun keysAreUnique() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Incoming),
+            message(2, at(11, 9, 0), Direction.Incoming),
+        )
+        assertEquals(entries.size, entries.map { it.key }.toSet().size)
+    }
+}
