@@ -6,6 +6,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import com.essage.core.designsystem.component.AuroraBackground
+import com.essage.core.designsystem.component.Backdrop
+import com.essage.core.designsystem.component.EmptyState
+import com.essage.core.designsystem.component.GlassSurface
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.backdropSource
+import com.essage.core.designsystem.component.glass
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.rememberBackdrop
+import com.essage.core.designsystem.theme.orSnap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
@@ -490,7 +519,10 @@ internal class ConversationActions(
     val onReply: (String) -> Unit,
 )
 
-/** Header, banners, the bottom-anchored message list and the composer. Stateless apart from entrances. */
+/**
+ * The message list fills the screen and scrolls under a frosted header (with the blocked banner
+ * and summary) and a floating composer, both glass over it. Stateless apart from entrances.
+ */
 @Composable
 internal fun ConversationContent(
     state: ConversationViewState,
@@ -503,61 +535,61 @@ internal fun ConversationContent(
     val scheduled = state.scheduled
     val now = state.now
     val reduced = EssageTheme.reducedMotion
+    val spacing = EssageTheme.spacing
+    val density = LocalDensity.current
     val simMarkers = remember(state.sims) { SimChoice.markers(state.sims) }
     val showExactNotice = scheduled.isNotEmpty() && !state.canScheduleExact
     // Keys on screen when the thread first loaded; anything newer gets an entrance.
     val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
     val entered = remember { HashSet<String>() }
+    val backdrop = rememberBackdrop()
+    var topHeight by remember { mutableIntStateOf(0) }
+    var bottomHeight by remember { mutableIntStateOf(0) }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(EssageTheme.colors.background),
     ) {
-        val members = if (header.addresses.isNotEmpty()) header.addresses.size else state.membersHint
-        val muteLabel = remember(state.mutedUntil) { MuteDuration.describe(state.mutedUntil, System.currentTimeMillis()) }
-        val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
-        BackTopBar(
-            title = header.title.ifEmpty { "Conversation" },
-            subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
-            onBack = actions.onBack,
-            actions = {
-                GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
-            },
-            leading = {
-                SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
-                    if (members > 1) {
-                        GroupMonogram(count = members, modifier = shared)
-                    } else {
-                        Monogram(name = header.title, modifier = shared)
-                    }
-                }
-            },
-            titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
-        )
-
-        if (state.blocked) {
-            BlockedBanner(onUnblock = actions.onUnblock)
-        }
-        state.summary?.let { SummaryBlock(it) }
-
-        Box(Modifier.weight(1f)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .backdropSource(backdrop),
+        ) {
+            AuroraBackground(
+                Modifier
+                    .fillMaxWidth()
+                    .height(320.dp),
+                intensity = 0.55f,
+            )
             val list = entries
-            if (list == null) LoadingBar(Modifier.align(Alignment.TopStart))
+            val topPad = with(density) { topHeight.toDp() }
+            val bottomPad = with(density) { bottomHeight.toDp() }
+            if (list == null) {
+                LoadingBar(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = topPad),
+                )
+            }
             if (list != null && list.isEmpty()) {
-                Text(
-                    text = "NO MESSAGES YET",
-                    style = EssageTheme.typography.label,
-                    color = EssageTheme.colors.contentMuted,
-                    modifier = Modifier
-                        .align(Alignment.Center),
+                EmptyState(
+                    title = "Say hello",
+                    detail = "No messages with ${header.title.ifEmpty { "this conversation" }} yet",
+                    glyph = GlyphType.Sparkle,
+                    modifier = Modifier.align(Alignment.Center),
                 )
             }
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.m),
+                contentPadding = PaddingValues(
+                    start = spacing.m,
+                    end = spacing.m,
+                    top = topPad + spacing.s,
+                    bottom = bottomPad + spacing.s,
+                ),
             ) {
                 if (showExactNotice) {
                     item(key = "exact-notice", contentType = "notice") {
@@ -622,25 +654,75 @@ internal fun ConversationContent(
             }
         }
 
-        EssageSnackbarHost(snackbar)
+        Column(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topHeight = it.height },
+        ) {
+            val members = if (header.addresses.isNotEmpty()) header.addresses.size else state.membersHint
+            val muteLabel = remember(state.mutedUntil) { MuteDuration.describe(state.mutedUntil, System.currentTimeMillis()) }
+            val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
+            val lineColor = EssageTheme.colors.lineSubtle
+            GlassSurface(
+                shape = RectangleShape,
+                backdrop = backdrop,
+                border = false,
+                modifier = Modifier.drawBehind {
+                    drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                },
+            ) {
+                BackTopBar(
+                    title = header.title.ifEmpty { "Conversation" },
+                    subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
+                    onBack = actions.onBack,
+                    background = Color.Transparent,
+                    actions = {
+                        GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
+                    },
+                    leading = {
+                        SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
+                            if (members > 1) {
+                                GroupMonogram(count = members, size = 40.dp, modifier = shared)
+                            } else {
+                                Monogram(name = header.title, size = 40.dp, modifier = shared)
+                            }
+                        }
+                    },
+                    titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
+                )
+            }
+            if (state.blocked) {
+                BlockedBanner(onUnblock = actions.onUnblock)
+            }
+            state.summary?.let { SummaryBlock(it) }
+        }
 
-        Rule()
-        Composer(
-            draft = state.draft,
-            onDraftChange = actions.onDraftChange,
-            attachments = state.attachments,
-            onAttach = actions.onAttach,
-            onRemoveAttachment = actions.onRemoveAttachment,
-            mms = state.attachments.isNotEmpty() || header.isGroup,
-            sims = state.sims,
-            subscriptionId = state.subscriptionId,
-            onNextSim = actions.onNextSim,
-            canSend = header.addresses.isNotEmpty(),
-            onSend = actions.onSend,
-            onSchedule = actions.onSchedule,
-            replies = state.replies,
-            onReply = actions.onReply,
-        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { bottomHeight = it.height },
+        ) {
+            EssageSnackbarHost(snackbar, Modifier.padding(horizontal = spacing.m, vertical = spacing.s))
+            Composer(
+                draft = state.draft,
+                onDraftChange = actions.onDraftChange,
+                attachments = state.attachments,
+                onAttach = actions.onAttach,
+                onRemoveAttachment = actions.onRemoveAttachment,
+                mms = state.attachments.isNotEmpty() || header.isGroup,
+                sims = state.sims,
+                subscriptionId = state.subscriptionId,
+                onNextSim = actions.onNextSim,
+                canSend = header.addresses.isNotEmpty(),
+                onSend = actions.onSend,
+                onSchedule = actions.onSchedule,
+                replies = state.replies,
+                onReply = actions.onReply,
+                backdrop = backdrop,
+            )
+        }
     }
 }
 
@@ -648,20 +730,23 @@ internal fun ConversationContent(
 private fun DaySeparator(millis: Long) {
     val spacing = EssageTheme.spacing
     val now = remember { System.currentTimeMillis() }
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = spacing.l),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            .padding(vertical = spacing.m),
+        contentAlignment = Alignment.Center,
     ) {
-        Rule(Modifier.weight(1f), thickness = EssageTheme.stroke.hairline)
         Text(
-            text = TimeFormat.dayLabel(millis, now).uppercase(),
-            style = EssageTheme.typography.label,
+            text = TimeFormat.dayLabel(millis, now),
+            style = EssageTheme.typography.caption.copy(
+                fontFamily = EssageTheme.typography.fonts.semiBold,
+                fontWeight = FontWeight.SemiBold,
+            ),
             color = EssageTheme.colors.contentMuted,
+            modifier = Modifier
+                .glass(EssageTheme.shapes.pill, EssageTheme.colors)
+                .padding(horizontal = spacing.m, vertical = 5.dp),
         )
-        Rule(Modifier.weight(1f), thickness = EssageTheme.stroke.hairline)
     }
 }
 
@@ -684,13 +769,25 @@ private fun Composer(
     /** Suggested replies to the latest incoming message; hidden once the user types. */
     replies: List<String>,
     onReply: (String) -> Unit,
+    backdrop: Backdrop,
 ) {
     val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
     val count = remember(draft) { SmsCounter.count(draft) }
+    val fade = colors.background
     Column(
         Modifier
             .fillMaxWidth()
-            .background(EssageTheme.colors.background)
+            // Content dissolves into the canvas under the floating composer.
+            .drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to fade.copy(alpha = 0f),
+                        0.22f to fade.copy(alpha = 0.86f),
+                        1f to fade.copy(alpha = 0.98f),
+                    ),
+                )
+            }
             .navigationBarsPadding()
             .imePadding(),
     ) {
@@ -699,11 +796,11 @@ private fun Composer(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = spacing.l, end = spacing.l, top = spacing.s),
+                    .padding(start = spacing.m, end = spacing.m, top = spacing.m),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
-                replies.forEach { reply ->
-                    SuggestionChip(text = reply, onClick = { onReply(reply) })
+                replies.forEachIndexed { index, reply ->
+                    SuggestionChip(text = reply, index = index, onClick = { onReply(reply) })
                 }
             }
         }
@@ -712,7 +809,7 @@ private fun Composer(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = spacing.l, end = spacing.l, top = spacing.m),
+                    .padding(start = spacing.m, end = spacing.m, top = spacing.m),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 attachments.forEach { attachment ->
@@ -724,94 +821,165 @@ private fun Composer(
                 }
             }
         }
-        if (sims.size > 1) {
-            val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
-            Row(
-                Modifier.padding(start = spacing.l, end = spacing.l, top = spacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
-            ) {
-                Text("FROM", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
-                SimChip(sim = sim, onClick = onNextSim)
-            }
-        }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = spacing.s, end = spacing.s, top = spacing.s, bottom = spacing.s),
+                .padding(start = spacing.m, end = spacing.m, top = spacing.s + spacing.xxs, bottom = spacing.m),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
             GlyphButton(
-                type = GlyphType.Image,
+                type = GlyphType.Plus,
                 label = "Attach pictures or video",
                 onClick = onAttach,
-                modifier = Modifier.padding(bottom = spacing.xs),
+                modifier = Modifier.padding(bottom = 2.dp),
             )
-            Column(Modifier.weight(1f)) {
-                EssageTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    placeholder = if (mms) "MMS" else "Message",
-                    singleLine = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 160.dp),
-                )
-                // Only worth showing once the text is long enough to split.
-                if (!mms && (draft.length > 100 || count.segments > 1)) {
-                    Spacer(Modifier.height(spacing.xxs))
-                    Text(
-                        text = "${count.remaining} / ${count.segments}" + if (count.unicode) " · UNICODE" else "",
-                        style = EssageTheme.typography.caption,
-                        color = EssageTheme.colors.contentMuted,
+            GlassSurface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                backdrop = backdrop,
+            ) {
+                Column {
+                    if (sims.size > 1) {
+                        val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
+                        SimChip(
+                            sim = sim,
+                            onClick = onNextSim,
+                            modifier = Modifier.padding(start = spacing.s + spacing.xxs, top = spacing.s),
+                        )
+                    }
+                    EssageTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        placeholder = if (mms) "MMS message" else "Message",
+                        singleLine = false,
+                        framed = false,
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp),
                     )
+                    // Only worth showing once the text is long enough to split.
+                    if (!mms && (draft.length > 100 || count.segments > 1)) {
+                        Text(
+                            text = "${count.remaining} left · ${count.segments} SMS" + if (count.unicode) " · Unicode" else "",
+                            style = EssageTheme.typography.caption,
+                            color = colors.contentMuted,
+                            modifier = Modifier.padding(start = spacing.l, bottom = spacing.s),
+                        )
+                    }
                 }
             }
-            EssageButton(
-                text = "Send",
-                onClick = onSend,
-                style = EssageButtonStyle.Accent,
-                enabled = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
-                // The screen plays a confirm haptic for a send instead of the generic press.
-                pressHaptic = false,
-                onLongClick = onSchedule,
-                onLongClickLabel = "Schedule",
+            SendButton(
+                ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
+                onSend = onSend,
+                onSchedule = onSchedule,
+                modifier = Modifier.padding(bottom = 2.dp),
             )
         }
     }
 }
 
-/** The SIM the next message leaves from, in the system's SIM color. Tap for the other one. */
+/**
+ * Send: a quiet glass disc while there is nothing to send, morphing on a spring into a glowing
+ * brand-gradient disc with the arrow rising into place as soon as there is. Long-press schedules.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SimChip(sim: SimCard, onClick: () -> Unit) {
+private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val reduced = EssageTheme.reducedMotion
+    val haptics = rememberEssageHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val morph by animateFloatAsState(
+        targetValue = if (ready) 1f else 0f,
+        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
+        label = "sendMorph",
+    )
+    val press by animateFloatAsState(
+        targetValue = if (pressed && ready) 1f else 0f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+        label = "sendPress",
+    )
+    val brand = colors.brand
+    val m = morph.coerceIn(0f, 1f)
+    // At rest the arrow lies along the reading direction, then rises as the button lights up.
+    val restAngle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
+    Box(
+        modifier
+            .size(44.dp)
+            .graphicsLayer {
+                val s = (0.92f + 0.08f * morph) * (1f - 0.08f * press)
+                scaleX = s
+                scaleY = s
+            }
+            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.6f * m)
+            .glass(CircleShape, colors)
+            .drawBehind { drawCircle(brand, alpha = m) }
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = ready,
+                role = Role.Button,
+                onClickLabel = "Send",
+                onLongClickLabel = "Schedule",
+                onLongClick = {
+                    haptics.longPress()
+                    onSchedule()
+                },
+                // The screen plays a confirm haptic for a send instead of the generic press.
+                onClick = onSend,
+            )
+            .semantics { contentDescription = "Send" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(
+            type = GlyphType.Send,
+            size = 22.dp,
+            color = lerp(colors.contentMuted, colors.onAccent, m),
+            modifier = Modifier.graphicsLayer {
+                rotationZ = (1f - morph) * restAngle
+                translationY = (1f - m) * 1.dp.toPx()
+            },
+        )
+    }
+}
+
+/** The SIM the next message leaves from, as a small pill with the system's SIM color. Tap for the other one. */
+@Composable
+private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val haptics = rememberEssageHaptics()
     Row(
-        Modifier
-            .border(EssageTheme.stroke.regular, colors.line)
+        modifier
+            .clip(EssageTheme.shapes.pill)
+            .background(colors.content.copy(alpha = 0.07f))
             .clickable(role = Role.Button) {
                 haptics.tick()
                 onClick()
             }
             .semantics { contentDescription = "Sending from ${sim.label}, tap to switch SIM" }
-            .padding(horizontal = spacing.s, vertical = spacing.xs),
+            .padding(start = spacing.s, end = spacing.s - spacing.xxs, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
-                .size(10.dp)
-                .background(Color(sim.color))
-                .border(EssageTheme.stroke.hairline, colors.line),
+                .size(8.dp)
+                .background(Color(sim.color), CircleShape),
         )
         Text(
-            text = (SimChoice.slotLabel(sim) + " · " + sim.label).uppercase(),
-            style = EssageTheme.typography.label,
+            text = SimChoice.slotLabel(sim) + " · " + sim.label,
+            style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.medium, fontWeight = FontWeight.Medium),
+            color = colors.contentMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Glyph(GlyphType.ChevronDown, size = 12.dp, color = colors.contentMuted)
     }
 }
 
@@ -843,8 +1011,8 @@ private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatab
 /** Status label under a run of outgoing messages. */
 internal fun statusLabel(status: MessageStatus): String? = when (status) {
     MessageStatus.Received -> null
-    MessageStatus.Sending -> "SENDING"
-    MessageStatus.Sent -> "SENT"
-    MessageStatus.Delivered -> "DELIVERED"
-    MessageStatus.Failed -> "FAILED · TAP TO RETRY"
+    MessageStatus.Sending -> "Sending…"
+    MessageStatus.Sent -> "Sent"
+    MessageStatus.Delivered -> "Delivered"
+    MessageStatus.Failed -> "Not sent · Tap to retry"
 }

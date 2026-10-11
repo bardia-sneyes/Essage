@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +34,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import com.essage.core.designsystem.theme.EssagePalette
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
@@ -49,8 +55,9 @@ import kotlin.coroutines.resume
 enum class SnackbarTone { Neutral, Danger }
 
 /**
- * An inverted slab with a mono message and an optional accent action. With [countdownMillis] a
- * hard bar drains along the bottom edge, showing how long the action stays available.
+ * A floating dark glass capsule (it stays dark in the light theme too, like a system toast)
+ * with the message and an optional action pill in the brand gradient. With [countdownMillis] a
+ * thin gradient line drains along the bottom, showing how long the action stays available.
  */
 @Composable
 fun EssageSnackbar(
@@ -63,16 +70,21 @@ fun EssageSnackbar(
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
+    val shape = EssageTheme.shapes.l
     val haptics = rememberEssageHaptics()
-    val fill = if (tone == SnackbarTone.Danger) colors.danger else colors.content
-    val ink = if (tone == SnackbarTone.Danger) colors.onDanger else colors.background
     val remaining = rememberCountdown(countdownMillis)
+    val danger = tone == SnackbarTone.Danger
+    val fill = Color(0xF21A1A20)
+    val ink = Color(0xFFF4F4F6)
+    val brand = colors.brand
 
-    Column(
+    Box(
         modifier
             .fillMaxWidth()
+            .softShadow(shape, EssageTheme.elevation.mid, Color.Black)
+            .clip(shape)
             .background(fill)
-            .border(EssageTheme.stroke.regular, colors.line)
+            .border(1.dp, Color(0x24FFFFFF), shape)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
@@ -82,9 +94,16 @@ fun EssageSnackbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
+            if (danger) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .background(EssagePalette.Coral, CircleShape),
+                )
+            }
             Text(
-                text = message.uppercase(),
-                style = EssageTheme.typography.label,
+                text = message,
+                style = EssageTheme.typography.label.copy(fontSize = 14.sp, lineHeight = 20.sp),
                 color = ink,
                 modifier = Modifier
                     .weight(1f)
@@ -92,27 +111,27 @@ fun EssageSnackbar(
             )
             if (actionLabel != null && onAction != null) {
                 Text(
-                    text = actionLabel.uppercase(),
-                    style = EssageTheme.typography.label,
-                    color = colors.onAccent,
+                    text = actionLabel,
+                    style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
+                    color = Color.White,
                     modifier = Modifier
-                        .background(colors.accent)
-                        .border(EssageTheme.stroke.regular, colors.line)
+                        .clip(EssageTheme.shapes.pill)
+                        .background(brand)
                         .clickable(role = Role.Button) {
                             haptics.confirm()
                             onAction()
                         }
-                        .padding(horizontal = spacing.m, vertical = spacing.s),
+                        .padding(horizontal = spacing.m + spacing.xxs, vertical = spacing.s),
                 )
             }
         }
         if (countdownMillis != null) {
-            val bar = colors.accent
             Box(
                 Modifier
+                    .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .height(EssageTheme.stroke.heavy)
-                    .drawBehind { drawRect(bar, size = Size(size.width * remaining(), size.height)) },
+                    .height(2.dp)
+                    .drawBehind { drawRect(brand, size = Size(size.width * remaining(), size.height)) },
             )
         }
     }

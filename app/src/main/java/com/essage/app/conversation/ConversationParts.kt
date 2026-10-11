@@ -1,11 +1,7 @@
 package com.essage.app.conversation
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.border
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,10 +23,19 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import com.essage.app.ui.EssageDialog
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
-import com.essage.core.designsystem.component.HairlineRule
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.entrance
+import com.essage.core.designsystem.component.glass
+import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -42,51 +47,64 @@ import com.essage.core.intelligence.ThreadSummary
 /** What the schedule picker is for: the draft ([id] null) or moving a scheduled message. */
 internal data class ScheduleTarget(val id: Long?, val currentMillis: Long?)
 
-/** A suggested reply: the text as written (not upper-cased), in a bordered box. */
+/**
+ * A suggested reply: the text as written, on a glass pill. Replies float in one after another
+ * ([index] is the place in that stagger).
+ */
 @Composable
-internal fun SuggestionChip(text: String, onClick: () -> Unit) {
+internal fun SuggestionChip(text: String, index: Int, onClick: () -> Unit) {
     val haptics = rememberEssageHaptics()
-    Text(
-        text = text,
-        style = EssageTheme.typography.body,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .border(EssageTheme.stroke.regular, EssageTheme.colors.line)
+    val colors = EssageTheme.colors
+    val appear = rememberEntrance(text, index, play = true)
+    Row(
+        Modifier
+            .entrance({ appear.value }, distance = 10.dp, scaleFrom = 0.9f)
+            .glass(EssageTheme.shapes.pill, colors)
+            .clip(EssageTheme.shapes.pill)
             .clickable(role = Role.Button, onClickLabel = "Use reply") {
                 haptics.tick()
                 onClick()
             }
-            .padding(horizontal = EssageTheme.spacing.m, vertical = EssageTheme.spacing.s),
-    )
+            .padding(horizontal = EssageTheme.spacing.m + EssageTheme.spacing.xxs, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (index == 0) Glyph(GlyphType.Sparkle, size = 13.dp, color = colors.accentText)
+        Text(
+            text = text,
+            style = EssageTheme.typography.label.copy(fontSize = 14.sp, lineHeight = 18.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** Shown under the header of a blocked 1:1 thread. */
 @Composable
 internal fun BlockedBanner(onUnblock: () -> Unit) {
     val spacing = EssageTheme.spacing
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.l, vertical = spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s),
-        ) {
-            Tag(text = "Blocked", danger = true)
-            Text(
-                "New texts from this number are dropped.",
-                style = EssageTheme.typography.caption,
-                color = EssageTheme.colors.contentMuted,
-                modifier = Modifier.weight(1f),
-            )
-            Tag(text = "Unblock", onClick = onUnblock)
-        }
-        HairlineRule()
+    val colors = EssageTheme.colors
+    Row(
+        Modifier
+            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .fillMaxWidth()
+            .glass(EssageTheme.shapes.l, colors, solid = true)
+            .padding(start = spacing.m, end = spacing.s, top = spacing.s, bottom = spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
+    ) {
+        Glyph(GlyphType.Block, size = 18.dp, color = colors.danger)
+        Text(
+            "Blocked. New texts from this number are dropped.",
+            style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = colors.contentMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Tag(text = "Unblock", onClick = onUnblock)
     }
 }
 
-/** A collapsed SUMMARY line at the top of long threads; tap to read it. */
+/** A collapsed Summary card at the top of long threads; tap to read it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SummaryBlock(summary: ThreadSummary) {
@@ -94,51 +112,66 @@ internal fun SummaryBlock(summary: ThreadSummary) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
     var open by rememberSaveable { mutableStateOf(false) }
-    Column {
+    val turn by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
+        label = "summaryChevron",
+    )
+    Column(
+        Modifier
+            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .fillMaxWidth()
+            .glass(EssageTheme.shapes.l, colors, solid = true)
+            .clip(EssageTheme.shapes.l)
+            .clickable(onClickLabel = if (open) "Hide summary" else "Show summary") { open = !open }
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .animateContentSize(EssageMotion.standard<IntSize>().orSnap(reduced)),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = if (open) "Hide summary" else "Show summary") { open = !open }
-                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-                .padding(horizontal = spacing.l, vertical = spacing.s),
+                .padding(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
-            Text("SUMMARY", style = EssageTheme.typography.label, color = colors.accentText)
+            Glyph(GlyphType.Sparkle, size = 15.dp, color = colors.accentText)
+            Text(
+                "Summary",
+                style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                color = colors.accentText,
+            )
             Text(
                 text = if (open) "" else summary.text,
-                style = EssageTheme.typography.caption,
+                style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = colors.contentMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(if (open) "HIDE" else "SHOW", style = EssageTheme.typography.label, color = colors.contentMuted)
+            Glyph(
+                GlyphType.ChevronDown,
+                size = 16.dp,
+                color = colors.contentMuted,
+                modifier = Modifier.graphicsLayer { rotationZ = turn },
+            )
         }
-        AnimatedVisibility(
-            visible = open,
-            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(reduced)) +
-                fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
-            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(reduced)) +
-                fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
-        ) {
+        if (open) {
             Column(
-                Modifier.padding(start = spacing.l, end = spacing.l, bottom = spacing.m),
+                Modifier.padding(start = spacing.m, end = spacing.m, bottom = spacing.m),
                 verticalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 Text(summary.text, style = EssageTheme.typography.body)
                 val facts = summary.keyFacts.filter { it.type != ExtractionType.AccountNumber }.take(MAX_FACTS)
                 if (facts.isNotEmpty()) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         facts.forEach { Tag(text = it.text.trim()) }
                     }
                 }
             }
         }
-        HairlineRule()
     }
 }
 

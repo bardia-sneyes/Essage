@@ -2,20 +2,30 @@ package com.essage.core.designsystem.component
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -23,14 +33,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
-/** The handful of icons Essage needs, drawn as hard strokes on a 24-unit grid. */
+/** The icons Essage needs, drawn as soft rounded strokes on a 24-unit grid. */
 enum class GlyphType {
     Plus, Back, Send, Settings, Close, Check, Image, Share,
     Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
-    More, Clock, Mute, Block,
+    More, Clock, Mute, Block, Compose, Sparkle, ChevronDown,
 }
 
 @Composable
@@ -40,180 +52,139 @@ fun Glyph(
     size: Dp = 24.dp,
     color: Color = LocalContentColor.current,
 ) {
-    // Arrows point along the reading direction, so they flip in right-to-left layouts.
-    val mirrored = (type == GlyphType.Back || type == GlyphType.Send) &&
-        LocalLayoutDirection.current == LayoutDirection.Rtl
+    // The back arrow points against the reading direction, so it flips in right-to-left layouts.
+    val mirrored = type == GlyphType.Back && LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier.size(size).then(if (mirrored) Modifier.scale(scaleX = -1f, scaleY = 1f) else Modifier)) {
-        val u = this.size.minDimension / 24f
-        val stroke = 2.5f * u
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
-            drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), strokeWidth = stroke, cap = StrokeCap.Square)
+        drawGlyph(type, color)
+    }
+}
+
+private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
+    val u = size.minDimension / 24f
+    val stroke = Stroke(width = 1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun path(block: Path.() -> Unit) = drawPath(Path().apply(block), color, style = stroke)
+    fun Path.m(x: Float, y: Float) = moveTo(x * u, y * u)
+    fun Path.l(x: Float, y: Float) = lineTo(x * u, y * u)
+    fun Path.q(cx: Float, cy: Float, x: Float, y: Float) = quadraticTo(cx * u, cy * u, x * u, y * u)
+    fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+        drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), strokeWidth = stroke.width, cap = StrokeCap.Round)
+    fun ring(cx: Float, cy: Float, r: Float) = drawCircle(color, r * u, Offset(cx * u, cy * u), style = stroke)
+    fun dot(cx: Float, cy: Float, r: Float = 1.6f) = drawCircle(color, r * u, Offset(cx * u, cy * u))
+    fun box(x: Float, y: Float, w: Float, h: Float, r: Float) = drawRoundRect(
+        color,
+        topLeft = Offset(x * u, y * u),
+        size = Size(w * u, h * u),
+        cornerRadius = CornerRadius(r * u),
+        style = stroke,
+    )
+    when (type) {
+        GlyphType.Plus -> {
+            line(12f, 5f, 12f, 19f)
+            line(5f, 12f, 19f, 12f)
         }
-        fun knob(x: Float, y: Float) {
-            drawRect(color, topLeft = Offset((x - 2.5f) * u, (y - 2.5f) * u), size = Size(5f * u, 5f * u))
+        GlyphType.Back -> path {
+            m(15f, 5f); l(8f, 12f); l(15f, 19f)
         }
-        when (type) {
-            GlyphType.Plus -> {
-                line(12f, 4f, 12f, 20f)
-                line(4f, 12f, 20f, 12f)
-            }
-            GlyphType.Back -> {
-                line(5f, 12f, 20f, 12f)
-                line(11f, 6f, 5f, 12f)
-                line(5f, 12f, 11f, 18f)
-            }
-            GlyphType.Send -> {
-                line(4f, 12f, 19f, 12f)
-                line(13f, 6f, 19f, 12f)
-                line(19f, 12f, 13f, 18f)
-            }
-            GlyphType.Settings -> {
-                line(4f, 6f, 20f, 6f)
-                line(4f, 12f, 20f, 12f)
-                line(4f, 18f, 20f, 18f)
-                knob(8f, 6f)
-                knob(16f, 12f)
-                knob(10f, 18f)
-            }
-            GlyphType.Close -> {
-                line(6f, 6f, 18f, 18f)
-                line(18f, 6f, 6f, 18f)
-            }
-            GlyphType.Check -> {
-                line(5f, 12f, 10f, 17f)
-                line(10f, 17f, 19f, 7f)
-            }
-            GlyphType.Image -> {
-                // A framed picture: a hill and a sun.
-                line(4f, 5f, 20f, 5f)
-                line(20f, 5f, 20f, 19f)
-                line(20f, 19f, 4f, 19f)
-                line(4f, 19f, 4f, 5f)
-                line(4f, 17f, 10f, 11f)
-                line(10f, 11f, 16f, 17f)
-                knob(15f, 9.5f)
-            }
-            GlyphType.Share -> {
-                // An arrow leaving an open tray.
-                line(12f, 4f, 12f, 15f)
-                line(7f, 9f, 12f, 4f)
-                line(12f, 4f, 17f, 9f)
-                line(4f, 13f, 4f, 20f)
-                line(4f, 20f, 20f, 20f)
-                line(20f, 20f, 20f, 13f)
-            }
-            GlyphType.Search -> {
-                // A square lens: hard edges even here.
-                line(4f, 4f, 15f, 4f)
-                line(15f, 4f, 15f, 15f)
-                line(15f, 15f, 4f, 15f)
-                line(4f, 15f, 4f, 4f)
-                line(15f, 15f, 20f, 20f)
-            }
-            GlyphType.Trash -> {
-                line(4f, 6f, 20f, 6f)
-                line(9f, 3f, 15f, 3f)
-                line(6f, 6f, 7f, 21f)
-                line(7f, 21f, 17f, 21f)
-                line(17f, 21f, 18f, 6f)
-                line(10f, 10f, 10f, 17f)
-                line(14f, 10f, 14f, 17f)
-            }
-            GlyphType.Read -> {
-                // An envelope with its flap folded open.
-                line(4f, 10f, 12f, 4f)
-                line(12f, 4f, 20f, 10f)
-                line(4f, 10f, 4f, 20f)
-                line(4f, 20f, 20f, 20f)
-                line(20f, 20f, 20f, 10f)
-                line(4f, 10f, 12f, 15f)
-                line(12f, 15f, 20f, 10f)
-            }
-            GlyphType.Unread -> {
-                // A closed envelope with a square dot: something waits.
-                line(3f, 7f, 17f, 7f)
-                line(3f, 7f, 3f, 19f)
-                line(3f, 19f, 21f, 19f)
-                line(21f, 19f, 21f, 12f)
-                line(3f, 7f, 12f, 13f)
-                line(12f, 13f, 16f, 10.5f)
-                knob(20f, 6f)
-            }
-            GlyphType.Copy -> {
-                line(9f, 9f, 20f, 9f)
-                line(20f, 9f, 20f, 20f)
-                line(20f, 20f, 9f, 20f)
-                line(9f, 20f, 9f, 9f)
-                line(4f, 15f, 4f, 4f)
-                line(4f, 4f, 15f, 4f)
-            }
-            GlyphType.Undo -> {
-                line(5f, 9f, 16f, 9f)
-                line(16f, 9f, 19f, 12f)
-                line(19f, 12f, 19f, 16f)
-                line(19f, 16f, 16f, 19f)
-                line(16f, 19f, 9f, 19f)
-                line(9f, 4f, 4f, 9f)
-                line(4f, 9f, 9f, 14f)
-            }
-            GlyphType.Pin -> {
-                line(8f, 4f, 16f, 4f)
-                line(9f, 4f, 9f, 11f)
-                line(15f, 4f, 15f, 11f)
-                line(5f, 14f, 19f, 14f)
-                line(9f, 11f, 5f, 14f)
-                line(15f, 11f, 19f, 14f)
-                line(12f, 14f, 12f, 21f)
-            }
-            GlyphType.Archive -> {
-                line(3f, 4f, 21f, 4f)
-                line(21f, 4f, 21f, 9f)
-                line(21f, 9f, 3f, 9f)
-                line(3f, 9f, 3f, 4f)
-                line(5f, 9f, 5f, 20f)
-                line(5f, 20f, 19f, 20f)
-                line(19f, 20f, 19f, 9f)
-                line(10f, 13f, 14f, 13f)
-            }
-            GlyphType.More -> {
-                knob(5f, 12f)
-                knob(12f, 12f)
-                knob(19f, 12f)
-            }
-            GlyphType.Clock -> {
-                // A square face: the hands are the only thing that says "time".
-                line(4f, 4f, 20f, 4f)
-                line(20f, 4f, 20f, 20f)
-                line(20f, 20f, 4f, 20f)
-                line(4f, 20f, 4f, 4f)
-                line(12f, 12f, 12f, 7f)
-                line(12f, 12f, 16f, 12f)
-            }
-            GlyphType.Mute -> {
-                // A speaker with a hard X beside it.
-                line(3f, 9f, 7f, 9f)
-                line(7f, 9f, 12f, 5f)
-                line(12f, 5f, 12f, 19f)
-                line(12f, 19f, 7f, 15f)
-                line(7f, 15f, 3f, 15f)
-                line(3f, 15f, 3f, 9f)
-                line(15f, 9f, 21f, 15f)
-                line(21f, 9f, 15f, 15f)
-            }
-            GlyphType.Block -> {
-                line(4f, 4f, 20f, 4f)
-                line(20f, 4f, 20f, 20f)
-                line(20f, 20f, 4f, 20f)
-                line(4f, 20f, 4f, 4f)
-                line(6f, 18f, 18f, 6f)
-            }
+        GlyphType.Send -> {
+            // An arrow rising out of the composer.
+            line(12f, 19f, 12f, 5.5f)
+            path { m(6.5f, 11f); l(12f, 5.5f); l(17.5f, 11f) }
+        }
+        GlyphType.Settings -> {
+            line(4f, 8f, 20f, 8f)
+            line(4f, 16f, 20f, 16f)
+            drawCircle(color, 2.6f * u, Offset(9f * u, 8f * u))
+            drawCircle(color, 2.6f * u, Offset(15f * u, 16f * u))
+        }
+        GlyphType.Close -> {
+            line(6.5f, 6.5f, 17.5f, 17.5f)
+            line(17.5f, 6.5f, 6.5f, 17.5f)
+        }
+        GlyphType.Check -> path {
+            m(5f, 12.5f); l(10f, 17.5f); l(19f, 7f)
+        }
+        GlyphType.Image -> {
+            box(3.5f, 4.5f, 17f, 15f, 4f)
+            path { m(4f, 17f); l(9f, 12f); l(13f, 15.5f); l(15.5f, 13f); l(20f, 17f) }
+            dot(15f, 9f, 1.5f)
+        }
+        GlyphType.Share -> {
+            line(12f, 3.5f, 12f, 14.5f)
+            path { m(8f, 7.5f); l(12f, 3.5f); l(16f, 7.5f) }
+            path { m(7f, 11f); l(6f, 11f); q(4.5f, 11f, 4.5f, 12.5f); l(4.5f, 19f); q(4.5f, 20.5f, 6f, 20.5f); l(18f, 20.5f); q(19.5f, 20.5f, 19.5f, 19f); l(19.5f, 12.5f); q(19.5f, 11f, 18f, 11f); l(17f, 11f) }
+        }
+        GlyphType.Search -> {
+            ring(10.5f, 10.5f, 6.5f)
+            line(15.5f, 15.5f, 20f, 20f)
+        }
+        GlyphType.Trash -> {
+            line(4f, 6.5f, 20f, 6.5f)
+            path { m(9f, 6.5f); l(9.5f, 4f); l(14.5f, 4f); l(15f, 6.5f) }
+            path { m(6f, 6.5f); l(7f, 19f); q(7.2f, 20.5f, 8.7f, 20.5f); l(15.3f, 20.5f); q(16.8f, 20.5f, 17f, 19f); l(18f, 6.5f) }
+            line(10f, 10.5f, 10f, 16.5f)
+            line(14f, 10.5f, 14f, 16.5f)
+        }
+        GlyphType.Read -> {
+            path { m(3.5f, 10f); l(12f, 4f); l(20.5f, 10f); l(20.5f, 18f); q(20.5f, 20f, 18.5f, 20f); l(5.5f, 20f); q(3.5f, 20f, 3.5f, 18f); close() }
+            path { m(4f, 10.5f); l(12f, 15f); l(20f, 10.5f) }
+        }
+        GlyphType.Unread -> {
+            box(3f, 6f, 18f, 13f, 3f)
+            path { m(3.5f, 7.5f); l(12f, 13f); l(16f, 10.5f) }
+            drawCircle(color, 3f * u, Offset(19.5f * u, 6f * u))
+        }
+        GlyphType.Copy -> {
+            box(8.5f, 8.5f, 12f, 12f, 3f)
+            path { m(15.5f, 5.5f); q(15.5f, 3.5f, 13.5f, 3.5f); l(6f, 3.5f); q(3.5f, 3.5f, 3.5f, 6f); l(3.5f, 13.5f); q(3.5f, 15.5f, 5.5f, 15.5f) }
+        }
+        GlyphType.Undo -> {
+            path { m(8.5f, 4.5f); l(4f, 9f); l(8.5f, 13.5f) }
+            path { m(4.5f, 9f); l(14f, 9f); q(20f, 9f, 20f, 14f); q(20f, 19.5f, 14f, 19.5f); l(9f, 19.5f) }
+        }
+        GlyphType.Pin -> {
+            path { m(9f, 3.5f); l(15f, 3.5f); l(14.5f, 10f); l(18f, 14f); l(6f, 14f); l(9.5f, 10f); close() }
+            line(12f, 14f, 12f, 20.5f)
+        }
+        GlyphType.Archive -> {
+            box(3f, 4f, 18f, 5f, 1.8f)
+            path { m(5f, 9f); l(5f, 18f); q(5f, 20f, 7f, 20f); l(17f, 20f); q(19f, 20f, 19f, 18f); l(19f, 9f) }
+            line(10f, 13f, 14f, 13f)
+        }
+        GlyphType.More -> {
+            dot(5.5f, 12f)
+            dot(12f, 12f)
+            dot(18.5f, 12f)
+        }
+        GlyphType.Clock -> {
+            ring(12f, 12f, 8.5f)
+            path { m(12f, 7.5f); l(12f, 12f); l(15f, 14f) }
+        }
+        GlyphType.Mute -> {
+            path { m(4f, 9.5f); l(7f, 9.5f); l(11.5f, 5.5f); l(11.5f, 18.5f); l(7f, 14.5f); l(4f, 14.5f); close() }
+            line(15.5f, 9.5f, 20.5f, 14.5f)
+            line(20.5f, 9.5f, 15.5f, 14.5f)
+        }
+        GlyphType.Block -> {
+            ring(12f, 12f, 8.5f)
+            line(6f, 18f, 18f, 6f)
+        }
+        GlyphType.Compose -> {
+            path { m(12f, 4f); l(6.5f, 4f); q(4f, 4f, 4f, 6.5f); l(4f, 17.5f); q(4f, 20f, 6.5f, 20f); l(17.5f, 20f); q(20f, 20f, 20f, 17.5f); l(20f, 12f) }
+            path { m(17.5f, 3.5f); l(20.5f, 6.5f); l(12.5f, 14.5f); l(9f, 15f); l(9.5f, 11.5f); close() }
+        }
+        GlyphType.Sparkle -> {
+            path { m(12f, 3f); q(12.8f, 10.2f, 21f, 12f); q(12.8f, 13.8f, 12f, 21f); q(11.2f, 13.8f, 3f, 12f); q(11.2f, 10.2f, 12f, 3f); close() }
+        }
+        GlyphType.ChevronDown -> path {
+            m(6f, 9.5f); l(12f, 15.5f); l(18f, 9.5f)
         }
     }
 }
 
 /**
- * A square 44dp hit target holding one [Glyph]: the icon button of the system.
- * [bordered] false drops the frame, for glyphs sitting inside another bordered element.
+ * A round 44dp hit target holding one [Glyph]: the icon button of the system. Sits on a glass
+ * disc; [accent] fills it with the brand gradient and a glow; [bordered] false leaves it bare,
+ * for glyphs inside another surface. Pressing sinks it on a spring.
  */
 @Composable
 fun GlyphButton(
@@ -224,23 +195,48 @@ fun GlyphButton(
     accent: Boolean = false,
     bordered: Boolean = true,
     enabled: Boolean = true,
+    size: Dp = 44.dp,
 ) {
     val colors = EssageTheme.colors
+    val reduced = EssageTheme.reducedMotion
     val haptics = rememberEssageHaptics()
-    val frame = if (bordered) Modifier.border(EssageTheme.stroke.regular, colors.line) else Modifier
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+        label = "glyphPress",
+    )
+    val face = when {
+        accent -> Modifier
+            .glow(CircleShape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.55f)
+            .background(colors.brand, CircleShape)
+            .gradientBorder(1.dp, TopSheen, CircleShape)
+        bordered -> Modifier.glass(CircleShape, colors)
+        else -> Modifier
+    }
     Box(
         modifier = modifier
-            .size(44.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .background(if (accent) colors.accent else Color.Transparent)
-            .then(frame)
-            .clickable(role = Role.Button, enabled = enabled) {
+            .size(size)
+            .graphicsLayer {
+                val s = 1f - (1f - 0.92f) * press
+                scaleX = s
+                scaleY = s
+                alpha = if (enabled) 1f else 0.4f
+            }
+            .then(face)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                enabled = enabled,
+            ) {
                 haptics.press()
                 onClick()
             }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(type = type, color = if (accent) colors.onAccent else colors.content)
+        Glyph(type = type, color = if (accent) colors.onAccent else colors.content, size = 22.dp)
     }
 }

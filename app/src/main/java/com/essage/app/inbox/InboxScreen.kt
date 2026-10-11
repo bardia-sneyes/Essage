@@ -1,22 +1,32 @@
 package com.essage.app.inbox
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,29 +34,41 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.essageApp
 import com.essage.app.ui.ConfirmDialog
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedKeys
+import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Counter
 import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.EssageFab
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
-import com.essage.core.designsystem.component.EssageTopBar
+import com.essage.core.designsystem.component.GlassTopBar
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.ListRow
-import com.essage.core.designsystem.component.Rule
+import com.essage.core.designsystem.component.LargeTitle
 import com.essage.core.designsystem.component.SkeletonRows
 import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.backdropSource
+import com.essage.core.designsystem.component.entrance
+import com.essage.core.designsystem.component.glass
+import com.essage.core.designsystem.component.rememberBackdrop
+import com.essage.core.designsystem.component.rememberEntrance
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.launch
@@ -202,36 +224,99 @@ internal fun InboxContent(
     onDelete: (InboxItem) -> Unit,
 ) {
     val reduced = EssageTheme.reducedMotion
+    val spacing = EssageTheme.spacing
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+    val backdrop = rememberBackdrop()
+    // 0 with the large title in full view, 1 once it has scrolled under the bar.
+    val collapseDistance = with(density) { 64.dp.toPx() }
+    val collapse by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapseDistance).coerceIn(0f, 1f)
+        }
+    }
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
+    val unread = remember(state.pinned, state.items) { (state.pinned + state.items).count { it.conversation.unreadCount > 0 } }
+    // Threads present on the first load glide in one after another; anything later just appears.
+    val introKeys = remember(state.loading) {
+        if (state.loading) emptyMap() else (state.pinned + state.items).take(EssageMotion.STAGGER_LIMIT).mapIndexed { i, it -> it.threadId to i }.toMap()
+    }
+    val played = remember { HashSet<Long>() }
+    val entranceIndex: (InboxItem, Int) -> Int? = { item, _ ->
+        introKeys[item.threadId]?.takeIf { played.add(item.threadId) }?.plus(HEADER_STAGGER)
+    }
+    val statusBars = WindowInsets.statusBars.asPaddingValues()
+    val navBars = WindowInsets.navigationBars.asPaddingValues()
+    val topInset = statusBars.calculateTopPadding() + 60.dp
 
     Box(
         Modifier
             .fillMaxSize()
             .background(EssageTheme.colors.background),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            EssageTopBar(title = "Essage") {
-                SharedBounds(SharedKeys.SEARCH) { shared ->
-                    GlyphButton(type = GlyphType.Search, label = "Search", onClick = onOpenSearch, modifier = shared)
-                }
-                GlyphButton(type = GlyphType.Plus, label = "New message", onClick = onNewMessage, accent = true)
-                GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
-            }
-            if (state.filters.size > 1) {
-                FilterRow(filters = state.filters, selected = state.filter, onSelect = onSelectFilter)
-            }
-            Rule(thickness = EssageTheme.stroke.hairline)
-
+        Box(
+            Modifier
+                .fillMaxSize()
+                .backdropSource(backdrop),
+        ) {
+            AuroraBackground(
+                Modifier
+                    .fillMaxWidth()
+                    .height(460.dp)
+                    .graphicsLayer {
+                        // The glow drifts up a little slower than the list: a soft parallax.
+                        translationY = -collapse * 60.dp.toPx()
+                    },
+            )
             if (state.loading) {
-                SkeletonRows(Modifier.weight(1f))
+                Column(Modifier.padding(top = topInset)) {
+                    LargeTitle(title = TITLE, collapse = { 0f })
+                    Spacer(Modifier.height(spacing.l))
+                    SkeletonRows()
+                }
             } else {
-                val navBars = WindowInsets.navigationBars.asPaddingValues()
                 val showArchiveEntry = state.filter == InboxFilter.All && state.archived.isNotEmpty()
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = navBars.calculateBottomPadding() + EssageTheme.spacing.xxxl),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = topInset,
+                        bottom = navBars.calculateBottomPadding() + 112.dp,
+                    ),
                 ) {
+                    item(key = "title", contentType = "title") {
+                        val appear = rememberEntrance("title", 0, play = played.add(TITLE_KEY))
+                        LargeTitle(
+                            title = TITLE,
+                            subtitle = when (unread) {
+                                0 -> "All caught up"
+                                1 -> "1 unread conversation"
+                                else -> "$unread unread conversations"
+                            },
+                            collapse = { collapse },
+                            modifier = Modifier.entrance({ appear.value }),
+                        )
+                    }
+                    item(key = "search", contentType = "search") {
+                        val appear = rememberEntrance("search", 1, play = played.add(SEARCH_KEY))
+                        SearchPill(
+                            onClick = onOpenSearch,
+                            modifier = Modifier
+                                .entrance({ appear.value })
+                                .padding(start = spacing.l, end = spacing.l, top = spacing.l),
+                        )
+                    }
+                    if (state.filters.size > 1) {
+                        item(key = "filters", contentType = "filters") {
+                            val appear = rememberEntrance("filters", 2, play = played.add(FILTERS_KEY))
+                            FilterRow(
+                                filters = state.filters,
+                                selected = state.filter,
+                                onSelect = onSelectFilter,
+                                modifier = Modifier.entrance({ appear.value }),
+                            )
+                        }
+                    }
                     val rowStart: (InboxItem) -> SwipeAction = { item ->
                         SwipeAction(
                             label = "Archive",
@@ -251,7 +336,7 @@ internal fun InboxContent(
                         )
                     }
                     if (state.pinned.isNotEmpty()) {
-                        listLabel("label-pinned", "Pinned")
+                        listLabel("label-pinned", "Pinned", GlyphType.Pin)
                         threadRows(
                             items = state.pinned,
                             now = state.now,
@@ -260,19 +345,32 @@ internal fun InboxContent(
                             onLongPress = onLongPress,
                             startAction = rowStart,
                             endAction = rowEnd,
+                            grouped = true,
+                            entranceIndex = entranceIndex,
                         )
-                        if (state.items.isNotEmpty()) listLabel("label-inbox", "Inbox")
+                        if (state.items.isNotEmpty()) listLabel("label-inbox", "Recent")
+                    } else if (state.items.isNotEmpty()) {
+                        item(key = "label-gap", contentType = "gap") { Spacer(Modifier.height(spacing.s)) }
                     }
                     if (state.pinned.isEmpty() && state.items.isEmpty()) {
                         item(key = "empty", contentType = "empty") {
                             EmptyState(
-                                title = if (state.filter == InboxFilter.All) "Nothing here." else "No ${state.filter.label} threads.",
+                                title = if (state.filter == InboxFilter.All) "No messages yet" else "No ${state.filter.label.lowercase()} threads",
                                 detail = "Texts you send and receive land here",
+                                glyph = GlyphType.Compose,
                                 action = if (state.filter == InboxFilter.All) {
-                                    { EssageButton(text = "New message", onClick = onNewMessage, style = EssageButtonStyle.Accent) }
+                                    {
+                                        EssageButton(
+                                            text = "New message",
+                                            onClick = onNewMessage,
+                                            style = EssageButtonStyle.Accent,
+                                            leading = { Glyph(GlyphType.Plus, size = 20.dp) },
+                                        )
+                                    }
                                 } else {
                                     null
                                 },
+                                modifier = Modifier.padding(top = spacing.xl),
                             )
                         }
                     }
@@ -284,34 +382,116 @@ internal fun InboxContent(
                         onLongPress = onLongPress,
                         startAction = rowStart,
                         endAction = rowEnd,
+                        entranceIndex = entranceIndex,
                     )
                     if (showArchiveEntry) {
                         item(key = "archived-entry", contentType = "archived") {
-                            ListRow(
-                                title = "Archived",
-                                subtitle = "${state.archived.size} " + if (state.archived.size == 1) "THREAD" else "THREADS",
-                                leading = { Glyph(GlyphType.Archive) },
-                                trailing = {
-                                    val unread = state.archived.sumOf { it.conversation.unreadCount }
-                                    if (unread > 0) Counter(unread)
-                                },
+                            ArchivedEntry(
+                                count = state.archived.size,
+                                unread = state.archived.sumOf { it.conversation.unreadCount },
                                 onClick = onOpenArchived,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .padding(horizontal = EssageTheme.spacing.l),
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
                 }
             }
         }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(EssageTheme.spacing.l),
+
+        GlassTopBar(
+            title = TITLE,
+            collapse = { if (state.loading) 0f else collapse },
+            backdrop = backdrop,
+            actions = {
+                GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
+            },
         )
+
+        Column(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(spacing.l),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(spacing.m),
+        ) {
+            EssageSnackbarHost(state = snackbar)
+            if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || state.loading) {
+                EssageFab(
+                    text = "New message",
+                    glyph = GlyphType.Compose,
+                    expanded = fabExpanded,
+                    onClick = onNewMessage,
+                )
+            }
+        }
+    }
+}
+
+private const val TITLE = "Messages"
+private const val TITLE_KEY = -1L
+private const val SEARCH_KEY = -2L
+private const val FILTERS_KEY = -3L
+
+/** Rows wait for the title, the search pill and the chips before coming in. */
+private const val HEADER_STAGGER = 3
+
+/** Looks like a search field; tapping it opens search, where it becomes the real field. */
+@Composable
+private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    SharedBounds(SharedKeys.SEARCH) { shared ->
+        Row(
+            modifier
+                .then(shared)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .glass(EssageTheme.shapes.pill, colors)
+                .clip(EssageTheme.shapes.pill)
+                .clickable(role = Role.Button, onClickLabel = "Search") { onClick() }
+                .padding(horizontal = spacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
+        ) {
+            Glyph(GlyphType.Search, size = 20.dp, color = colors.contentMuted)
+            Text("Search messages", style = EssageTheme.typography.body, color = colors.contentMuted)
+        }
+    }
+}
+
+@Composable
+private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    Row(
+        modifier
+            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .fillMaxWidth()
+            .clip(EssageTheme.shapes.l)
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.s, vertical = spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
+    ) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .glass(CircleShape, colors),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(GlyphType.Archive, size = 22.dp, color = colors.contentMuted)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Archived", style = EssageTheme.typography.bodyStrong)
+            Text(
+                text = "$count " + if (count == 1) "conversation" else "conversations",
+                style = EssageTheme.typography.caption.copy(fontSize = EssageTheme.typography.label.fontSize),
+                color = colors.contentMuted,
+            )
+        }
+        if (unread > 0) Counter(unread, accent = false)
+        Glyph(GlyphType.Back, size = 18.dp, color = colors.contentMuted, modifier = Modifier.graphicsLayer { rotationZ = 180f })
     }
 }
 
@@ -327,10 +507,15 @@ internal fun DeleteThreadDialog(item: InboxItem, onConfirm: () -> Unit, onDismis
 }
 
 @Composable
-private fun FilterRow(filters: List<InboxFilter>, selected: InboxFilter, onSelect: (InboxFilter) -> Unit) {
+private fun FilterRow(
+    filters: List<InboxFilter>,
+    selected: InboxFilter,
+    onSelect: (InboxFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val spacing = EssageTheme.spacing
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = spacing.l, vertical = spacing.m),

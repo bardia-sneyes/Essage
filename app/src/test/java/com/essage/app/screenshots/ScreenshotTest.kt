@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
+import com.essage.core.designsystem.component.LocalBackdropBlur
 import com.essage.core.designsystem.theme.EssageTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -38,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PIXEL, application = Application::class)
-abstract class ScreenshotTest(private val dark: Boolean) {
+abstract class ScreenshotTest(protected val dark: Boolean) {
     @get:Rule
     val compose = createComposeRule()
 
@@ -68,6 +69,8 @@ abstract class ScreenshotTest(private val dark: Boolean) {
                 // Coil hands AsyncImage the generated test pictures synchronously in inspection mode.
                 LocalInspectionMode provides true,
                 LocalAsyncImagePreviewHandler provides previewImages,
+                // Robolectric draws layers but not blur effects: show the glass fallback instead.
+                LocalBackdropBlur provides false,
             ) {
                 EssageTheme(darkTheme = dark) {
                     Box(

@@ -30,9 +30,9 @@ class MuteDurationTest {
     fun describe() {
         assertNull(MuteDuration.describe(null, now, zone, Locale.US))
         assertNull(MuteDuration.describe(now - 1, now, zone, Locale.US))
-        assertEquals("MUTED", MuteDuration.describe(MUTED_FOREVER, now, zone, Locale.US))
-        assertEquals("MUTED UNTIL 16:30", MuteDuration.describe(now + hour, now, zone, Locale.US))
+        assertEquals("Muted", MuteDuration.describe(MUTED_FOREVER, now, zone, Locale.US))
+        assertEquals("Muted until 16:30", MuteDuration.describe(now + hour, now, zone, Locale.US))
         // Sunday 15:30 + 1 day.
-        assertEquals("MUTED UNTIL MON 15:30", MuteDuration.describe(now + 24 * hour, now, zone, Locale.US))
+        assertEquals("Muted until Mon 15:30", MuteDuration.describe(now + 24 * hour, now, zone, Locale.US))
     }
 }

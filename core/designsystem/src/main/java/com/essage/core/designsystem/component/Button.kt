@@ -1,40 +1,48 @@
 package com.essage.core.designsystem.component
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
-import kotlin.math.roundToInt
 
+/**
+ * [Accent] is the primary action: brand gradient with a colored glow. [Solid] is a high-contrast
+ * pill (white on the dark canvas, ink on the light one). [Outline] is a quiet glass pill.
+ */
 enum class EssageButtonStyle { Solid, Accent, Outline }
 
 /**
- * A slab with a hard offset shadow. Pressing pushes the slab down onto its shadow on a spring,
- * so it reacts instantly and can be released mid-way.
+ * A pill. Pressing sinks it to [EssageMotion.PRESS_SCALE] on a spring and dims its glow, so it
+ * reacts the instant a finger lands and can be released mid-way.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -52,33 +60,42 @@ fun EssageButton(
     onLongClickLabel: String? = null,
 ) {
     val colors = EssageTheme.colors
-    val stroke = EssageTheme.stroke
     val spacing = EssageTheme.spacing
+    val shape = EssageTheme.shapes.pill
+    val reduced = EssageTheme.reducedMotion
     val haptics = rememberEssageHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(
         targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = EssageMotion.snappy(),
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
         label = "press",
     )
 
-    val face = when (style) {
-        EssageButtonStyle.Solid -> colors.content
-        EssageButtonStyle.Accent -> colors.accent
-        EssageButtonStyle.Outline -> colors.background
-    }
     val onFace = when (style) {
         EssageButtonStyle.Solid -> colors.background
         EssageButtonStyle.Accent -> colors.onAccent
         EssageButtonStyle.Outline -> colors.content
     }
-    // A solid button's face is the line color, so its shadow takes the accent to stay visible.
-    val shadow = if (style == EssageButtonStyle.Solid) colors.accent else colors.line
+    val face = when (style) {
+        EssageButtonStyle.Solid -> Modifier.background(colors.content, shape)
+        EssageButtonStyle.Accent -> Modifier
+            .glow(shape, 18.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (enabled) 0.55f * (1f - press * 0.5f) else 0f)
+            .background(colors.brand, shape)
+            .gradientBorder(1.dp, TopSheen, shape)
+        EssageButtonStyle.Outline -> Modifier.glass(shape, colors)
+    }
 
-    Box(
+    Row(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .graphicsLayer {
+                val s = 1f - (1f - EssageMotion.PRESS_SCALE) * press
+                scaleX = s
+                scaleY = s
+                alpha = if (enabled) 1f else 0.45f
+            }
+            .then(face)
+            .clip(shape)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -95,33 +112,87 @@ fun EssageButton(
                 if (pressHaptic) haptics.press()
                 onClick()
             }
-            .drawBehind {
-                if (enabled) {
-                    val o = stroke.shadowOffset.toPx()
-                    drawRect(shadow, topLeft = Offset(o, o), size = Size(size.width - o, size.height - o))
-                }
-            }
-            .padding(end = stroke.shadowOffset, bottom = stroke.shadowOffset),
-        // A caller-given width (fillMaxWidth) stretches the face too, not only the shadow.
-        propagateMinConstraints = true,
+            .heightIn(min = 48.dp)
+            .padding(horizontal = spacing.xl - spacing.xxs, vertical = spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .offset {
-                    val o = (stroke.shadowOffset.toPx() * press).roundToInt()
-                    IntOffset(o, o)
-                }
-                .background(face)
-                .border(stroke.regular, colors.line)
-                .padding(horizontal = spacing.xl, vertical = spacing.l),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        CompositionLocalProvider(LocalContentColor provides onFace) {
             leading?.invoke()
             Text(
-                text = text.uppercase(),
-                style = EssageTheme.typography.label.copy(fontSize = 14.sp),
+                text = text,
+                style = EssageTheme.typography.label.copy(
+                    fontSize = 15.sp,
+                    fontFamily = EssageTheme.typography.fonts.semiBold,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = onFace,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The light catching the top edge of a gradient fill. */
+internal val TopSheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.04f)))
+
+/**
+ * The floating primary action: a brand-gradient pill with a glow. While [expanded] it shows its
+ * [text]; collapsed (say, while a list scrolls) it morphs into a round icon-only button, the
+ * label folding away on a spring.
+ */
+@Composable
+fun EssageFab(
+    text: String,
+    glyph: GlyphType,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = EssageTheme.colors
+    val shape = EssageTheme.shapes.pill
+    val reduced = EssageTheme.reducedMotion
+    val haptics = rememberEssageHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+        label = "fabPress",
+    )
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                val s = 1f - (1f - 0.94f) * press
+                scaleX = s
+                scaleY = s
+            }
+            .glow(shape, 22.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.6f)
+            .background(colors.brand, shape)
+            .gradientBorder(1.dp, TopSheen, shape)
+            .clip(shape)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                haptics.press()
+                onClick()
+            }
+            .animateContentSize(EssageMotion.standard<IntSize>().orSnap(reduced))
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Glyph(glyph, color = colors.onAccent, size = 24.dp)
+        if (expanded) {
+            Text(
+                text = text,
+                style = EssageTheme.typography.label.copy(
+                    fontSize = 15.sp,
+                    fontFamily = EssageTheme.typography.fonts.semiBold,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.onAccent,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 10.dp, end = 6.dp),
             )
         }
     }

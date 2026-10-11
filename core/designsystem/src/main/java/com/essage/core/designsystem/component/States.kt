@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,23 +16,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
 
 /**
- * A screen with nothing to show: a big statement, a mono explanation and an optional action.
- * Left-aligned and top-weighted, like a poster, never a centered grey icon.
+ * A screen with nothing to show: a glowing brand orb holding [glyph], a headline, a muted line of
+ * explanation and an optional action, centered. The orb breathes slowly unless motion is reduced.
+ * [eyebrow] is a small accent line above the title.
  */
 @Composable
 fun EmptyState(
@@ -41,70 +52,121 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     detail: String? = null,
     eyebrow: String? = null,
+    glyph: GlyphType = GlyphType.Sparkle,
     action: (@Composable () -> Unit)? = null,
 ) {
     val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
+    val breath = if (EssageTheme.reducedMotion) {
+        remember { mutableFloatStateOf(0.5f) }
+    } else {
+        rememberInfiniteTransition(label = "orb").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2_800), RepeatMode.Reverse),
+            label = "orbBreath",
+        )
+    }
     Column(
         modifier
             .fillMaxWidth()
-            .padding(spacing.l),
-        verticalArrangement = Arrangement.spacedBy(spacing.l),
+            .padding(horizontal = spacing.xl, vertical = spacing.xxl),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(spacing.xxl))
+        Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .graphicsLayer {
+                        val s = 1f + 0.08f * breath.value
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .glow(CircleShape, 36.dp, brush = colors.brand, alpha = 0.55f, spread = 6.dp),
+            )
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .background(colors.brand, CircleShape)
+                    .gradientBorder(1.dp, TopSheen, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(glyph, size = 30.dp, color = Color.White)
+            }
+        }
+        Spacer(Modifier.height(spacing.l))
         if (eyebrow != null) {
-            Text(eyebrow.uppercase(), style = EssageTheme.typography.label, color = EssageTheme.colors.accentText)
+            Text(eyebrow, style = EssageTheme.typography.label, color = colors.accentText)
+            Spacer(Modifier.height(spacing.s))
         }
-        Text(text = title, style = EssageTheme.typography.display)
+        Text(
+            text = title,
+            style = EssageTheme.typography.headline,
+            textAlign = TextAlign.Center,
+        )
         if (detail != null) {
-            Text(detail.uppercase(), style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
+            Spacer(Modifier.height(spacing.s))
+            Text(
+                detail,
+                style = EssageTheme.typography.body.copy(fontSize = EssageTheme.typography.body.fontSize * 0.94f),
+                color = colors.contentMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 300.dp),
+            )
         }
-        action?.invoke()
+        if (action != null) {
+            Spacer(Modifier.height(spacing.xl))
+            action()
+        }
     }
 }
 
 /**
- * Indeterminate progress: a hard block shuttling along a track. Static with animations removed.
- * The position is read in the draw phase only, so it never recomposes anything.
+ * Indeterminate progress: a soft brand-gradient comet gliding along a hairline track. Static with
+ * animations removed. The position is read in the draw phase only.
  */
 @Composable
 fun LoadingBar(modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
     val track = colors.lineSubtle
-    val block = colors.accent
+    val glow = colors.glowColors
     val barModifier = modifier
         .fillMaxWidth()
-        .height(EssageTheme.stroke.heavy)
+        .height(2.dp)
         .semantics { contentDescription = "Loading" }
-    if (reduced) {
-        Box(
-            barModifier.drawBehind {
-                drawRect(track)
-                drawRect(block, size = Size(size.width / 3, size.height))
-            },
+    val position = if (reduced) {
+        remember { mutableFloatStateOf(0.5f) }
+    } else {
+        rememberInfiniteTransition(label = "loading").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1_200, easing = LinearEasing), RepeatMode.Restart),
+            label = "loadingPosition",
         )
-        return
     }
-    val transition = rememberInfiniteTransition(label = "loading")
-    val position by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = LinearEasing), RepeatMode.Restart),
-        label = "loadingPosition",
-    )
     Box(
         barModifier.drawBehind {
             drawRect(track)
-            val width = size.width / 3
-            val x = -width + (size.width + width) * position
-            drawRect(block, topLeft = Offset(x, 0f), size = Size(width, size.height))
+            val width = size.width * 0.4f
+            val x = -width + (size.width + width) * position.value
+            drawRoundRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent) + glow + Color.Transparent,
+                    startX = x,
+                    endX = x + width,
+                ),
+                topLeft = Offset(x, 0f),
+                size = Size(width, size.height),
+                cornerRadius = CornerRadius(size.height),
+            )
         },
     )
 }
 
 /**
- * Placeholder rows shaped like inbox rows, drawn while the first query runs.
- * Static on purpose: they are on screen for a few frames and must cost nothing.
+ * Placeholder rows shaped like inbox rows, drawn while the first query runs, with a soft
+ * shimmer sweeping across them.
  */
 @Composable
 fun SkeletonRows(
@@ -113,38 +175,41 @@ fun SkeletonRows(
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
+    val shimmer = rememberShimmer()
+    val base = colors.surfaceRaised
+    val highlight = if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.7f)
+    val pill = RoundedCornerShape(50)
     Column(modifier.clearAndSetSemantics { }) {
         repeat(count) { index ->
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.l, vertical = spacing.m),
-                horizontalArrangement = Arrangement.spacedBy(spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(44.dp)
-                        .background(colors.surfaceRaised)
-                        .border(EssageTheme.stroke.regular, colors.lineSubtle),
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .shimmer(CircleShape, base, highlight) { shimmer.value },
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs)) {
                     // Varying widths so the block reads as text, not as a table.
                     Box(
                         Modifier
                             .fillMaxWidth(0.35f + (index % 3) * 0.12f)
-                            .height(14.dp)
-                            .background(colors.surfaceRaised),
+                            .height(12.dp)
+                            .shimmer(pill, base, highlight) { shimmer.value },
                     )
                     Box(
                         Modifier
                             .fillMaxWidth(0.6f + (index % 2) * 0.25f)
-                            .height(12.dp)
-                            .background(colors.surfaceRaised),
+                            .height(10.dp)
+                            .shimmer(pill, base, highlight) { shimmer.value },
                     )
                 }
             }
-            HairlineRule()
         }
     }
 }

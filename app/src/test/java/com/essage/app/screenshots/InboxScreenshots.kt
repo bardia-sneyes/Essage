@@ -11,6 +11,16 @@ import com.essage.app.inbox.InboxUiState
 import com.essage.app.otp.OtpCard
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import org.junit.Test
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.component.AuroraBackground
+import com.essage.core.designsystem.theme.EssageTheme
+import com.github.takahirom.roborazzi.captureRoboImage
 
 class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     private fun inbox(name: String, state: InboxUiState, rtl: Boolean = false, fontScale: Float = 1f) =
@@ -96,6 +106,32 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             ) {
                 OtpCard(sender = "Google", code = "482913", initiallyCopied = false, onCopy = {}, onDismissed = {})
             }
+        }
+    }
+
+    /** The popup landing, frame by frame: card springs in, then the digits roll into place. */
+    @Test
+    fun otpAnimationStrip() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            EssageTheme(darkTheme = dark) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(330.dp)
+                        .background(EssageTheme.colors.background),
+                ) {
+                    AuroraBackground(Modifier.fillMaxSize())
+                    Box(Modifier.padding(top = 24.dp)) {
+                        OtpCard(sender = "Google", code = "482913", initiallyCopied = false, onCopy = {}, onDismissed = {})
+                    }
+                }
+            }
+        }
+        listOf(110L, 300L, 520L, 1_400L).forEachIndexed { index, at ->
+            val step = at - listOf(0L, 110L, 300L, 520L)[index]
+            compose.mainClock.advanceTimeBy(step)
+            compose.onRoot().captureRoboImage(path("otp-anim-${index + 1}"))
         }
     }
 }

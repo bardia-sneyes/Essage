@@ -32,7 +32,9 @@ internal val LocalEssageColors = staticCompositionLocalOf { DarkEssageColors }
 private val LocalEssageTypography = staticCompositionLocalOf { DefaultEssageTypography }
 private val LocalEssageSpacing = staticCompositionLocalOf { EssageSpacing() }
 private val LocalEssageStroke = staticCompositionLocalOf { EssageStroke() }
-private val LocalReducedMotion = staticCompositionLocalOf { false }
+private val LocalEssageShapes = staticCompositionLocalOf { EssageShapes() }
+private val LocalEssageElevation = staticCompositionLocalOf { EssageElevation() }
+internal val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object EssageTheme {
     val colors: EssageColors
@@ -43,24 +45,28 @@ object EssageTheme {
         @Composable @ReadOnlyComposable get() = LocalEssageSpacing.current
     val stroke: EssageStroke
         @Composable @ReadOnlyComposable get() = LocalEssageStroke.current
+    val shapes: EssageShapes
+        @Composable @ReadOnlyComposable get() = LocalEssageShapes.current
+    val elevation: EssageElevation
+        @Composable @ReadOnlyComposable get() = LocalEssageElevation.current
 
     /** True when the user turned animations off in system settings. */
     val reducedMotion: Boolean
         @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
 }
 
-// No rounded corners anywhere. Hard edges are the identity.
-private val SquareShapes = Shapes(
-    extraSmall = RoundedCornerShape(0.dp),
-    small = RoundedCornerShape(0.dp),
-    medium = RoundedCornerShape(0.dp),
-    large = RoundedCornerShape(0.dp),
-    extraLarge = RoundedCornerShape(0.dp),
+// Soft, generous corners on every stock Material surface too.
+private val SoftShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /**
- * @param dynamicColor take the accent from the wallpaper (Android 12+). Off by default:
- * the black/paper + signal look is Essage's own identity.
+ * @param dynamicColor take the accent and brand gradient from the wallpaper (Android 12+). Off by
+ * default: the near-black canvas and the electric-violet-magenta gradient are Essage's identity.
  */
 @Composable
 fun EssageTheme(
@@ -77,7 +83,7 @@ fun EssageTheme(
     }
     val reducedMotion = rememberAnimationsRemoved(context)
     val colors = target.animated(reducedMotion)
-    val typography = DefaultEssageTypography
+    val typography = remember(context) { essageTypography(EssageFonts.withPersianFallback(context)) }
 
     CompositionLocalProvider(
         LocalEssageColors provides colors,
@@ -87,12 +93,12 @@ fun EssageTheme(
         MaterialTheme(
             colorScheme = colors.toMaterialColorScheme(),
             typography = typography.toMaterialTypography(),
-            shapes = SquareShapes,
+            shapes = SoftShapes,
         ) {
             CompositionLocalProvider(
                 LocalContentColor provides colors.content,
-                // Flat press fill instead of the Material ripple, set after MaterialTheme so it wins.
-                LocalIndication provides FlatPressIndication,
+                // Spring press-scale instead of the Material ripple, set after MaterialTheme so it wins.
+                LocalIndication provides SoftPressIndication,
                 content = content,
             )
         }
@@ -147,5 +153,19 @@ private fun EssageColors.animated(reducedMotion: Boolean): EssageColors {
         danger = danger.animate("danger"),
         onDanger = onDanger.animate("onDanger"),
         isDark = isDark,
+        brandStart = brandStart.animate("brandStart"),
+        brandMid = brandMid.animate("brandMid"),
+        brandEnd = brandEnd.animate("brandEnd"),
+        glowStart = glowStart,
+        glowMid = glowMid,
+        glowEnd = glowEnd,
+        glass = glass.animate("glass"),
+        glassSolid = glassSolid.animate("glassSolid"),
+        glassBorder = glassBorder.animate("glassBorder"),
+        glassHighlight = glassHighlight.animate("glassHighlight"),
+        incoming = incoming.animate("incoming"),
+        success = success.animate("success"),
+        scrim = scrim,
+        shadow = shadow,
     )
 }

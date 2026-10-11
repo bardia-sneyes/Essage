@@ -1,32 +1,40 @@
 package com.essage.core.designsystem.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
-private val TrackWidth = 56.dp
+private val TrackWidth = 52.dp
 private val TrackHeight = 32.dp
-private val ThumbSize = 20.dp
-private val ThumbInset = 4.dp
+private val ThumbSize = 26.dp
+private val ThumbInset = 3.dp
 
-/** Square switch. The thumb travels on a slightly bouncy spring. */
+/**
+ * A pill switch. On, the track fills with the brand gradient and glows; the white thumb glides
+ * across on a slightly bouncy spring and stretches a little while it travels.
+ */
 @Composable
 fun EssageSwitch(
     checked: Boolean,
@@ -35,28 +43,20 @@ fun EssageSwitch(
     enabled: Boolean = true,
 ) {
     val colors = EssageTheme.colors
-    val stroke = EssageTheme.stroke
+    val reduced = EssageTheme.reducedMotion
     val haptics = rememberEssageHaptics()
-    val travel = TrackWidth - stroke.regular * 2 - ThumbInset * 2 - ThumbSize
-    val thumbX by animateDpAsState(
-        targetValue = if (checked) travel else 0.dp,
-        animationSpec = EssageMotion.expressive(),
+    val travel = TrackWidth - ThumbInset * 2 - ThumbSize
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = EssageMotion.expressive<Float>().orSnap(reduced),
         label = "thumb",
     )
-    val track by animateColorAsState(
-        targetValue = if (checked) colors.accent else colors.background,
-        animationSpec = EssageMotion.snappy(),
-        label = "track",
-    )
-    val thumb by animateColorAsState(
-        targetValue = if (checked) colors.onAccent else colors.content,
-        animationSpec = EssageMotion.snappy(),
-        label = "thumbColor",
-    )
+    val offColor = if (colors.isDark) Color(0x29FFFFFF) else Color(0x1F0B0B10)
 
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .alpha(if (enabled) 1f else 0.45f)
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -68,18 +68,30 @@ fun EssageSwitch(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        val pill = RoundedCornerShape(50)
         Box(
             Modifier
                 .size(TrackWidth, TrackHeight)
-                .background(track)
-                .border(stroke.regular, colors.line)
-                .padding(stroke.regular + ThumbInset),
+                .glow(pill, 12.dp, brush = colors.brand, offsetY = 3.dp, alpha = 0.45f * progress.coerceIn(0f, 1f))
+                .background(offColor, pill)
+                .drawBehind {
+                    val p = progress.coerceIn(0f, 1f)
+                    if (p > 0f) {
+                        drawRoundRect(
+                            brush = colors.brand,
+                            alpha = p,
+                            cornerRadius = CornerRadius(size.height / 2),
+                        )
+                    }
+                }
+                .padding(ThumbInset),
         ) {
             Box(
                 Modifier
-                    .offset { IntOffset(thumbX.roundToPx(), 0) }
+                    .offset { IntOffset((travel * progress).roundToPx(), 0) }
                     .size(ThumbSize)
-                    .background(thumb),
+                    .softShadow(CircleShape, EssageTheme.elevation.low, Color.Black)
+                    .background(Color.White, CircleShape),
             )
         }
     }

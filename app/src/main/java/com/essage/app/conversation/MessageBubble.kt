@@ -1,25 +1,29 @@
 package com.essage.app.conversation
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -28,12 +32,18 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.app.search.SearchText
 import com.essage.app.util.TimeFormat
-import com.essage.core.designsystem.component.Block
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.gradientBorder
+import com.essage.core.designsystem.component.softShadow
 import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageShapes
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.intelligence.Extraction
@@ -44,8 +54,10 @@ import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessageStatus
 
 /**
- * Outgoing: a solid content-colored slab on the right. Incoming: a bordered surface on the left.
- * A detected code is highlighted in the text and offered as a COPY chip underneath.
+ * Outgoing: the brand gradient on the end side, glowing softly. Incoming: a raised surface on
+ * the start side. Bubbles of one run hug each other: the corners where they meet tighten, and
+ * the last bubble of a run keeps one sharper corner toward its sender instead of a tail.
+ * A detected code is highlighted in the text and offered as a Copy chip underneath.
  * MMS media stacks above the text; group threads name the sender above each incoming run.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -55,7 +67,7 @@ internal fun MessageBubble(
     /** "SIM 1" etc. by subscription id; empty on single-SIM phones. */
     simMarkers: Map<Int, String>,
     now: Long,
-    /** Briefly outlined in the accent: the message a search hit pointed at. */
+    /** Briefly ringed in the accent: the message a search hit pointed at. */
     flash: Boolean,
     /** Search text to mark inside the body. */
     highlight: String?,
@@ -77,41 +89,43 @@ internal fun MessageBubble(
     val code = entry.code
 
     val codeStyle = SpanStyle(
-        background = colors.accent,
-        color = colors.onAccent,
-        fontFamily = type.mono.fontFamily,
-        fontWeight = FontWeight.Bold,
+        background = colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.14f),
+        color = colors.accentText,
+        fontFamily = type.fonts.semiBold,
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
     )
-    val match = SpanStyle(background = colors.accent, color = colors.onAccent, fontWeight = FontWeight.Bold)
+    val match = SpanStyle(
+        background = if (outgoing) Color.White.copy(alpha = 0.28f) else colors.accent.copy(alpha = 0.22f),
+        fontFamily = type.fonts.semiBold,
+        fontWeight = FontWeight.SemiBold,
+    )
     val body = remember(message.body, code, codeStyle, highlight, match, entry.extractions) {
         annotate(message.body, code, codeStyle, highlight, match, entry.extractions)
     }
     val reduced = EssageTheme.reducedMotion
-    val frame by animateColorAsState(
-        targetValue = when {
-            flash -> colors.accent
-            failed -> colors.danger
-            else -> colors.line
-        },
-        animationSpec = EssageMotion.standard<Color>().orSnap(reduced),
-        label = "bubbleFrame",
+    val ring by animateFloatAsState(
+        targetValue = if (flash) 1f else 0f,
+        animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
+        label = "bubbleFlash",
     )
+    val shape = bubbleShape(outgoing, entry.startsRun, entry.endsRun)
 
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = if (entry.showMeta) spacing.m else 2.dp),
+            .padding(top = if (entry.startsRun) spacing.s else 1.5.dp, bottom = if (entry.showMeta) spacing.xs else 1.5.dp),
         horizontalAlignment = align,
     ) {
-        Column(Modifier.fillMaxWidth(0.82f), horizontalAlignment = align) {
+        Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = align) {
             if (entry.sender != null) {
                 Text(
-                    text = entry.sender.uppercase(),
-                    style = type.label,
+                    text = entry.sender,
+                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(bottom = spacing.xs),
+                    modifier = Modifier.padding(start = spacing.m, bottom = spacing.xs),
                 )
             }
             val pending = message.pendingDownload
@@ -140,37 +154,51 @@ internal fun MessageBubble(
                 }
             }
             val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
-            // A message with nothing to show still gets an empty slab, so it can be long-pressed.
+            // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
             if (hasText || (pending == null && message.attachments.isEmpty())) {
-                Block(
-                    modifier = Modifier.combinedClickable(
-                        onClick = { if (failed) onRetry() },
-                        onLongClick = onLongPress,
-                    ),
-                    fill = if (outgoing) colors.content else colors.surface,
-                    border = frame,
-                    borderWidth = if (flash) EssageTheme.stroke.heavy else EssageTheme.stroke.regular,
-                    contentPadding = PaddingValues(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
+                val face = when {
+                    failed -> Modifier
+                        .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
+                        .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
+                    outgoing -> Modifier
+                        .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.32f else 0.18f)
+                        .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
+                    else -> Modifier
+                        .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)
+                        .background(colors.incoming, shape)
+                        .border(1.dp, colors.glassBorder, shape)
+                }
+                val ink = if (outgoing && !failed) colors.onAccent else colors.content
+                Box(
+                    Modifier
+                        .then(face)
+                        .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
+                        .clip(shape)
+                        .combinedClickable(
+                            onClick = { if (failed) onRetry() },
+                            onLongClick = onLongPress,
+                        )
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                 ) {
                     Column {
                         val subject = message.subject
                         if (!subject.isNullOrBlank()) {
-                            Text(text = subject, style = type.bodyStrong, color = LocalContentColor.current)
+                            Text(text = subject, style = type.bodyStrong, color = ink)
                         }
                         if (message.body.isNotEmpty()) {
-                            Text(text = body, style = type.body, color = LocalContentColor.current)
+                            Text(text = body, style = type.body, color = ink)
                         }
                     }
                 }
             }
             if (code != null || entry.chips.isNotEmpty()) {
                 FlowRow(
-                    modifier = Modifier.padding(top = spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs, if (outgoing) Alignment.End else Alignment.Start),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    modifier = Modifier.padding(top = spacing.s - spacing.xxs),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (code != null) {
-                        Tag(text = "Copy ${code.code}", accent = true, onClick = { onCopyCode(code.code) })
+                        Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
                     }
                     entry.chips.forEach { chip ->
                         Tag(text = chip.label, onClick = { onChip(chip) })
@@ -180,8 +208,9 @@ internal fun MessageBubble(
             if (entry.showMeta) {
                 // Flows: with large text the status drops to its own line whole instead of breaking.
                 FlowRow(
-                    Modifier.padding(top = spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s, if (outgoing) Alignment.End else Alignment.Start),
+                    Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = TimeFormat.clock(message.dateMillis),
@@ -190,19 +219,45 @@ internal fun MessageBubble(
                     )
                     val sim = simMarkers[message.subscriptionId]
                     if (sim != null) {
-                        Text(text = sim, style = type.caption, color = colors.contentMuted)
+                        Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
                     }
                     val status = if (outgoing) statusLabel(message.status) else null
                     if (status != null) {
-                        Text(
-                            text = status,
-                            style = type.label,
-                            color = if (failed) colors.danger else colors.contentMuted,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (message.status == MessageStatus.Delivered) {
+                                Glyph(GlyphType.Check, size = 13.dp, color = colors.accentText)
+                            }
+                            Text(
+                                text = status,
+                                style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                                color = when {
+                                    failed -> colors.danger
+                                    message.status == MessageStatus.Delivered -> colors.accentText
+                                    else -> colors.contentMuted
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** Outgoing fill: mostly electric-to-violet, with only a hint of magenta at the far corner. */
+private fun outgoingBrush(start: Color, mid: Color, end: Color): Brush =
+    Brush.linearGradient(0f to start, 0.7f to mid, 1f to lerp(mid, end, 0.45f))
+
+/** Corners of a bubble from its place in a run (see [MessageBubble]). Mirrors itself in RTL. */
+private fun bubbleShape(outgoing: Boolean, startsRun: Boolean, endsRun: Boolean): RoundedCornerShape {
+    val round: Dp = EssageShapes.BubbleRadius
+    val join: Dp = EssageShapes.BubbleJoin
+    val sideTop = if (startsRun) round else join
+    val sideBottom = if (endsRun) 8.dp else join
+    return if (outgoing) {
+        RoundedCornerShape(topStart = round, topEnd = sideTop, bottomEnd = sideBottom, bottomStart = round)
+    } else {
+        RoundedCornerShape(topStart = sideTop, topEnd = round, bottomEnd = round, bottomStart = sideBottom)
     }
 }
 

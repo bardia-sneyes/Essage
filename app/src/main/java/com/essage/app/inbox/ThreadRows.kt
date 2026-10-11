@@ -1,6 +1,7 @@
 package com.essage.app.inbox
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,14 +11,24 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,11 +43,12 @@ import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
-import com.essage.core.designsystem.component.HairlineRule
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeActionsBox
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.entrance
+import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
@@ -44,6 +56,9 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 /**
  * Thread rows with swipe actions, shared by the inbox and the archive. [startAction] is revealed
  * by swiping toward the end edge (right in LTR), [endAction] by swiping toward the start.
+ *
+ * [grouped] sets the rows on one rounded card (the pinned block). [entranceIndex] gives a row
+ * its place in the first-load stagger, or null for no entrance (see [rememberEntrance]).
  */
 internal fun LazyListScope.threadRows(
     items: List<InboxItem>,
@@ -53,44 +68,102 @@ internal fun LazyListScope.threadRows(
     onLongPress: (InboxItem) -> Unit,
     startAction: (InboxItem) -> SwipeAction?,
     endAction: (InboxItem) -> SwipeAction?,
+    grouped: Boolean = false,
+    entranceIndex: (InboxItem, Int) -> Int? = { _, _ -> null },
 ) {
-    items(
+    itemsIndexed(
         items = items,
-        key = { it.threadId },
-        contentType = { "thread" },
-    ) { item ->
-        Column(
+        key = { _, item -> item.threadId },
+        contentType = { _, _ -> "thread" },
+    ) { index, item ->
+        val colors = EssageTheme.colors
+        val divider = colors.lineSubtle
+        val stagger = entranceIndex(item, index)
+        val appear = rememberEntrance(item.threadId, stagger ?: 0, play = stagger != null)
+        val shape: Shape? = if (grouped) groupShape(index, items.size) else null
+        Box(
             // New threads fade in, reordered ones (a fresh message) spring to their new slot.
-            Modifier.animateItem(
-                fadeInSpec = if (reduced) null else EssageMotion.snappy(),
-                placementSpec = if (reduced) null else EssageMotion.standard(),
-                fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
-            ),
+            Modifier
+                .animateItem(
+                    fadeInSpec = if (reduced) null else EssageMotion.snappy(),
+                    placementSpec = if (reduced) null else EssageMotion.standard(),
+                    fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
+                )
+                .entrance({ appear.value })
+                .then(
+                    if (shape != null) {
+                        Modifier
+                            .padding(horizontal = EssageTheme.spacing.m)
+                            .clip(shape)
+                            .background(if (colors.isDark) Color(0x0FFFFFFF) else colors.surface)
+                            .drawWithContent {
+                                drawContent()
+                                if (index > 0) {
+                                    // A hairline between card rows, starting under the text like iOS.
+                                    val start = 78.dp.toPx()
+                                    val end = 16.dp.toPx()
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    val x1 = if (rtl) end else start
+                                    val x2 = if (rtl) size.width - start else size.width - end
+                                    drawLine(divider, Offset(x1, 0f), Offset(x2, 0f), 1.dp.toPx())
+                                }
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
-            SwipeActionsBox(startAction = startAction(item), endAction = endAction(item)) {
+            SwipeActionsBox(
+                startAction = startAction(item),
+                endAction = endAction(item),
+                contentBackground = if (shape != null) colors.surfaceRaised else colors.background,
+            ) {
                 ConversationRow(
                     item = item,
                     now = now,
                     onClick = { onOpen(item) },
                     onLongClick = { onLongPress(item) },
+                    inset = shape != null,
                 )
             }
-            HairlineRule()
         }
     }
 }
 
-/** A mono label introducing a block of rows, e.g. PINNED. */
-internal fun LazyListScope.listLabel(key: String, text: String) {
+private val GroupRadius = 24.dp
+private val JoinRadius = 0.dp
+
+private fun groupShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) GroupRadius else JoinRadius
+    val bottom = if (index == count - 1) GroupRadius else JoinRadius
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** A small muted label introducing a block of rows, e.g. Pinned. */
+internal fun LazyListScope.listLabel(key: String, text: String, glyph: GlyphType? = null) {
     item(key = key, contentType = "label") {
-        Text(
-            text = text.uppercase(),
-            style = EssageTheme.typography.label,
-            color = EssageTheme.colors.contentMuted,
-            modifier = Modifier
+        Row(
+            Modifier
                 .animateItem()
-                .padding(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.s),
-        )
+                .padding(
+                    start = EssageTheme.spacing.l + EssageTheme.spacing.xs,
+                    end = EssageTheme.spacing.l,
+                    top = EssageTheme.spacing.l,
+                    bottom = EssageTheme.spacing.s,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (glyph != null) Glyph(glyph, size = 14.dp, color = EssageTheme.colors.contentMuted)
+            Text(
+                text = text,
+                style = EssageTheme.typography.label.copy(
+                    fontFamily = EssageTheme.typography.fonts.semiBold,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = EssageTheme.colors.contentMuted,
+            )
+        }
     }
 }
 
@@ -101,6 +174,8 @@ internal fun ConversationRow(
     now: Long,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    /** Sits on a card (pinned): a little less side padding. */
+    inset: Boolean = false,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -121,21 +196,21 @@ internal fun ConversationRow(
                     onLongClick()
                 },
             )
-            .padding(horizontal = spacing.l, vertical = spacing.m),
-        horizontalArrangement = Arrangement.spacedBy(spacing.m),
+            .padding(horizontal = if (inset) spacing.m + spacing.xxs else spacing.l + spacing.xxs, vertical = spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SharedElement(SharedKeys.monogram(conversation.threadId)) { shared ->
             if (conversation.isGroup) {
-                GroupMonogram(count = conversation.recipients.size, accent = unread, modifier = shared)
+                GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = shared)
             } else {
-                Monogram(name = conversation.title, accent = unread, modifier = shared)
+                Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = shared)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s - spacing.xxs),
             ) {
                 // The box takes the free width; the title inside keeps its own size, so the
                 // shared bounds that fly into the conversation header hug the text.
@@ -144,7 +219,8 @@ internal fun ConversationRow(
                         Text(
                             text = conversation.title,
                             // A bare number ("+44 7700...") must not be reordered in a right-to-left UI.
-                            style = (if (unread) type.bodyStrong else type.body).copy(textDirection = TextDirection.ContentOrLtr),
+                            style = (if (unread) type.bodyStrong else type.bodyStrong.copy(fontFamily = type.fonts.medium, fontWeight = FontWeight.Medium))
+                                .copy(textDirection = TextDirection.ContentOrLtr),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = shared,
@@ -154,7 +230,7 @@ internal fun ConversationRow(
                 if (item.isMuted) {
                     Glyph(
                         type = GlyphType.Mute,
-                        size = 14.dp,
+                        size = 15.dp,
                         color = colors.contentMuted,
                         modifier = Modifier.semantics { contentDescription = "Muted" },
                     )
@@ -162,15 +238,15 @@ internal fun ConversationRow(
                 if (item.isPinned) {
                     Glyph(
                         type = GlyphType.Pin,
-                        size = 14.dp,
-                        color = colors.content,
+                        size = 15.dp,
+                        color = colors.contentMuted,
                         modifier = Modifier.semantics { contentDescription = "Pinned" },
                     )
                 }
                 Text(
                     text = TimeFormat.conversationTime(conversation.dateMillis, now),
-                    style = if (unread) type.label else type.caption,
-                    color = if (unread) colors.content else colors.contentMuted,
+                    style = if (unread) type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold) else type.caption,
+                    color = if (unread) colors.accentText else colors.contentMuted,
                 )
             }
             Row(
@@ -180,8 +256,8 @@ internal fun ConversationRow(
                 Text(
                     // An MMS with only a picture has no text to preview.
                     text = conversation.snippet.ifBlank { "Attachment" },
-                    style = type.body,
-                    color = if (unread) colors.content else colors.contentMuted,
+                    style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
+                    color = if (unread) colors.content.copy(alpha = 0.86f) else colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -191,11 +267,41 @@ internal fun ConversationRow(
             if (item.code != null || item.isSpam) {
                 Spacer(Modifier.height(spacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                    if (item.code != null) Tag(text = item.code, accent = true)
-                    if (item.isSpam) Tag(text = "Likely spam", danger = true)
+                    if (item.code != null) CodePill(item.code)
+                    if (item.isSpam) Tag(text = "Likely spam", danger = true, glyph = GlyphType.Block)
                 }
             }
         }
+    }
+}
+
+/** The code found in a thread's latest message, as a small gradient-edged pill. */
+@Composable
+private fun CodePill(code: String) {
+    val colors = EssageTheme.colors
+    val shape = EssageTheme.shapes.pill
+    Row(
+        Modifier
+            .clip(shape)
+            .background(colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.09f))
+            .padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .background(colors.brand, CircleShape),
+        )
+        Text(
+            text = code,
+            style = EssageTheme.typography.mono.copy(
+                fontFamily = EssageTheme.typography.fonts.semiBold,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = EssageTheme.typography.mono.letterSpacing,
+            ),
+            color = colors.accentText,
+        )
     }
 }
 

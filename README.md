@@ -36,16 +36,21 @@ More modules (`core:telephony`, `core:data`, `core:otp`, `feature:*`) arrive wit
 
 ## Design system
 
-- **Color:** true black (dark) or paper `#F3F1EC` (light), one loud accent, Signal `#CCFF00`.
-  The accent is a fill with ink on top; accent-colored text uses `accentText`, which is darker in light mode.
-  Every text pairing is checked against WCAG AA in `ContrastTest`.
-  Material You is an optional switch that only replaces the accent.
-- **Type:** Space Grotesk for words, JetBrains Mono for codes, times, numbers and labels. Both are
-  bundled variable fonts under the SIL Open Font License (see `third_party/fonts/`).
-- **Shape:** no rounded corners. Structure comes from 1/2/4dp strokes and hard offset shadows, never blur.
-- **Motion:** springs only (`EssageMotion.snappy/standard/expressive`), so every animation is
-  interruptible. Compose scales them with the system animation setting, and `EssageTheme.reducedMotion`
-  is there for anything decorative that should be skipped entirely.
+- **Color:** dark-first near-black canvas `#0A0A0B` (light: cool off-white `#F5F5F8`), quiet neutrals and one
+  brand gradient: Electric `#3A5BFF` -> Violet `#6C3BFF` -> Magenta `#B02FD9` (outgoing bubbles, primary
+  buttons, counters, glows). Brighter glow tints of the same hues drive the drifting aurora behind hero screens.
+  White text passes WCAG AA on every gradient stop; every text pairing is checked in `ContrastTest`.
+  Material You is an optional switch that swaps the accent and gradient for wallpaper colors.
+- **Type:** Inter (variable) for UI text, its display optical size for headlines (tight negative tracking),
+  tabular figures for times, counts and codes. Persian/Arabic falls back glyph by glyph to Vazirmatn.
+  Both are bundled variable fonts under the SIL Open Font License (see `third_party/fonts/`).
+- **Shape and depth:** soft radii (8-28dp), pills and circles for anything tappable. Frosted glass surfaces
+  (translucent fill, 1px hairline, top highlight) with real backdrop blur on Android 12+ and a denser tint
+  before that; soft blurred shadows and colored glows instead of hard offsets.
+- **Motion:** springs only (`EssageMotion.snappy/standard/expressive/bouncy/entrance`), so every animation is
+  interruptible: scale-on-press for every tappable, staggered list entrances, a collapsing large title, a
+  morphing send button, slot-machine digit rolls for codes, sweeping gradient rings on focus. Compose scales
+  them with the system animation setting, and `EssageTheme.reducedMotion` freezes the decorative loops.
 - **Haptics:** `rememberEssageHaptics()` gives `press`, `tick` and `confirm`.
 
 ## Ground rules

@@ -12,20 +12,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.theme.EssageTheme
 
 /**
- * Top bar for pushed screens: back slab, an optional [leading] mark (a thread's monogram), a title
- * and an optional mono subtitle. [titleWrapper] wraps the title text, handing it the modifier to
- * use, so a shared element can land on it.
+ * Top bar for pushed screens: a round glass back button, an optional [leading] mark (a thread's
+ * avatar), a title and an optional muted subtitle. [titleWrapper] wraps the title text, handing
+ * it the modifier to use, so a shared element can land on it. [background] is the bar's fill;
+ * pass [Color.Transparent] when it floats on a glass surface of its own.
  */
 @Composable
 fun BackTopBar(
@@ -35,51 +36,45 @@ fun BackTopBar(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     titleWrapper: @Composable (title: @Composable (Modifier) -> Unit) -> Unit = { it(Modifier) },
+    background: Color = EssageTheme.colors.background,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
-    Column(
+    Row(
         modifier
             .fillMaxWidth()
-            .background(EssageTheme.colors.background)
-            .statusBarsPadding(),
+            .background(background)
+            .statusBarsPadding()
+            .padding(start = spacing.m, end = spacing.m, top = spacing.s, bottom = spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.l, vertical = spacing.m),
-            horizontalArrangement = Arrangement.spacedBy(spacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
-            leading?.invoke()
-            Column(Modifier.weight(1f)) {
-                titleWrapper { titleModifier ->
-                    Text(
-                        text = title,
-                        style = EssageTheme.typography.title.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                            textDirection = TextDirection.ContentOrLtr,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = titleModifier.semantics { heading() },
-                    )
-                }
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        // Usually a phone number: keep "+98 912 ..." in order under a right-to-left UI.
-                        style = EssageTheme.typography.caption.copy(textDirection = TextDirection.ContentOrLtr),
-                        color = EssageTheme.colors.contentMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
+        leading?.invoke()
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            titleWrapper { titleModifier ->
+                Text(
+                    text = title,
+                    style = EssageTheme.typography.title.copy(textDirection = TextDirection.ContentOrLtr),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = titleModifier.semantics { heading() },
+                )
             }
-            actions()
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    // Usually a phone number: keep "+98 912 ..." in order under a right-to-left UI.
+                    style = EssageTheme.typography.caption.copy(
+                        fontSize = EssageTheme.typography.label.fontSize,
+                        textDirection = TextDirection.ContentOrLtr,
+                    ),
+                    color = EssageTheme.colors.contentMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Rule(thickness = EssageTheme.stroke.heavy)
+        actions()
     }
 }

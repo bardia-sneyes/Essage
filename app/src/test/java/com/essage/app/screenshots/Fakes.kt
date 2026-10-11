@@ -299,7 +299,7 @@ object Fakes {
 
     val groupHeader = ConversationHeader(
         title = "Jonas, Ines, Theo",
-        subtitle = "3 PEOPLE",
+        subtitle = "3 people",
         addresses = listOf("+15551230004", "+15551230005", "+15551230006"),
         recipients = listOf(
             person("Jonas", "+15551230004"),

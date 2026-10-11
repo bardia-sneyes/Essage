@@ -23,8 +23,8 @@ enum class MuteDuration(val label: String, val millis: Long?) {
 
     companion object {
         /**
-         * The header line of a muted thread: "MUTED", "MUTED UNTIL 17:30" today, else with the
-         * weekday ("MUTED UNTIL TUE 09:00"). Null when not muted at [nowMillis].
+         * The header line of a muted thread: "Muted", "Muted until 17:30" today, else with the
+         * weekday ("Muted until Tue 09:00"). Null when not muted at [nowMillis].
          */
         fun describe(
             untilMillis: Long?,
@@ -33,12 +33,12 @@ enum class MuteDuration(val label: String, val millis: Long?) {
             locale: Locale = Locale.getDefault(),
         ): String? {
             if (untilMillis == null || untilMillis <= nowMillis) return null
-            if (untilMillis == MUTED_FOREVER) return "MUTED"
+            if (untilMillis == MUTED_FOREVER) return "Muted"
             val end = Instant.ofEpochMilli(untilMillis).atZone(zone)
             val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(today, end.toLocalDate())
             val pattern = if (days == 0L) "HH:mm" else "EEE HH:mm"
-            return "MUTED UNTIL " + DateTimeFormatter.ofPattern(pattern, locale).format(end).uppercase(locale)
+            return "Muted until " + DateTimeFormatter.ofPattern(pattern, locale).format(end)
         }
     }
 }

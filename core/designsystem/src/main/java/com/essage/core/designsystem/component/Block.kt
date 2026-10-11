@@ -12,24 +12,34 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** The basic brutalist container: a flat fill with a visible border. No radius, no shadow. */
+/**
+ * The basic container: a softly rounded card on a hairline border with a gentle shadow under
+ * it. [border] null drops the hairline; [elevated] false drops the shadow.
+ */
 @Composable
 fun Block(
     modifier: Modifier = Modifier,
     fill: Color = EssageTheme.colors.surface,
     contentColor: Color = contentColorFor(fill),
-    border: Color? = EssageTheme.colors.line,
-    borderWidth: Dp = EssageTheme.stroke.regular,
+    border: Color? = EssageTheme.colors.lineSubtle,
+    borderWidth: Dp = EssageTheme.stroke.hairline,
     contentPadding: PaddingValues = PaddingValues(EssageTheme.spacing.l),
+    shape: Shape = EssageTheme.shapes.l,
+    elevated: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val bordered = if (border != null) Modifier.border(borderWidth, border) else Modifier
+    val colors = EssageTheme.colors
+    val bordered = if (border != null) Modifier.border(borderWidth, border, shape) else Modifier
     Box(
         modifier = modifier
+            .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = elevated)
+            .clip(shape)
             .background(fill)
             .then(bordered)
             .padding(contentPadding),
@@ -40,12 +50,12 @@ fun Block(
     }
 }
 
-/** A solid horizontal line. Use it to show structure instead of spacing things apart. */
+/** A quiet horizontal divider. */
 @Composable
 fun Rule(
     modifier: Modifier = Modifier,
-    thickness: Dp = EssageTheme.stroke.regular,
-    color: Color = EssageTheme.colors.line,
+    thickness: Dp = EssageTheme.stroke.hairline,
+    color: Color = EssageTheme.colors.lineSubtle,
 ) {
     Box(
         modifier = modifier

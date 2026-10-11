@@ -1,71 +1,131 @@
 package com.essage.core.designsystem.component
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
-import com.essage.core.designsystem.theme.EssageMotion
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
+import kotlinx.coroutines.delay
+
+/** How many digits scroll past before each one lands. */
+private const val ROLL_STEPS = 4
+
+/** Delay between neighbouring digits starting their roll. */
+const val CODE_ROLL_STAGGER_MILLIS = 70L
 
 /**
- * A one-time code, one boxed mono character per cell. When the code changes, each
- * character rolls to its new value, staggered by its own spring.
+ * A one-time code set large in tabular figures. Each digit rolls into place like a slot-machine
+ * reel, a few digits scrolling up past the window before it settles on a soft spring, staggered
+ * left to right. A new code rolls again. Six- and eight-digit codes get a gap in the middle so
+ * they read in two halves. [play] false (or reduced motion) shows it settled.
  */
 @Composable
 fun CodeText(
     code: String,
     modifier: Modifier = Modifier,
+    style: TextStyle = EssageTheme.typography.code,
+    color: Color = EssageTheme.colors.content,
+    play: Boolean = true,
+    /** Wait this long before the first digit starts rolling (e.g. for a card to land first). */
+    delayMillis: Long = 0L,
 ) {
-    val colors = EssageTheme.colors
-    val spacing = EssageTheme.spacing
+    val reduced = EssageTheme.reducedMotion
+    val density = LocalDensity.current
+    val cellHeight: Dp = with(density) { style.lineHeight.toDp() }
+    val split = if (code.length == 6 || code.length == 8) code.length / 2 else -1
     Row(
         modifier = modifier.semantics { contentDescription = code.toCharArray().joinToString(" ") },
-        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         code.forEachIndexed { index, char ->
-            Box(
-                modifier = Modifier
-                    .border(EssageTheme.stroke.regular, colors.line)
-                    .clipToBounds()
-                    .padding(horizontal = spacing.s - spacing.xxs, vertical = spacing.xs),
-                contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                    targetState = char,
-                    transitionSpec = {
-                        val stiffness = 900f - index * 80f
-                        val spec = spring<IntOffset>(
-                            dampingRatio = 0.8f,
-                            stiffness = stiffness.coerceAtLeast(300f),
-                        )
-                        (slideInVertically(spec) { it } + fadeIn(EssageMotion.snappy()))
-                            .togetherWith(slideOutVertically(spec) { -it } + fadeOut(EssageMotion.snappy()))
-                    },
-                    label = "codeChar",
-                ) { target ->
-                    Text(
-                        text = target.toString(),
-                        style = EssageTheme.typography.code,
-                        color = colors.content,
-                    )
-                }
+            if (index == split) Spacer(Modifier.width(cellHeight * 0.28f))
+            RollingChar(
+                char = char,
+                index = index,
+                style = style,
+                color = color,
+                cellHeight = cellHeight,
+                play = play && !reduced,
+                delayMillis = delayMillis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RollingChar(
+    char: Char,
+    index: Int,
+    style: TextStyle,
+    color: Color,
+    cellHeight: Dp,
+    play: Boolean,
+    delayMillis: Long,
+) {
+    val roll = remember(char) { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(roll) {
+        if (roll.value < 1f) {
+            delay(delayMillis + CODE_ROLL_STAGGER_MILLIS * index)
+            roll.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 140f + index * 6f))
+        }
+    }
+    val reel = remember(char) { reelFor(char) }
+    Box(
+        Modifier
+            .height(cellHeight)
+            .clipToBounds()
+            .clearAndSetSemantics { },
+    ) {
+        Column(
+            Modifier
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .graphicsLayer {
+                    val p = roll.value
+                    // Reel top to bottom: the earlier digits, then the target at the bottom.
+                    translationY = -(reel.size - 1) * cellHeight.toPx() * p
+                    alpha = (0.25f + 0.75f * p).coerceIn(0f, 1f)
+                },
+        ) {
+            reel.forEachIndexed { i, c ->
+                Text(
+                    text = c.toString(),
+                    style = style,
+                    color = if (i == reel.lastIndex) color else color.copy(alpha = 0.55f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.height(cellHeight),
+                )
             }
         }
     }
+}
+
+/** The digits a reel scrolls past, ending on [target]. Letters just slide in from below. */
+private fun reelFor(target: Char): List<Char> {
+    if (!target.isDigit()) return listOf(' ', target)
+    val d = target - '0'
+    return (ROLL_STEPS downTo 0).map { step -> '0' + Math.floorMod(d - step - 3, 10) }.dropLast(1) + target
 }

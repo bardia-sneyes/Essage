@@ -157,12 +157,12 @@ private fun TypeSamples() {
     Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s)) {
         Text("Say less.", style = type.display)
         Text("Messages, stripped down", style = type.headline)
-        Text("Grotesk for words, mono for machines", style = type.title)
+        Text("Inter Display for headlines", style = type.title)
         Text(
-            "Body copy sits in Space Grotesk at 16 on 22. Codes, times and numbers use JetBrains Mono.",
+            "Body copy sits in Inter at 16 on 22. Codes, times and counts use tabular figures. Persian sets in Vazirmatn.",
             style = type.body,
         )
-        Text("LABEL / 12 MONO BOLD", style = type.label)
+        Text("Label · 13 medium · 12:45", style = type.label)
         Text("09:41 · +1 555 0100 · 2026-10-11", style = type.caption, color = EssageTheme.colors.contentMuted)
     }
 }

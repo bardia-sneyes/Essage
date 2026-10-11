@@ -14,12 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,7 @@ import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.LoadingBar
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.PendingMms
@@ -40,7 +42,7 @@ import com.essage.core.telephony.PendingMms
 /** Pictures in a thread are shown at most this wide/high; tiles for other media match the width. */
 internal val AttachmentWidth = 220.dp
 
-/** A received or sent picture: a hard-framed, cropped square. */
+/** A received or sent picture: a softly rounded, cropped square on a hairline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ImageThumbnail(
@@ -58,13 +60,14 @@ internal fun ImageThumbnail(
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
+            .clip(EssageTheme.shapes.l)
             .background(colors.surfaceRaised)
-            .border(EssageTheme.stroke.regular, colors.line)
+            .border(1.dp, colors.glassBorder, EssageTheme.shapes.l)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     )
 }
 
-/** Video, audio, contact card or anything else: a labelled slab that opens in another app. */
+/** Video, audio, contact card or anything else: a labelled card that opens in another app. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AttachmentTile(
@@ -86,19 +89,19 @@ internal fun AttachmentTile(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
                 Text(
                     text = kind,
-                    style = EssageTheme.typography.label,
+                    style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
                     color = EssageTheme.colors.onAccent,
                     modifier = Modifier
-                        .background(EssageTheme.colors.accent)
+                        .background(EssageTheme.colors.brand, EssageTheme.shapes.pill)
                         .padding(horizontal = spacing.s, vertical = spacing.xxs),
                 )
                 Text(
-                    text = "OPEN",
+                    text = "Open",
                     style = EssageTheme.typography.label,
                     color = EssageTheme.colors.contentMuted,
                     modifier = Modifier.weight(1f),
                 )
-                Glyph(GlyphType.Send, size = 16.dp)
+                Glyph(GlyphType.Share, size = 16.dp, color = EssageTheme.colors.contentMuted)
             }
             Text(
                 text = attachment.name ?: attachment.contentType,
@@ -123,33 +126,32 @@ internal fun PendingMmsBlock(
     val expired = expiresAt != null && expiresAt < now
     Block(
         modifier = Modifier.width(AttachmentWidth),
-        fill = colors.surface,
-        border = if (expired) colors.lineSubtle else colors.line,
+        fill = colors.incoming,
+        border = colors.glassBorder,
+        shape = EssageTheme.shapes.l,
         contentPadding = PaddingValues(spacing.m),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
-            Text(
-                text = "MMS · ${ByteSize.format(pending.sizeBytes)}",
-                style = EssageTheme.typography.label,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+                Glyph(GlyphType.Image, size = 18.dp, color = colors.contentMuted)
+                Text(
+                    text = "Picture message · ${ByteSize.format(pending.sizeBytes)}",
+                    style = EssageTheme.typography.label,
+                )
+            }
             when {
                 expired -> Text(
-                    text = "EXPIRED",
-                    style = EssageTheme.typography.label,
+                    text = "Expired on the carrier's server",
+                    style = EssageTheme.typography.caption,
                     color = colors.danger,
                 )
                 pending.downloading -> {
                     Text(
-                        text = "DOWNLOADING…",
-                        style = EssageTheme.typography.label,
+                        text = "Downloading…",
+                        style = EssageTheme.typography.caption,
                         color = colors.contentMuted,
                     )
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.accentText,
-                        trackColor = colors.lineSubtle,
-                        strokeCap = StrokeCap.Butt,
-                    )
+                    LoadingBar()
                 }
                 else -> EssageButton(
                     text = "Download",
@@ -174,11 +176,12 @@ internal fun ComposerAttachment(
             Box(
                 Modifier
                     .size(72.dp)
+                    .clip(EssageTheme.shapes.m)
                     .background(colors.surfaceRaised)
-                    .border(EssageTheme.stroke.regular, colors.line),
+                    .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("VIDEO", style = EssageTheme.typography.label)
+                Text("Video", style = EssageTheme.typography.label)
             }
         } else {
             AsyncImage(
@@ -187,20 +190,24 @@ internal fun ComposerAttachment(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(72.dp)
+                    .clip(EssageTheme.shapes.m)
                     .background(colors.surfaceRaised)
-                    .border(EssageTheme.stroke.regular, colors.line),
+                    .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
             )
         }
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .size(28.dp)
-                .background(colors.content)
+                .padding(4.dp)
+                .size(24.dp)
+                .background(Color(0xCC0A0A0B), CircleShape)
+                .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                .clip(CircleShape)
                 .clickable(onClick = onRemove)
                 .semantics { contentDescription = "Remove attachment" },
             contentAlignment = Alignment.Center,
         ) {
-            Glyph(GlyphType.Close, size = 16.dp, color = colors.background)
+            Glyph(GlyphType.Close, size = 14.dp, color = Color.White)
         }
     }
 }
@@ -208,11 +215,11 @@ internal fun ComposerAttachment(
 internal fun kindLabel(contentType: String): String {
     val type = contentType.lowercase()
     return when {
-        type.startsWith("image/") -> "IMAGE"
-        type.startsWith("video/") -> "VIDEO"
-        type.startsWith("audio/") -> "AUDIO"
-        type == "text/x-vcard" || type == "text/vcard" -> "CONTACT"
-        type == "text/x-vcalendar" || type == "text/calendar" -> "EVENT"
-        else -> "FILE"
+        type.startsWith("image/") -> "Image"
+        type.startsWith("video/") -> "Video"
+        type.startsWith("audio/") -> "Audio"
+        type == "text/x-vcard" || type == "text/vcard" -> "Contact"
+        type == "text/x-vcalendar" || type == "text/calendar" -> "Event"
+        else -> "File"
     }
 }

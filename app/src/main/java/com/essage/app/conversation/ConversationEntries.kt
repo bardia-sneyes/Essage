@@ -29,6 +29,9 @@ sealed interface ConversationEntry {
         val extractions: List<Extraction> = emptyList(),
         /** What the chips under an incoming message do. */
         val chips: List<ChipAction> = emptyList(),
+        /** First / last message of a run from the same side: bubbles round off at the run's ends. */
+        val startsRun: Boolean = true,
+        val endsRun: Boolean = true,
     ) : ConversationEntry {
         override val key: String get() = ConversationEntries.keyOf(message)
     }
@@ -97,7 +100,7 @@ object ConversationEntries {
                 emptyList()
             }
             val actions = if (chips != null && found.isNotEmpty()) chips(message, found) else emptyList()
-            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions)
+            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions, startsRun, endsRun)
         }
         return out
     }

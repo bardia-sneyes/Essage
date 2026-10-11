@@ -1,6 +1,9 @@
 package com.essage.core.designsystem.theme
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -18,13 +21,53 @@ data class EssageSpacing(
 )
 
 /**
- * Structure is drawn with visible strokes instead of shadows and rounded cards.
- * [shadowOffset] is the hard, unblurred offset block behind pressable elements.
+ * Line weights. Structure comes from hairlines, translucency and soft light, so strokes stay thin.
+ * [shadowOffset] is kept for older layouts and is zero: nothing casts a hard shadow any more.
  */
 @Immutable
 data class EssageStroke(
     val hairline: Dp = 1.dp,
-    val regular: Dp = 2.dp,
-    val heavy: Dp = 4.dp,
-    val shadowOffset: Dp = 4.dp,
+    val regular: Dp = 1.dp,
+    val heavy: Dp = 2.dp,
+    val shadowOffset: Dp = 0.dp,
 )
+
+/** Corner radii: soft and large. Interactive things are pills or circles. */
+@Immutable
+data class EssageShapes(
+    val xs: Shape = RoundedCornerShape(8.dp),
+    val s: Shape = RoundedCornerShape(12.dp),
+    val m: Shape = RoundedCornerShape(16.dp),
+    val l: Shape = RoundedCornerShape(20.dp),
+    val xl: Shape = RoundedCornerShape(28.dp),
+    val pill: Shape = RoundedCornerShape(percent = 50),
+    val circle: Shape = CircleShape,
+) {
+    companion object {
+        val XsRadius = 8.dp
+        val SRadius = 12.dp
+        val MRadius = 16.dp
+        val LRadius = 20.dp
+        val XlRadius = 28.dp
+
+        /** Bubble corners: [BubbleRadius] outside a run, [BubbleJoin] where two bubbles of a run meet. */
+        val BubbleRadius = 22.dp
+        val BubbleJoin = 6.dp
+    }
+}
+
+/**
+ * Soft, layered depth. Each level is a blur radius and a drop for [glow]/[softShadow]: light
+ * that spreads, never a hard offset.
+ */
+@Immutable
+data class EssageElevation(
+    val low: ShadowSpec = ShadowSpec(radius = 12.dp, offsetY = 4.dp, alpha = 0.18f),
+    val mid: ShadowSpec = ShadowSpec(radius = 24.dp, offsetY = 10.dp, alpha = 0.24f),
+    val high: ShadowSpec = ShadowSpec(radius = 40.dp, offsetY = 18.dp, alpha = 0.32f),
+    /** Colored halo under brand fills. */
+    val glow: ShadowSpec = ShadowSpec(radius = 22.dp, offsetY = 8.dp, alpha = 0.45f),
+)
+
+@Immutable
+data class ShadowSpec(val radius: Dp, val offsetY: Dp, val alpha: Float)

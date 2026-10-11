@@ -13,11 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.theme.EssageTheme
 
 /**
- * The one list row of the system: optional leading slot, a title, an optional mono subtitle and
- * an optional trailing slot, over a subtle hairline. Rows without [onClick] are not focusable.
+ * The one list row of the system: optional leading slot, a title, an optional muted subtitle and
+ * an optional trailing slot, over a barely-there hairline. Rows without [onClick] are not focusable.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -60,7 +61,7 @@ fun ListRow(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = EssageTheme.typography.caption,
+                        style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
                         color = EssageTheme.colors.contentMuted,
                         maxLines = subtitleMaxLines,
                         overflow = TextOverflow.Ellipsis,
@@ -95,7 +96,7 @@ fun SwitchRow(
     )
 }
 
-/** Thin, quiet divider between rows of a list. Section breaks use a full [Rule]. */
+/** Thin, quiet divider between rows of a list. */
 @Composable
 fun HairlineRule(modifier: Modifier = Modifier) {
     Rule(modifier, thickness = EssageTheme.stroke.hairline, color = EssageTheme.colors.lineSubtle)

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.rememberSplineBasedDecay
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -31,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -105,7 +103,6 @@ fun SwipeActionsBox(
     val minThreshold = with(density) { 72.dp.toPx() }
     val threshold = maxOf(width * 0.3f, minThreshold)
     val bandLimit = with(density) { 24.dp.toPx() }
-    val edgeColor = EssageTheme.colors.line
     val start by rememberUpdatedState(startAction)
     val end by rememberUpdatedState(endAction)
 
@@ -170,15 +167,8 @@ fun SwipeActionsBox(
         Box(
             Modifier
                 .graphicsLayer { translationX = if (rtl) -state.offset else state.offset }
-                .background(contentBackground)
-                .drawBehind {
-                    // A hard edge where the row was cut loose from the panel.
-                    val o = state.offset
-                    if (o != 0f) {
-                        val x = if ((o > 0f) != rtl) 0f else size.width
-                        drawLine(edgeColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
-                    }
-                }
+                // Opaque only while cut loose, so at rest the row shows whatever lies behind the list.
+                .drawBehind { if (state.offset != 0f) drawRect(contentBackground) }
                 .draggable(
                     state = dragState,
                     orientation = Orientation.Horizontal,
@@ -230,28 +220,36 @@ private fun SwipePanel(
 ) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
-    val (toneFill, toneInk) = when (action.tone) {
-        SwipeTone.Neutral -> colors.content to colors.background
-        SwipeTone.Accent -> colors.accent to colors.onAccent
-        SwipeTone.Danger -> colors.danger to colors.onDanger
+    val tone = when (action.tone) {
+        SwipeTone.Neutral -> colors.contentMuted
+        SwipeTone.Accent -> colors.accent
+        SwipeTone.Danger -> colors.danger
     }
-    val fill by animateColorAsState(
-        targetValue = if (armed) toneFill else colors.surfaceRaised,
-        animationSpec = EssageMotion.snappy<Color>().orSnap(reduced),
-        label = "swipeFill",
+    // Faint while dragging, the full tone once letting go would act.
+    val strength by animateFloatAsState(
+        targetValue = if (armed) 1f else 0.18f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+        label = "swipeStrength",
     )
     val ink by animateColorAsState(
-        targetValue = if (armed) toneInk else colors.content,
+        targetValue = if (armed) Color.White else tone,
         animationSpec = EssageMotion.snappy<Color>().orSnap(reduced),
         label = "swipeInk",
     )
-    // The glyph hops when the action arms: a visual twin of the threshold haptic.
+    // The icon pops when the action arms: a visual twin of the threshold haptic.
     val scale by animateFloatAsState(
-        targetValue = if (armed) 1.25f else 1f,
-        animationSpec = EssageMotion.expressive<Float>().orSnap(reduced),
+        targetValue = if (armed) 1.18f else 0.9f,
+        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
         label = "swipeScale",
     )
-    Box(modifier.background(fill), contentAlignment = if (atStart) Alignment.CenterStart else Alignment.CenterEnd) {
+    val brand = colors.brand
+    val useBrand = action.tone == SwipeTone.Accent
+    Box(
+        modifier.drawBehind {
+            if (useBrand) drawRect(brand, alpha = strength) else drawRect(tone, alpha = strength)
+        },
+        contentAlignment = if (atStart) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
         Row(
             Modifier
                 .fillMaxHeight()
@@ -267,7 +265,7 @@ private fun SwipePanel(
                     scaleY = scale
                 },
             )
-            Text(action.label.uppercase(), style = EssageTheme.typography.label, color = ink)
+            Text(action.label, style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold), color = ink)
         }
     }
 }

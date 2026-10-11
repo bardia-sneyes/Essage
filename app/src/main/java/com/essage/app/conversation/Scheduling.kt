@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.component.GlyphType
+import androidx.compose.foundation.background
 import com.essage.app.ui.EssageDialog
 import com.essage.app.ui.dashedBorder
 import com.essage.app.util.TimeFormat
@@ -203,14 +205,15 @@ internal fun ScheduledBubble(
         Column(Modifier.fillMaxWidth(0.82f), horizontalAlignment = Alignment.End) {
             Column(
                 Modifier
-                    .dashedBorder(EssageTheme.stroke.regular, if (problem) colors.danger else colors.line)
-                    .padding(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
+                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.10f else 0.06f), EssageTheme.shapes.l)
+                    .dashedBorder(1.5.dp, if (problem) colors.danger else colors.accentText.copy(alpha = 0.6f), radius = 20.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
                 if (message.text.isNotEmpty()) Text(message.text, style = type.body)
                 if (message.attachments.isNotEmpty()) {
                     val n = message.attachments.size
                     Text(
-                        text = "+ $n " + if (n == 1) "ATTACHMENT" else "ATTACHMENTS",
+                        text = "+ $n " + if (n == 1) "attachment" else "attachments",
                         style = type.label,
                         color = colors.contentMuted,
                     )
@@ -218,13 +221,13 @@ internal fun ScheduledBubble(
             }
             Text(
                 text = scheduledStatus(message, now),
-                style = type.label,
+                style = type.caption.copy(fontFamily = type.fonts.semiBold),
                 color = if (problem) colors.danger else colors.contentMuted,
                 // Sits under a right-aligned bubble, so a wrapped second line hugs the same edge.
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = spacing.xs),
+                modifier = Modifier.padding(top = 5.dp, end = 6.dp),
             )
             if (message.state != ScheduledState.Sending) {
                 FlowRow(
@@ -232,9 +235,9 @@ internal fun ScheduledBubble(
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
-                    Tag(text = "Send now", accent = true, onClick = onSendNow)
-                    Tag(text = "Edit time", onClick = onEditTime)
                     Tag(text = "Cancel", onClick = onCancel)
+                    Tag(text = "Edit time", glyph = GlyphType.Clock, onClick = onEditTime)
+                    Tag(text = "Send now", accent = true, glyph = GlyphType.Send, onClick = onSendNow)
                 }
             }
         }
@@ -243,12 +246,12 @@ internal fun ScheduledBubble(
 
 /** The status line of a scheduled message. */
 internal fun scheduledStatus(message: ScheduledMessage, now: Long): String {
-    val time = TimeFormat.scheduleLabel(message.sendAtMillis, now).uppercase()
+    val time = TimeFormat.scheduleLabel(message.sendAtMillis, now)
     return when (message.state) {
-        ScheduledState.Pending -> "SCHEDULED · $time"
-        ScheduledState.Sending -> "SENDING"
-        ScheduledState.Failed -> "NOT SENT" + (message.error?.let { " · ${it.uppercase()}" } ?: "")
-        ScheduledState.Missed -> "MISSED · WAS DUE $time"
+        ScheduledState.Pending -> "Scheduled · $time"
+        ScheduledState.Sending -> "Sending…"
+        ScheduledState.Failed -> "Not sent" + (message.error?.let { " · $it" } ?: "")
+        ScheduledState.Missed -> "Missed · was due $time"
     }
 }
 
@@ -264,8 +267,8 @@ internal fun ExactAlarmNotice(onAllow: () -> Unit, modifier: Modifier = Modifier
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
         Text(
-            "SCHEDULED TEXTS MAY GO OUT A FEW MINUTES LATE",
-            style = EssageTheme.typography.label,
+            "Scheduled texts may go out a few minutes late",
+            style = EssageTheme.typography.caption,
             color = EssageTheme.colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
