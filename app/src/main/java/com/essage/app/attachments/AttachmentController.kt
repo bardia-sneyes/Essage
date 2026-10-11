@@ -1,0 +1,343 @@
+package com.essage.app.attachments
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.essage.app.util.ByteSize
+import com.essage.core.telephony.AttachmentCheck
+import com.essage.core.telephony.AttachmentRules
+import com.essage.core.telephony.OutgoingAttachment
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Everything behind the composer's attachment sheet and microphone: the system pickers and
+ * camera, runtime permissions, the size check against the carrier's MMS limit, voice recording
+ * and location. Lives as long as the conversation screen; see [rememberAttachmentController].
+ */
+class AttachmentController internal constructor(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val subscriptionId: () -> Int,
+    private val current: () -> List<OutgoingAttachment>,
+    private val onAdd: (List<OutgoingAttachment>) -> Unit,
+    private val onInsertText: (String) -> Unit,
+    private val onError: (String) -> Unit,
+    private val onNotice: (String) -> Unit,
+) {
+    /** Whether the attachment sheet is open. */
+    var sheetOpen by mutableStateOf(false)
+
+    internal val recorder = VoiceRecorder(context)
+    internal lateinit var recordingState: State<VoiceRecording?>
+    val recording: VoiceRecording? get() = recordingState.value
+
+    /** Plays voice notes and reads parts for the bubbles. */
+    val media = AndroidAttachmentMedia(context, scope)
+
+    /** Sizes measured so far, so the next check knows how much room is left. */
+    private val sizes = HashMap<Uri, Long?>()
+
+    internal lateinit var launch: Launchers
+
+    internal class Launchers(
+        val gallery: () -> Unit,
+        val camera: (Uri) -> Unit,
+        val video: (Uri) -> Unit,
+        val file: () -> Unit,
+        val contact: () -> Unit,
+        val permission: (Array<String>, PendingAction) -> Unit,
+    )
+
+    internal enum class PendingAction { Contact, Voice, Microphone, Location }
+
+    internal var captureUri: String? = null
+
+    fun pick(source: AttachmentSource) {
+        sheetOpen = false
+        try {
+            when (source) {
+                AttachmentSource.Gallery -> launch.gallery()
+                AttachmentSource.Camera -> CaptureFiles.newCaptureUri(context, video = false).let {
+                    captureUri = it.toString()
+                    launch.camera(it)
+                }
+                AttachmentSource.Video -> CaptureFiles.newCaptureUri(context, video = true).let {
+                    captureUri = it.toString()
+                    launch.video(it)
+                }
+                AttachmentSource.File -> launch.file()
+                AttachmentSource.Contact -> withPermission(arrayOf(Manifest.permission.READ_CONTACTS), PendingAction.Contact)
+                AttachmentSource.Voice -> withPermission(arrayOf(Manifest.permission.RECORD_AUDIO), PendingAction.Voice)
+                AttachmentSource.Location -> withPermission(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    PendingAction.Location,
+                )
+            }
+        } catch (e: ActivityNotFoundException) {
+            onError("No app on this phone can do that")
+        }
+    }
+
+    private fun granted(permission: String) =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun withPermission(permissions: Array<String>, action: PendingAction) {
+        if (permissions.any(::granted)) run(action) else launch.permission(permissions, action)
+    }
+
+    internal fun onPermissionResult(action: PendingAction, results: Map<String, Boolean>) {
+        if (results.values.any { it }) {
+            run(action)
+        } else {
+            onError(
+                when (action) {
+                    PendingAction.Contact -> "Allow contacts to share one"
+                    PendingAction.Voice, PendingAction.Microphone -> "Allow the microphone to record voice notes"
+                    PendingAction.Location -> "Allow location to share where you are"
+                },
+            )
+        }
+    }
+
+    private fun run(action: PendingAction) {
+        when (action) {
+            PendingAction.Contact -> launch.contact()
+            PendingAction.Voice -> startVoice(locked = true)
+            // The finger that asked has long let go: say how it works instead.
+            PendingAction.Microphone -> onNotice("Ready. Hold the mic to record")
+            PendingAction.Location -> shareLocation()
+        }
+    }
+
+    // region Results
+
+    internal fun onGallery(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        add(uris.map { OutgoingAttachment(it, context.contentResolver.getType(it) ?: "image/jpeg") })
+    }
+
+    internal fun onCaptured(ok: Boolean, video: Boolean) {
+        val uri = captureUri?.let(Uri::parse)
+        captureUri = null
+        if (!ok || uri == null) return
+        add(listOf(OutgoingAttachment(uri, if (video) "video/mp4" else "image/jpeg", uri.lastPathSegment)))
+    }
+
+    internal fun onDocument(uri: Uri?) {
+        if (uri == null) return
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (e: SecurityException) {
+            // Not persistable: still readable while the app runs, which covers sending now.
+        }
+        val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        add(listOf(OutgoingAttachment(uri, type)))
+    }
+
+    internal fun onContact(uri: Uri?) {
+        if (uri == null) return
+        scope.launch {
+            val card = ContactReader.read(context, uri)
+            if (card == null) {
+                onError("Can't read this contact")
+                return@launch
+            }
+            val file = CaptureFiles.writeVCard(context, card)
+            add(listOf(OutgoingAttachment(file, VCard.MIME, VCard.fileName(card))))
+        }
+    }
+
+    // endregion
+
+    /** Adds what fits the carrier's limit; anything too large is refused with its size. */
+    fun add(items: List<OutgoingAttachment>) {
+        scope.launch {
+            val max = withContext(Dispatchers.IO) { AttachmentRules.maxMessageBytes(context, subscriptionId()) }
+            var attached = attachedBytes(current())
+            val accepted = ArrayList<OutgoingAttachment>()
+            for (item in items) {
+                val (size, name) = CaptureFiles.describe(context, item.uri)
+                val bytes = size ?: CaptureFiles.sizeOf(context, item.uri)
+                sizes[item.uri] = bytes
+                when (val check = AttachmentRules.check(item.contentType, bytes, max, attached)) {
+                    AttachmentCheck.Fits -> {
+                        accepted += if (item.name == null && name != null) item.copy(name = name) else item
+                        attached += AttachmentRules.attachedBytes(listOf(item.contentType to bytes))
+                    }
+                    is AttachmentCheck.TooLarge -> onError(tooLargeMessage(item.name ?: name, check))
+                }
+            }
+            if (accepted.isNotEmpty()) onAdd(accepted)
+        }
+    }
+
+    private suspend fun attachedBytes(list: List<OutgoingAttachment>): Long =
+        AttachmentRules.attachedBytes(
+            list.map { it.contentType to (sizes[it.uri] ?: CaptureFiles.sizeOf(context, it.uri).also { size -> sizes[it.uri] = size }) },
+        )
+
+    // region Voice
+
+    /** Starts a voice note: held on the mic button, or hands-free ([locked]) from the sheet. */
+    fun startVoice(locked: Boolean = false) {
+        if (recorder.isRecording) return
+        if (!granted(Manifest.permission.RECORD_AUDIO)) {
+            launch.permission(arrayOf(Manifest.permission.RECORD_AUDIO), if (locked) PendingAction.Voice else PendingAction.Microphone)
+            return
+        }
+        media.pause()
+        val max = AttachmentRules.maxMessageBytes(context, subscriptionId())
+        val used = AttachmentRules.attachedBytes(current().map { it.contentType to sizes[it.uri] })
+        val seconds = AttachmentRules.maxVoiceSeconds(max, used)
+        if (seconds < 2) {
+            onError("No room left in this message for a voice note")
+            return
+        }
+        val started = recorder.start(scope, seconds, locked) { note -> keep(note, atLimit = true) }
+        if (!started) onError("Can't use the microphone right now")
+    }
+
+    /** Finger lifted (or Done): keeps the note in the composer. */
+    fun finishVoice() {
+        if (!recorder.isRecording) return
+        keep(recorder.stop(), atLimit = false)
+    }
+
+    fun cancelVoice() {
+        recorder.cancel()
+    }
+
+    private fun keep(note: VoiceNote?, atLimit: Boolean) {
+        if (note == null) {
+            onNotice("Hold the mic to record, let go to finish")
+            return
+        }
+        if (atLimit) onNotice("Voice note stopped at the message size limit")
+        val uri = CaptureFiles.uriFor(context, note.file)
+        sizes[uri] = note.file.length()
+        add(listOf(OutgoingAttachment(uri, VoiceNote.MIME, note.file.name)))
+    }
+
+    // endregion
+
+    private fun shareLocation() {
+        scope.launch {
+            onNotice("Finding your location…")
+            val location = CurrentLocation.get(context)
+            if (location == null) {
+                onError("Couldn't find your location. Is location turned on?")
+            } else {
+                onInsertText(LocationText.build(location.latitude, location.longitude))
+            }
+        }
+    }
+
+    internal fun dispose() {
+        recorder.cancel()
+        media.release()
+    }
+
+    companion object {
+        fun tooLargeMessage(name: String?, check: AttachmentCheck.TooLarge): String {
+            val what = name?.takeIf { it.isNotBlank() } ?: "This file"
+            return if (check.limitBytes <= 0) {
+                "$what doesn't fit: this message is already at the carrier's size limit"
+            } else {
+                "$what is ${ByteSize.format(check.sizeBytes)}, too large for MMS. " +
+                    "Up to ${ByteSize.format(check.limitBytes)} fits."
+            }
+        }
+    }
+}
+
+/** Sets up the pickers and permission prompts for an [AttachmentController]. */
+@Composable
+fun rememberAttachmentController(
+    maxPictures: Int,
+    subscriptionId: () -> Int,
+    current: () -> List<OutgoingAttachment>,
+    onAdd: (List<OutgoingAttachment>) -> Unit,
+    onInsertText: (String) -> Unit,
+    onError: (String) -> Unit,
+    onNotice: (String) -> Unit,
+): AttachmentController {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val controller = remember {
+        AttachmentController(context, scope, subscriptionId, current, onAdd, onInsertText, onError, onNotice)
+    }
+    controller.recordingState = controller.recorder.state.collectAsState()
+    // The camera may outlive this process; remember where it was told to write.
+    var captureUri by rememberSaveable { mutableStateOf<String?>(null) }
+    if (controller.captureUri == null && captureUri != null) controller.captureUri = captureUri
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxPictures.coerceAtLeast(2))) {
+        controller.onGallery(it)
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        captureUri = null
+        controller.onCaptured(ok, video = false)
+    }
+    val video = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        captureUri = null
+        controller.onCaptured(ok, video = true)
+    }
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { controller.onDocument(it) }
+    val contact = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { controller.onContact(it) }
+    val permissions: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>> =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val action = pending?.let { name -> AttachmentController.PendingAction.entries.firstOrNull { it.name == name } }
+            pending = null
+            if (action != null) controller.onPermissionResult(action, results)
+        }
+    controller.launch = AttachmentController.Launchers(
+        gallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        camera = {
+            captureUri = it.toString()
+            camera.launch(it)
+        },
+        video = {
+            captureUri = it.toString()
+            video.launch(it)
+        },
+        file = { file.launch(arrayOf("*/*")) },
+        contact = { contact.launch(null) },
+        permission = { names, action ->
+            pending = action.name
+            permissions.launch(names)
+        },
+    )
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // Leaving the app mid-recording throws the note away; playback pauses.
+        if (controller.recorder.isRecording) controller.cancelVoice()
+        controller.media.pause()
+    }
+    DisposableEffect(controller) {
+        onDispose { controller.dispose() }
+    }
+    return controller
+}
