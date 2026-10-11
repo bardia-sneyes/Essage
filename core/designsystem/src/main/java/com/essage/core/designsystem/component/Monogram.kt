@@ -1,0 +1,47 @@
+package com.essage.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.theme.EssageTheme
+
+/** Square stand-in for a contact photo: up to two initials, or # for a bare number. */
+@Composable
+fun Monogram(
+    name: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    accent: Boolean = false,
+) {
+    val colors = EssageTheme.colors
+    val fill = if (accent) colors.accent else colors.surfaceRaised
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(fill)
+            .border(EssageTheme.stroke.regular, colors.line),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initialsOf(name),
+            style = EssageTheme.typography.title,
+            color = if (accent) colors.onAccent else colors.content,
+        )
+    }
+}
+
+internal fun initialsOf(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val first = words.firstOrNull()?.firstOrNull() ?: return "#"
+    if (!first.isLetter()) return "#"
+    return words.take(2)
+        .mapNotNull { word -> word.firstOrNull()?.takeIf { it.isLetter() }?.uppercaseChar() }
+        .joinToString("")
+}
