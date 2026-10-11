@@ -24,3 +24,5 @@ rootProject.name = "essage"
 
 include(":app")
 include(":core:designsystem")
+include(":core:otp")
+include(":core:telephony")
