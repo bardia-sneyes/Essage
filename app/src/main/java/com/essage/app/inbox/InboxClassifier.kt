@@ -76,14 +76,17 @@ object InboxClassifier {
 
     /**
      * Whether [item] belongs under [filter]. "All" hides likely spam unless the user pinned it
-     * (a pin is an explicit "this matters").
+     * (a pin is an explicit "this matters"). With [hideCodes] it also leaves out threads whose
+     * latest message is a one-time code (again unless pinned); they still show under Codes.
      */
-    fun matches(item: InboxItem, filter: InboxFilter): Boolean = when (filter.category) {
-        null -> !item.isSpam || item.isPinned
+    fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when (filter.category) {
+        null -> (!item.isSpam || item.isPinned) &&
+            !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned)
         else -> item.category == filter.category
     }
 
-    fun filter(items: List<InboxItem>, filter: InboxFilter): List<InboxItem> = items.filter { matches(it, filter) }
+    fun filter(items: List<InboxItem>, filter: InboxFilter, hideCodes: Boolean = false): List<InboxItem> =
+        items.filter { matches(it, filter, hideCodes) }
 
     /** The chips worth showing: All, plus every section that has at least one thread. */
     fun available(items: List<InboxItem>): List<InboxFilter> {

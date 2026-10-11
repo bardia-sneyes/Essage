@@ -15,7 +15,7 @@ internal const val TAG = "EssageData"
  * the spam lists.
  *
  * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
- * words seeded from [SpamDefaults].
+ * words seeded from [SpamDefaults]; 3 adds the per-sender one-time-code rules.
  */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
@@ -64,10 +64,27 @@ internal class DataDatabase(context: Context) :
         )
         db.execSQL("CREATE INDEX scheduled_due ON ${Scheduled.TABLE} (${Scheduled.STATE}, ${Scheduled.SEND_AT})")
         createSpamTables(db)
+        createOtpRuleTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createSpamTables(db)
+        if (oldVersion < 3) createOtpRuleTable(db)
+    }
+
+    /** Version 3: what the user said about a sender's codes ("That's not the code"). */
+    private fun createOtpRuleTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE ${OtpRules.TABLE} (
+                ${OtpRules.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${OtpRules.KIND} INTEGER NOT NULL,
+                ${OtpRules.POSITION} INTEGER NOT NULL,
+                ${OtpRules.LENGTH} INTEGER NOT NULL,
+                ${OtpRules.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     /** Version 2: the three spam lists, words seeded with the curated defaults. */
@@ -158,9 +175,18 @@ internal class DataDatabase(context: Context) :
         const val CREATED_AT = "created_at"
     }
 
+    object OtpRules {
+        const val TABLE = "otp_sender_rules"
+        const val KEY = "sender_key"
+        const val KIND = "kind"
+        const val POSITION = "position"
+        const val LENGTH = "length"
+        const val CREATED_AT = "created_at"
+    }
+
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Inserts every default word that is missing; returns how many were added. */
         fun seedSpamWords(db: SQLiteDatabase, now: Long): Int {

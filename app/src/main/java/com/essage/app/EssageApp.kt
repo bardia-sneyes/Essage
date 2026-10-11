@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import com.essage.app.notifications.Notifier
+import com.essage.app.otp.CodeCleanup
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
@@ -18,6 +19,8 @@ import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Process-wide singletons, wired by hand. */
@@ -44,6 +47,17 @@ class EssageApp : Application() {
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
+        // Auto-delete old codes: re-arm the alarm and sweep once at start and whenever the setting changes.
+        appScope.launch {
+            settings.settings.map { it.otpAutoDelete }.distinctUntilChanged().collect { setting ->
+                CodeCleanup.schedule(this@EssageApp, setting)
+                try {
+                    CodeCleanup.run(this@EssageApp)
+                } catch (e: Exception) {
+                    Log.w("EssageApp", "Code cleanup failed", e)
+                }
+            }
+        }
         // Keep the telephony layer's options in step with the user's settings.
         appScope.launch {
             settings.settings.collect { current ->

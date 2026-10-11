@@ -54,7 +54,12 @@ class IncomingMessageHandler(private val app: EssageApp) {
             if (settings.otpAutoCopy) copySensitive(app, code.code)
             settings.otpOverlay &&
                 Settings.canDrawOverlays(app) &&
-                OtpOverlay.show(app, sender.label, code.code, alreadyCopied = settings.otpAutoCopy)
+                OtpOverlay.show(
+                    app, sender.label, code.code,
+                    alreadyCopied = settings.otpAutoCopy,
+                    address = sms.address,
+                    body = sms.body,
+                )
         }
         if (!onScreen) {
             app.notifier.showCode(
@@ -109,7 +114,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
     }
 
     private fun detectCode(sms: IncomingSms): OtpMatch? = try {
-        OtpDetector.detect(sms.body, sms.address)?.takeIf { it.confidence >= OtpDetector.POPUP_THRESHOLD }
+        val rule = app.data.otpRules.current().ruleFor(sms.address)
+        OtpDetector.detect(sms.body, sms.address, rule)?.takeIf { it.confidence >= OtpDetector.POPUP_THRESHOLD }
     } catch (e: Exception) {
         Log.w(TAG, "OTP detection failed", e)
         null

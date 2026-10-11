@@ -98,7 +98,9 @@ import com.essage.app.util.SharedFiles
 import com.essage.app.util.SmsCounter
 import com.essage.app.util.TimeFormat
 import com.essage.app.util.copyPlain
+import com.essage.app.otp.CodePickSheet
 import com.essage.app.util.copySensitive
+import com.essage.core.otp.SenderOtpRule
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageSnackbarHost
@@ -158,6 +160,7 @@ fun ConversationScreen(
             blocking = app.data.blocking,
             spam = app.data.spam,
             scheduler = app.data.scheduled,
+            otpRules = app.data.otpRules,
             onThreadDeleted = app.notifier::onThreadDeleted,
         )
     }
@@ -183,6 +186,7 @@ fun ConversationScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
     var selected by remember { mutableStateOf<Message?>(null) }
+    var pickingCode by remember { mutableStateOf<ConversationEntry.Bubble?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     // Pending MMS expiry is judged against this; refreshed whenever the list changes.
     val now = remember(entries) { System.currentTimeMillis() }
@@ -345,6 +349,7 @@ fun ConversationScreen(
                 selected = message
             },
             onRetry = viewModel::retry,
+            onWrongCode = { entry -> pickingCode = entry },
             onCopyCode = { code ->
                 copySensitive(context, code)
                 haptics.confirm()
@@ -462,6 +467,23 @@ fun ConversationScreen(
         )
     }
 
+    pickingCode?.let { entry ->
+        CodePickSheet(
+            body = entry.message.body,
+            currentCode = entry.code?.code,
+            onPick = { index, number ->
+                viewModel.setCodeRule(entry.message.address, SenderOtpRule.Pick(index, number.code.length))
+                copySensitive(context, number.code)
+                haptics.confirm()
+                pickingCode = null
+            },
+            onNoCode = {
+                viewModel.setCodeRule(entry.message.address, SenderOtpRule.Never)
+                pickingCode = null
+            },
+            onDismiss = { pickingCode = null },
+        )
+    }
     selected?.let { message ->
         EssageDialog(
             title = if (message.isMms) "MMS" else "Message",
@@ -539,6 +561,8 @@ internal class ConversationActions(
     val onLongPressMessage: (Message) -> Unit,
     val onRetry: (Message) -> Unit,
     val onCopyCode: (String) -> Unit,
+    /** "Not the code?" under a message's code chip. */
+    val onWrongCode: (ConversationEntry.Bubble) -> Unit = {},
     val onOpenAttachment: (Attachment) -> Unit,
     val onDownload: (Message) -> Unit,
     val onChip: (ChipAction) -> Unit,
@@ -676,6 +700,7 @@ internal fun ConversationContent(
                                 onLongPress = { actions.onLongPressMessage(entry.message) },
                                 onRetry = { actions.onRetry(entry.message) },
                                 onCopyCode = actions.onCopyCode,
+                                onWrongCode = { actions.onWrongCode(entry) },
                                 onOpenAttachment = actions.onOpenAttachment,
                                 onDownload = { actions.onDownload(entry.message) },
                                 onChip = actions.onChip,

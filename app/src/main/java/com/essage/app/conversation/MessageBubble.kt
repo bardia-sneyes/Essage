@@ -78,6 +78,8 @@ internal fun MessageBubble(
     onDownload: () -> Unit,
     /** A chip under an incoming message was tapped (copy an amount, track a parcel...). */
     onChip: (ChipAction) -> Unit = {},
+    /** "Not the code?" next to the Copy chip: pick the right number, or say there is none. */
+    onWrongCode: () -> Unit = {},
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -199,6 +201,7 @@ internal fun MessageBubble(
                 ) {
                     if (code != null) {
                         Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
+                        Tag(text = "Not the code?", onClick = onWrongCode)
                     }
                     entry.chips.forEach { chip ->
                         Tag(text = chip.label, onClick = { onChip(chip) })

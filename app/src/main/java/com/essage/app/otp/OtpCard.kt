@@ -67,6 +67,8 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.otp.OtpDetector
+import com.essage.core.otp.OtpMatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -91,8 +93,14 @@ internal fun OtpCard(
     sender: String,
     code: String,
     initiallyCopied: Boolean,
-    onCopy: () -> Unit,
+    onCopy: (String) -> Unit,
     onDismissed: () -> Unit,
+    /** The message text; with it the card offers "Not the code?". */
+    body: String? = null,
+    /** The user picked another number as the code. */
+    onPick: (index: Int, number: OtpMatch) -> Unit = { _, _ -> },
+    /** The user said there is no code in this message. */
+    onNoCode: () -> Unit = {},
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -105,6 +113,9 @@ internal fun OtpCard(
     val dragY = remember { Animatable(0f) }
     var cardHeight by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(initiallyCopied) }
+    var shown by remember { mutableStateOf(code) }
+    var picking by remember { mutableStateOf(false) }
+    val numbers = remember(body) { if (body == null) emptyList() else OtpDetector.numbers(body) }
     var dismissing by remember { mutableStateOf(false) }
     // Bumped on every touch so the auto-dismiss timer restarts.
     var touches by remember { mutableIntStateOf(0) }
@@ -126,7 +137,12 @@ internal fun OtpCard(
     LaunchedEffect(Unit) {
         if (!reducedMotion) enter.animateTo(1f, EssageMotion.expressive())
     }
-    LaunchedEffect(touches, copied) {
+    LaunchedEffect(touches, copied, picking) {
+        // The clock waits while the user is choosing.
+        if (picking) {
+            remaining.floatValue = 1f
+            return@LaunchedEffect
+        }
         val total = if (copied) AFTER_COPY_DISMISS_MS else AUTO_DISMISS_MS
         if (reducedMotion) {
             remaining.floatValue = 1f
@@ -197,8 +213,10 @@ internal fun OtpCard(
                 .sweepBorder(1.5.dp, CardShape, colors.glowColors, angle = { angle.value }, alpha = { 0.9f })
                 .clip(CardShape)
                 .clickable(role = Role.Button, onClickLabel = "Copy code") {
-                    if (!copied) {
-                        onCopy()
+                    if (picking) {
+                        // taps while choosing belong to the picker
+                    } else if (!copied) {
+                        onCopy(shown)
                         haptics.confirm()
                         copied = true
                     }
@@ -255,19 +273,57 @@ internal fun OtpCard(
                         Glyph(GlyphType.Close, size = 16.dp, color = colors.contentMuted)
                     }
                 }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = spacing.xs),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CodeText(
-                        code = code,
-                        delayMillis = ROLL_DELAY_MS,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                if (picking && body != null) {
+                    CodePickPanel(
+                        body = body,
+                        numbers = numbers,
+                        selected = numbers.indexOfFirst { it.code == shown }.takeIf { it >= 0 },
+                        onPick = { index, number ->
+                            shown = number.code
+                            picking = false
+                            touches++
+                            onPick(index, number)
+                            // They chose it to use it: copy it for them.
+                            onCopy(number.code)
+                            haptics.confirm()
+                            copied = true
+                        },
+                        onNoCode = {
+                            onNoCode()
+                            dismiss()
+                        },
+                        compact = true,
                     )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.xs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CodeText(
+                            code = shown,
+                            delayMillis = ROLL_DELAY_MS,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        )
+                    }
+                    CopyPill(copied = copied)
+                    if (numbers.isNotEmpty()) {
+                        Text(
+                            text = "Not the code?",
+                            style = type.caption.copy(fontSize = 13.sp),
+                            color = colors.contentMuted,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) {
+                                    picking = true
+                                    touches++
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
-                CopyPill(copied = copied)
             }
         }
     }

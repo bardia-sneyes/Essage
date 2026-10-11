@@ -19,8 +19,17 @@ object OtpDetector {
     /** Below this nothing is returned at all. */
     private const val MIN_RESULT = 0.3f
 
-    fun detect(body: String, sender: String? = null): OtpMatch? {
+    /**
+     * The code in [body], or null. [rule] is what the user said about this sender: [SenderOtpRule.Never]
+     * finds nothing, [SenderOtpRule.Pick] takes the number they chose (full confidence).
+     */
+    fun detect(body: String, sender: String? = null, rule: SenderOtpRule? = null): OtpMatch? {
         if (body.length < 4) return null
+        when (rule) {
+            null -> Unit
+            SenderOtpRule.Never -> return null
+            is SenderOtpRule.Pick -> SenderRules.pick(rule, numbers(body))?.let { return it }
+        }
         val text = normalize(body)
         val keywords = findKeywords(text)
         val candidates = findCandidates(body, text)
@@ -40,6 +49,26 @@ object OtpDetector {
             }
         }
         return best?.takeIf { it.confidence >= MIN_RESULT }
+    }
+
+    /**
+     * Every number in [body] the user could mean by "the code", in reading order: runs of
+     * 3..10 digits (any script) that are not glued to letters. Each match indexes into [body].
+     */
+    fun numbers(body: String): List<OtpMatch> {
+        val text = normalize(body)
+        val out = ArrayList<OtpMatch>()
+        var i = 0
+        while (i < text.length) {
+            if (!isAsciiAlnum(text[i])) { i++; continue }
+            var j = i
+            while (j < text.length && isAsciiAlnum(text[j])) j++
+            if (j - i in 3..10 && (i until j).all { text[it] in '0'..'9' }) {
+                out.add(OtpMatch(text.substring(i, j), 0f, i, j))
+            }
+            i = j
+        }
+        return out
     }
 
     // ---------------------------------------------------------------- normalisation

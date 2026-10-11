@@ -23,6 +23,8 @@ import com.essage.app.essageApp
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.otp.SenderOtpRule
+import kotlinx.coroutines.launch
 
 /**
  * The OTP card drawn over whatever app is in front, via a TYPE_APPLICATION_OVERLAY window.
@@ -34,11 +36,19 @@ object OtpOverlay {
 
     /** Returns false if the window could not be added (no permission, or the system refused). */
     @MainThread
-    fun show(context: Context, sender: String, code: String, alreadyCopied: Boolean = false): Boolean {
+    fun show(
+        context: Context,
+        sender: String,
+        code: String,
+        alreadyCopied: Boolean = false,
+        /** The sender's address and the message text; with them the card offers "Not the code?". */
+        address: String? = null,
+        body: String? = null,
+    ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
         current?.remove()
-        val window = OverlayWindow(app, sender, code, alreadyCopied) { removed ->
+        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body) { removed ->
             if (current === removed) current = null
         }
         return if (window.attach()) {
@@ -60,6 +70,8 @@ private class OverlayWindow(
     private val sender: String,
     private val code: String,
     private val alreadyCopied: Boolean,
+    private val address: String?,
+    private val body: String?,
     private val onRemoved: (OverlayWindow) -> Unit,
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -89,8 +101,23 @@ private class OverlayWindow(
                     sender = sender,
                     code = code,
                     initiallyCopied = alreadyCopied,
-                    onCopy = { copySensitive(context, code) },
+                    onCopy = { picked -> copySensitive(context, picked) },
                     onDismissed = { mainHandler.post { remove() } },
+                    body = body,
+                    onPick = { index, number ->
+                        if (address != null) {
+                            context.essageApp.appScope.launch {
+                                context.essageApp.data.otpRules.set(address, SenderOtpRule.Pick(index, number.code.length))
+                            }
+                        }
+                    },
+                    onNoCode = {
+                        if (address != null) {
+                            context.essageApp.appScope.launch {
+                                context.essageApp.data.otpRules.set(address, SenderOtpRule.Never)
+                            }
+                        }
+                    },
                 )
             }
         }

@@ -71,6 +71,7 @@ import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** How long a swiped-away thread can still be brought back. */
@@ -85,6 +86,8 @@ internal fun inboxViewModel(): InboxViewModel {
             repository = app.telephony.repository,
             prefs = app.data.conversations,
             spam = app.data.spam,
+            otpRules = app.data.otpRules,
+            hideCodes = app.settings.settings.map { it.otpHideFromInbox },
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::onThreadDeleted,
         )
