@@ -20,7 +20,10 @@ import kotlinx.coroutines.withContext
  * [SmsSender] that stores the message in the outbox, then hands it to [SmsManager] with sent
  * and delivery callbacks routed to [SmsStatusReceiver].
  */
-internal class SmsManagerSender(private val context: Context) : SmsSender {
+internal class SmsManagerSender(
+    private val context: Context,
+    private val options: TelephonyOptions,
+) : SmsSender {
 
     override suspend fun send(address: String, body: String, subscriptionId: Int): Long =
         withContext(Dispatchers.IO) {
@@ -64,12 +67,15 @@ internal class SmsManagerSender(private val context: Context) : SmsSender {
         val deliveryIntents = ArrayList<PendingIntent>(count)
         for (part in 0 until count) {
             sentIntents += statusIntent(SmsStatusReceiver.ACTION_SENT, messageId, part, count)
-            deliveryIntents += statusIntent(SmsStatusReceiver.ACTION_DELIVERED, messageId, part, count)
+            if (options.deliveryReports) {
+                deliveryIntents += statusIntent(SmsStatusReceiver.ACTION_DELIVERED, messageId, part, count)
+            }
         }
+        val delivery = deliveryIntents.takeIf { it.isNotEmpty() }
         if (parts.size <= 1) {
-            manager.sendTextMessage(address, null, body, sentIntents[0], deliveryIntents[0])
+            manager.sendTextMessage(address, null, body, sentIntents[0], delivery?.get(0))
         } else {
-            manager.sendMultipartTextMessage(address, null, parts, sentIntents, deliveryIntents)
+            manager.sendMultipartTextMessage(address, null, parts, sentIntents, delivery)
         }
     }
 
@@ -105,18 +111,7 @@ internal class SmsManagerSender(private val context: Context) : SmsSender {
         ((messageId * MAX_TRACKED_PARTS + part) * 2 +
             if (action == SmsStatusReceiver.ACTION_DELIVERED) 1 else 0).toInt()
 
-    @Suppress("DEPRECATION")
-    private fun smsManager(subscriptionId: Int): SmsManager =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val base = checkNotNull(context.getSystemService(SmsManager::class.java)) { "No SmsManager" }
-            if (subscriptionId >= 0) base.createForSubscriptionId(subscriptionId) else base
-        } else {
-            if (subscriptionId >= 0) {
-                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
-            } else {
-                SmsManager.getDefault()
-            }
-        }
+    private fun smsManager(subscriptionId: Int): SmsManager = smsManagerFor(context, subscriptionId)
 
     private companion object {
         const val MAX_TRACKED_PARTS = 64L

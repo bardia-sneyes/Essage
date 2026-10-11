@@ -1,0 +1,325 @@
+package com.essage.core.telephony
+
+import android.Manifest
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Telephony.Mms
+import android.provider.Telephony.Threads
+import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import android.util.Log
+import com.essage.core.mms.AcknowledgeInd
+import com.essage.core.mms.DeliveryInd
+import com.essage.core.mms.MmsAddresses
+import com.essage.core.mms.MmsParseException
+import com.essage.core.mms.MmsPart
+import com.essage.core.mms.MmsPdu
+import com.essage.core.mms.MmsStatus
+import com.essage.core.mms.NotificationInd
+import com.essage.core.mms.NotifyRespInd
+import com.essage.core.mms.Pdu
+import com.essage.core.mms.ResponseStatus
+import com.essage.core.mms.RetrieveConf
+import com.essage.core.mms.SendConf
+import com.essage.core.mms.SendReq
+import com.essage.core.mms.Smil
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Incoming MMS notifications whose download is in flight, so the UI can say so. */
+internal object MmsDownloads {
+    private val running = ConcurrentHashMap.newKeySet<Long>()
+
+    fun isRunning(rowId: Long) = rowId in running
+
+    fun set(context: Context, rowId: Long, value: Boolean) {
+        val changed = if (value) running.add(rowId) else running.remove(rowId)
+        if (changed) context.contentResolver.notifyChange(Mms.CONTENT_URI, null)
+    }
+}
+
+/**
+ * MMS over the platform's MMS service: we build and parse the PDUs, the system does the
+ * carrier HTTP and APN work. Downloads and sends report back to [MmsResultReceiver].
+ */
+internal class MmsTransport(
+    private val context: Context,
+    private val store: MmsStore,
+    private val options: TelephonyOptions,
+) : IncomingMmsProcessor, MmsSender {
+
+    // region Incoming
+
+    override fun process(intent: Intent) {
+        val data = intent.getByteArrayExtra(EXTRA_PDU_DATA) ?: return
+        val subscriptionId = intent.getIntExtra(
+            SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
+            intent.getIntExtra(LEGACY_SUBSCRIPTION_EXTRA, -1),
+        )
+        val pdu = try {
+            MmsPdu.parse(data)
+        } catch (e: MmsParseException) {
+            Log.w(TAG, "Unreadable WAP push PDU", e)
+            return
+        }
+        when (pdu) {
+            is NotificationInd -> {
+                val stored = store.insertNotification(pdu, subscriptionId) ?: return
+                if (options.autoDownloadMms) startDownload(stored)
+            }
+            is DeliveryInd -> store.applyDeliveryReport(pdu)
+            else -> Log.i(TAG, "Ignoring WAP push ${pdu::class.simpleName}")
+        }
+    }
+
+    override suspend fun download(messageId: Long) {
+        withContext(Dispatchers.IO) {
+            val stored = store.notification(messageId) ?: return@withContext
+            startDownload(stored)
+        }
+    }
+
+    private fun startDownload(notification: StoredNotification) {
+        if (MmsDownloads.isRunning(notification.rowId)) return
+        val file = MmsFiles.newFile(context, "download")
+        val intent = resultIntent(ACTION_DOWNLOADED, notification.rowId, file)
+            .putExtra(EXTRA_SUBSCRIPTION, notification.subscriptionId)
+        MmsDownloads.set(context, notification.rowId, true)
+        try {
+            requireMmsPermission()
+            smsManagerFor(context, notification.subscriptionId).downloadMultimediaMessage(
+                context,
+                notification.contentLocation,
+                MmsFiles.uriFor(context, file),
+                null,
+                pendingBroadcast(intent, notification.rowId),
+            )
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Starting MMS download ${notification.rowId} failed", e)
+            MmsDownloads.set(context, notification.rowId, false)
+            file.delete()
+        }
+    }
+
+    /** Result of [startDownload]; returns the stored message for notifying, or null. */
+    fun onDownloaded(rowId: Long, file: File?, resultCode: Int): IncomingSms? {
+        try {
+            val notification = store.notification(rowId) ?: return null
+            val bytes = file?.takeIf { it.exists() }?.readBytes()
+            if (resultCode != Activity.RESULT_OK || bytes == null || bytes.isEmpty()) {
+                Log.w(TAG, "MMS download $rowId failed with result $resultCode")
+                return null
+            }
+            val conf = try {
+                MmsPdu.parse(bytes) as? RetrieveConf
+            } catch (e: MmsParseException) {
+                Log.w(TAG, "Downloaded MMS $rowId is unreadable", e)
+                null
+            } ?: return null
+            val message = store.insertRetrieved(conf, notification)
+            acknowledge(notification, conf)
+            return message
+        } finally {
+            file?.delete()
+            MmsDownloads.set(context, rowId, false)
+        }
+    }
+
+    /** Tells the carrier we have the message so it stops re-sending the notification. */
+    private fun acknowledge(notification: StoredNotification, conf: RetrieveConf) {
+        val ack: Pdu = if (conf.transactionId != null && conf.transactionId != notification.transactionId) {
+            AcknowledgeInd(transactionId = conf.transactionId!!, reportAllowed = options.deliveryReports)
+        } else {
+            NotifyRespInd(
+                transactionId = notification.transactionId,
+                status = MmsStatus.RETRIEVED,
+                reportAllowed = options.deliveryReports,
+            )
+        }
+        try {
+            val file = MmsFiles.newFile(context, "ack")
+            file.writeBytes(MmsPdu.encode(ack))
+            smsManagerFor(context, notification.subscriptionId).sendMultimediaMessage(
+                context,
+                MmsFiles.uriFor(context, file),
+                null,
+                null,
+                pendingBroadcast(resultIntent(ACTION_ACK_SENT, notification.rowId, file), notification.rowId),
+            )
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Sending MMS acknowledgement failed", e)
+        }
+    }
+
+    // endregion
+
+    // region Outgoing
+
+    override suspend fun send(
+        addresses: List<String>,
+        text: String,
+        attachments: List<OutgoingAttachment>,
+        subscriptionId: Int,
+    ): Long = withContext(Dispatchers.IO) {
+        val recipients = addresses.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        require(recipients.isNotEmpty()) { "No recipients" }
+        require(text.isNotBlank() || attachments.isNotEmpty()) { "Nothing to send" }
+
+        val parts = buildParts(text, attachments, subscriptionId)
+        val req = SendReq(
+            transactionId = "T" + UUID.randomUUID().toString().replace("-", "").take(15),
+            to = recipients.map(MmsAddresses::toPdu),
+            dateSeconds = System.currentTimeMillis() / 1000L,
+            deliveryReport = options.deliveryReports,
+            parts = parts,
+        )
+        val threadId = Threads.getOrCreateThreadId(context, recipients.toSet())
+        val rowId = store.insertOutgoing(req, threadId, subscriptionId)
+
+        val file = MmsFiles.newFile(context, "send")
+        try {
+            requireMmsPermission()
+            file.writeBytes(MmsPdu.encode(req))
+            smsManagerFor(context, subscriptionId).sendMultimediaMessage(
+                context,
+                MmsFiles.uriFor(context, file),
+                null,
+                null,
+                pendingBroadcast(resultIntent(ACTION_SENT, rowId, file), rowId),
+            )
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Sending MMS $rowId failed", e)
+            file.delete()
+            store.markFailed(rowId)
+        }
+        rowId
+    }
+
+    private fun buildParts(text: String, attachments: List<OutgoingAttachment>, subscriptionId: Int): List<MmsPart> {
+        val limits = MmsLimits.forSubscription(context, subscriptionId)
+        val textBytes = text.toByteArray(Charsets.UTF_8)
+        val budget = MmsMedia.budgetPerAttachment(limits, textBytes.size, attachments.size)
+        val media = attachments.mapIndexed { index, attachment ->
+            val (data, type) = if (attachment.contentType.startsWith("image/")) {
+                MmsMedia.fitImage(context, attachment.uri, attachment.contentType, budget, limits)
+            } else {
+                MmsMedia.readBytes(context, attachment.uri) to attachment.contentType
+            }
+            if (data.size > limits.maxMessageBytes) {
+                throw AttachmentTooLargeException("This file is too large to send by MMS")
+            }
+            val name = attachment.name ?: MmsMedia.displayName(context, attachment.uri) ?: "attachment$index"
+            MmsPart(contentType = type, data = data, name = name, fileName = name)
+        }
+        val textPart = textBytes.takeIf { text.isNotBlank() }?.let {
+            MmsPart(contentType = MmsPartColumns.TEXT_PLAIN, data = it, charset = MmsTokens.UTF_8)
+        }
+        val content = Smil.withLocations(media + listOfNotNull(textPart))
+        return listOf(Smil.build(content)) + content
+    }
+
+    /** Result of a send; moves the row to Sent or Failed. */
+    fun onSent(rowId: Long, file: File?, resultCode: Int, response: ByteArray?) {
+        file?.delete()
+        val conf = response?.let {
+            try {
+                MmsPdu.parse(it) as? SendConf
+            } catch (e: MmsParseException) {
+                null
+            }
+        }
+        val ok = resultCode == Activity.RESULT_OK && (conf == null || ResponseStatus.isOk(conf.responseStatus))
+        if (ok) {
+            store.markSent(rowId, conf)
+        } else {
+            Log.w(TAG, "MMS $rowId failed: result $resultCode, response ${conf?.responseStatus}")
+            store.markFailed(rowId, conf?.responseStatus)
+        }
+    }
+
+    // endregion
+
+    private fun requireMmsPermission() {
+        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("SEND_SMS not granted")
+        }
+    }
+
+    private fun resultIntent(action: String, rowId: Long, file: File): Intent =
+        Intent(context, MmsResultReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse(ProviderUris.mmsMessage(rowId)).buildUpon().appendPath(action).build())
+            .putExtra(EXTRA_ROW_ID, rowId)
+            .putExtra(EXTRA_FILE, file.absolutePath)
+
+    // The MMS service fills in result extras (the send-conf PDU), which needs a mutable intent.
+    // Safe: the intent is explicit and the receiver is not exported.
+    private fun pendingBroadcast(intent: Intent, rowId: Long): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            requestCodes.incrementAndGet() xor rowId.toInt(),
+            intent,
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    companion object {
+        const val ACTION_DOWNLOADED = "com.essage.core.telephony.MMS_DOWNLOADED"
+        const val ACTION_SENT = "com.essage.core.telephony.MMS_SENT"
+        const val ACTION_ACK_SENT = "com.essage.core.telephony.MMS_ACK_SENT"
+        const val EXTRA_ROW_ID = "row_id"
+        const val EXTRA_FILE = "file"
+        const val EXTRA_SUBSCRIPTION = "subscription_id"
+
+        private const val EXTRA_PDU_DATA = "data"
+        private const val LEGACY_SUBSCRIPTION_EXTRA = "subscription"
+        private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFF).toInt())
+    }
+}
+
+/** Results of MMS downloads and sends from the system MMS service. */
+// Public: the manifest instantiates it by name.
+class MmsResultReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val rowId = intent.getLongExtra(MmsTransport.EXTRA_ROW_ID, -1L)
+        val action = intent.action ?: return
+        val result = resultCode
+        val telephony = Telephony.create(context)
+        val transport = telephony.transport
+        val file = MmsFiles.fileFromPath(context, intent.getStringExtra(MmsTransport.EXTRA_FILE))
+        val pending = goAsync()
+        scope.launch {
+            try {
+                when (action) {
+                    MmsTransport.ACTION_DOWNLOADED -> {
+                        val message = transport.onDownloaded(rowId, file, result)
+                        if (message != null) telephony.incomingListener?.onIncoming(message)
+                    }
+                    MmsTransport.ACTION_SENT ->
+                        transport.onSent(rowId, file, result, intent.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
+                    MmsTransport.ACTION_ACK_SENT -> file?.delete()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Handling $action for MMS $rowId failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}

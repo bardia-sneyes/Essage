@@ -2,6 +2,7 @@ package com.essage.core.telephony
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 
 /*
@@ -29,6 +30,9 @@ data class Conversation(
     val unreadCount: Int,
 ) {
     val title: String get() = recipients.joinToString(", ") { it.label }
+
+    /** More than one other person: replies go out as one group MMS. */
+    val isGroup: Boolean get() = recipients.size > 1
 }
 
 enum class Direction { Incoming, Outgoing }
@@ -48,6 +52,34 @@ data class Message(
     val isMms: Boolean,
     /** SIM subscription id, or -1 when unknown. */
     val subscriptionId: Int,
+    /** Media of an MMS (pictures, video, audio, contact cards...). Text parts are in [body]. */
+    val attachments: List<Attachment> = emptyList(),
+    val subject: String? = null,
+    /** Set for an incoming MMS whose content has not been downloaded yet. */
+    val pendingDownload: PendingMms? = null,
+)
+
+/** One non-text part of an MMS, readable through the content resolver at [uri]. */
+data class Attachment(
+    /** content://mms/part/<id> */
+    val uri: String,
+    val contentType: String,
+    val name: String?,
+) {
+    val isImage: Boolean get() = contentType.startsWith("image/")
+    val isVideo: Boolean get() = contentType.startsWith("video/")
+    val isAudio: Boolean get() = contentType.startsWith("audio/")
+    val isContactCard: Boolean get() = contentType.equals("text/x-vcard", ignoreCase = true) ||
+        contentType.equals("text/vcard", ignoreCase = true)
+}
+
+/** An MMS notification whose message is still on the carrier's server. */
+data class PendingMms(
+    val sizeBytes: Long,
+    /** When the carrier drops the message, or null if unknown. */
+    val expiresAtMillis: Long?,
+    /** True while a download is running; false after one failed (tap to retry). */
+    val downloading: Boolean,
 )
 
 interface MessagesRepository {
@@ -80,7 +112,61 @@ interface SmsSender {
     suspend fun send(address: String, body: String, subscriptionId: Int = -1): Long
 }
 
-/** A text that just arrived and has been stored in the inbox. */
+/** Picture, video etc. picked by the user to send. */
+data class OutgoingAttachment(
+    /** Any readable content:// or file:// URI (photo picker, share sheet...). */
+    val uri: Uri,
+    val contentType: String,
+    val name: String? = null,
+)
+
+interface MmsSender {
+    /**
+     * Sends one MMS to all [addresses] (a group MMS when there are several): stores it in the
+     * outbox, shrinks pictures to the carrier's size limit and hands it to the radio.
+     * Returns the provider id; its status moves Sending -> Sent/Failed.
+     */
+    suspend fun send(
+        addresses: List<String>,
+        text: String,
+        attachments: List<OutgoingAttachment>,
+        subscriptionId: Int = -1,
+    ): Long
+
+    /** Downloads (again) an incoming MMS that is still [Message.pendingDownload]. */
+    suspend fun download(messageId: Long)
+}
+
+/** One active SIM. */
+data class SimCard(
+    val subscriptionId: Int,
+    /** 0-based physical slot. */
+    val slotIndex: Int,
+    /** User-visible name, e.g. "Work" or the carrier name. */
+    val label: String,
+    val number: String?,
+    /** ARGB color the system assigned to this SIM. */
+    val color: Int,
+)
+
+interface SimCards {
+    /** Active SIMs ordered by slot; empty without READ_PHONE_STATE. */
+    fun active(): List<SimCard>
+
+    /** The system's default SMS subscription, or -1 when the user is asked every time. */
+    fun defaultSmsSubscriptionId(): Int
+}
+
+/** Settings the app passes down; read on every send/receive. */
+class TelephonyOptions {
+    /** Ask for SMS delivery reports and MMS delivery reports. */
+    @Volatile var deliveryReports: Boolean = false
+
+    /** Download incoming MMS right away (otherwise they wait for a tap). */
+    @Volatile var autoDownloadMms: Boolean = true
+}
+
+/** A message that just arrived and has been stored in the inbox. */
 data class IncomingSms(
     val messageId: Long,
     val threadId: Long,
@@ -88,7 +174,23 @@ data class IncomingSms(
     val body: String,
     val dateMillis: Long,
     val subscriptionId: Int,
+    val isMms: Boolean = false,
+    val attachmentCount: Int = 0,
 )
+
+/** Told about MMS that finished downloading. Called on a background thread. */
+fun interface IncomingListener {
+    suspend fun onIncoming(message: IncomingSms)
+}
+
+interface IncomingMmsProcessor {
+    /**
+     * Handles a WAP_PUSH_DELIVER broadcast: stores the MMS notification and starts the
+     * download (when auto-download is on). The finished message reaches [Telephony.incomingListener].
+     * Blocking; call from the receiver with goAsync().
+     */
+    fun process(intent: Intent)
+}
 
 interface IncomingSmsProcessor {
     /**
@@ -112,9 +214,22 @@ class Telephony internal constructor(
     val sender: SmsSender,
     val incoming: IncomingSmsProcessor,
     val role: DefaultSmsRole,
+    val mms: MmsSender,
+    val incomingMms: IncomingMmsProcessor,
+    val sims: SimCards,
+    val options: TelephonyOptions,
+    internal val transport: MmsTransport,
 ) {
+    /** Set once by the Application; receives downloaded MMS. */
+    @Volatile var incomingListener: IncomingListener? = null
+
     companion object {
-        /** Implemented by createTelephony() in Wiring.kt. */
-        fun create(context: Context): Telephony = createTelephony(context.applicationContext)
+        @Volatile private var instance: Telephony? = null
+
+        /** The process-wide instance, built on first use by createTelephony() in Wiring.kt. */
+        fun create(context: Context): Telephony =
+            instance ?: synchronized(this) {
+                instance ?: createTelephony(context.applicationContext).also { instance = it }
+            }
     }
 }

@@ -32,6 +32,21 @@ class MappingTest {
     }
 
     @Test
+    fun mmsDeliveryReportMarksSentAsDelivered() {
+        assertEquals(MessageStatus.Delivered, mmsMessageStatus(MmsBox.SENT, MmsTokens.STATUS_RETRIEVED))
+        assertEquals(MessageStatus.Sent, mmsMessageStatus(MmsBox.SENT, 0))
+        // A status on an incoming message is not a delivery report.
+        assertEquals(MessageStatus.Received, mmsMessageStatus(MmsBox.INBOX, MmsTokens.STATUS_RETRIEVED))
+    }
+
+    @Test
+    fun mmsExpiryAcceptsAbsoluteAndRelativeSeconds() {
+        val now = 1_700_000_000_000L
+        assertEquals(1_700_604_800_000L, mmsExpiryToMillis(1_700_604_800L, now))
+        assertEquals(now + 604_800_000L, mmsExpiryToMillis(604_800L, now))
+    }
+
+    @Test
     fun alphanumericSenderIds() {
         assertTrue(isAlphanumericAddress("BANK-ALERT"))
         assertTrue(isAlphanumericAddress("someone@example.com"))

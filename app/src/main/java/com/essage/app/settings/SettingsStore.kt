@@ -14,6 +14,12 @@ data class AppSettings(
     val otpAutoCopy: Boolean = false,
     val otpOverlay: Boolean = true,
     val otpHideOnLockScreen: Boolean = true,
+    /** Ask carriers for "delivered" reports on texts and MMS. */
+    val deliveryReports: Boolean = false,
+    /** Fetch incoming pictures and group messages straight away. */
+    val autoDownloadMms: Boolean = true,
+    /** SIM to send from when the thread has no history; -1 follows the system default. */
+    val preferredSubscriptionId: Int = -1,
 )
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
@@ -38,6 +44,9 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_AUTO_COPY, next.otpAutoCopy)
             putBoolean(KEY_OVERLAY, next.otpOverlay)
             putBoolean(KEY_HIDE_LOCK, next.otpHideOnLockScreen)
+            putBoolean(KEY_DELIVERY_REPORTS, next.deliveryReports)
+            putBoolean(KEY_AUTO_DOWNLOAD_MMS, next.autoDownloadMms)
+            putInt(KEY_PREFERRED_SUB, next.preferredSubscriptionId)
         }
     }
 
@@ -52,6 +61,9 @@ class SettingsStore(context: Context) {
             otpAutoCopy = prefs.getBoolean(KEY_AUTO_COPY, defaults.otpAutoCopy),
             otpOverlay = prefs.getBoolean(KEY_OVERLAY, defaults.otpOverlay),
             otpHideOnLockScreen = prefs.getBoolean(KEY_HIDE_LOCK, defaults.otpHideOnLockScreen),
+            deliveryReports = prefs.getBoolean(KEY_DELIVERY_REPORTS, defaults.deliveryReports),
+            autoDownloadMms = prefs.getBoolean(KEY_AUTO_DOWNLOAD_MMS, defaults.autoDownloadMms),
+            preferredSubscriptionId = prefs.getInt(KEY_PREFERRED_SUB, defaults.preferredSubscriptionId),
         )
     }
 
@@ -61,5 +73,8 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_COPY = "otp_auto_copy"
         const val KEY_OVERLAY = "otp_overlay"
         const val KEY_HIDE_LOCK = "otp_hide_lock_screen"
+        const val KEY_DELIVERY_REPORTS = "delivery_reports"
+        const val KEY_AUTO_DOWNLOAD_MMS = "auto_download_mms"
+        const val KEY_PREFERRED_SUB = "preferred_subscription_id"
     }
 }

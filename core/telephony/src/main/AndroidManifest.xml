@@ -5,6 +5,17 @@
         <receiver
             android:name="com.essage.core.telephony.SmsStatusReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name="com.essage.core.telephony.MmsResultReceiver"
+            android:exported="false" />
+
+        <!-- The system MMS service reads outgoing PDUs from, and writes downloads to, these URIs. -->
+        <provider
+            android:name="com.essage.core.telephony.MmsFileProvider"
+            android:authorities="${applicationId}.mmsfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 
 </manifest>

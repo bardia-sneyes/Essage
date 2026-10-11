@@ -19,15 +19,22 @@ internal fun smsMessageStatus(type: Int, status: Int): MessageStatus = when (typ
 internal fun mmsDirection(box: Int): Direction =
     if (box == MmsBox.INBOX) Direction.Incoming else Direction.Outgoing
 
-internal fun mmsMessageStatus(box: Int): MessageStatus = when (box) {
+internal fun mmsMessageStatus(box: Int, status: Int = 0): MessageStatus = when (box) {
     MmsBox.INBOX -> MessageStatus.Received
-    MmsBox.SENT -> MessageStatus.Sent
+    MmsBox.SENT -> if (status == MmsTokens.STATUS_RETRIEVED) MessageStatus.Delivered else MessageStatus.Sent
     MmsBox.FAILED -> MessageStatus.Failed
     else -> MessageStatus.Sending
 }
 
 /** MMS `date` is stored in seconds. */
 internal fun mmsDateToMillis(seconds: Long): Long = seconds * 1000L
+
+/**
+ * `exp` holds either an absolute time in seconds or, from carriers using the relative form,
+ * a number of seconds from now. Anything before 2001 must be relative.
+ */
+internal fun mmsExpiryToMillis(value: Long, nowMillis: Long = System.currentTimeMillis()): Long =
+    if (value < 1_000_000_000L) nowMillis + value * 1000L else value * 1000L
 
 /**
  * True for sender ids that can't be phone numbers (e.g. "BANK-ALERT", email gateways),

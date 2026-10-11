@@ -17,6 +17,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:mms"))
     api(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
 

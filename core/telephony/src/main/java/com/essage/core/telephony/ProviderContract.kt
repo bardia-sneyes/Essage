@@ -48,6 +48,41 @@ internal object MmsColumns {
     const val SEEN = "seen"
     const val SUBSCRIPTION_ID = "sub_id"
     const val SUBJECT = "sub"
+    const val SUBJECT_CHARSET = "sub_cs"
+    const val DATE_SENT = "date_sent"
+    const val MESSAGE_TYPE = "m_type"
+    const val MMS_VERSION = "v"
+    const val MESSAGE_ID = "m_id"
+    const val CONTENT_TYPE = "ct_t"
+    const val CONTENT_LOCATION = "ct_l"
+    const val TRANSACTION_ID = "tr_id"
+    const val MESSAGE_SIZE = "m_size"
+    const val MESSAGE_CLASS = "m_cls"
+    const val EXPIRY = "exp"
+    const val PRIORITY = "pri"
+    const val DELIVERY_REPORT = "d_rpt"
+    const val READ_REPORT = "rr"
+    const val RESPONSE_STATUS = "resp_st"
+    const val STATUS = "st"
+    const val TEXT_ONLY = "text_only"
+}
+
+/** X-Mms-Message-Type values stored in `m_type`. */
+internal object MmsMessageType {
+    const val SEND_REQ = 0x80
+    const val NOTIFICATION_IND = 0x82
+    const val RETRIEVE_CONF = 0x84
+}
+
+/** Yes/no and priority tokens as the provider stores them. */
+internal object MmsTokens {
+    const val YES = 0x80
+    const val NO = 0x81
+    const val PRIORITY_NORMAL = 0x81
+    const val UTF_8 = 106
+
+    /** X-Mms-Status "retrieved": what a delivery report says once the recipient has it. */
+    const val STATUS_RETRIEVED = 0x81
 }
 
 internal object MmsBox {
@@ -64,7 +99,13 @@ internal object MmsPartColumns {
     const val CONTENT_TYPE = "ct"
     const val TEXT = "text"
     const val DATA = "_data"
+    const val CHARSET = "chset"
+    const val CONTENT_ID = "cid"
+    const val CONTENT_LOCATION = "cl"
+    const val NAME = "name"
+    const val FILE_NAME = "fn"
     const val TEXT_PLAIN = "text/plain"
+    const val SMIL = "application/smil"
 }
 
 internal object MmsAddrColumns {
@@ -76,6 +117,11 @@ internal object MmsAddrColumns {
 
     /** PduHeaders.TO */
     const val TYPE_TO = 151
+
+    /** PduHeaders.CC */
+    const val TYPE_CC = 130
+
+    const val CHARSET = "charset"
 
     /** Placeholder the framework stores as the "from" of our own outgoing MMS. */
     const val INSERT_ADDRESS_TOKEN = "insert-address-token"
@@ -110,4 +156,8 @@ internal object ProviderUris {
     fun mmsAddr(messageId: Long) = "content://mms/$messageId/addr"
 
     fun mmsPart(partId: Long) = "content://mms/part/$partId"
+
+    fun mmsParts(messageId: Long) = "content://mms/$messageId/part"
+
+    fun mmsMessage(messageId: Long) = "content://mms/$messageId"
 }

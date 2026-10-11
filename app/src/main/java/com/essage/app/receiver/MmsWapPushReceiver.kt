@@ -4,13 +4,32 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.essage.app.essageApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
- * WAP_PUSH_DELIVER for MMS. Required for the default SMS role; downloading and storing MMS
- * arrives in M3, so for now the notification indication is only logged.
+ * WAP_PUSH_DELIVER for MMS: stores the notification and starts the download. The downloaded
+ * message comes back through Telephony.incomingListener (see EssageApp).
  */
 class MmsWapPushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Log.i("MmsWapPush", "MMS indication received (${intent.type}); MMS support lands in M3")
+        if (intent.action != ACTION_WAP_PUSH_DELIVER) return
+        val app = context.essageApp
+        val pending = goAsync()
+        app.appScope.launch(Dispatchers.IO) {
+            try {
+                app.telephony.incomingMms.process(intent)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to handle MMS notification", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private companion object {
+        const val ACTION_WAP_PUSH_DELIVER = "android.provider.Telephony.WAP_PUSH_DELIVER"
+        const val TAG = "MmsWapPush"
     }
 }

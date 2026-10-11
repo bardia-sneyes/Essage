@@ -48,8 +48,14 @@ class Notifier(private val context: Context) {
     fun showMessage(sms: IncomingSms, sender: Recipient) {
         val person = Person.Builder().setName(sender.label).setKey(sms.address).build()
         val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
-        style.addMessage(sms.body, sms.dateMillis, person)
+        style.addMessage(previewText(sms), sms.dateMillis, person)
         post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, sender.label, style, alert = true))
+    }
+
+    private fun previewText(sms: IncomingSms): String = when {
+        sms.attachmentCount == 0 -> sms.body
+        sms.body.isBlank() -> if (sms.attachmentCount == 1) "Attachment" else "${sms.attachmentCount} attachments"
+        else -> "${sms.body} (+${sms.attachmentCount})"
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */

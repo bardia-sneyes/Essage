@@ -5,10 +5,12 @@ import android.content.Context
 import com.essage.app.notifications.Notifier
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.SettingsStore
+import com.essage.core.telephony.IncomingListener
 import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Process-wide singletons, wired by hand. */
 class EssageApp : Application() {
@@ -23,6 +25,14 @@ class EssageApp : Application() {
     override fun onCreate() {
         super.onCreate()
         notifier.createChannels()
+        telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
+        // Keep the telephony layer's options in step with the user's settings.
+        appScope.launch {
+            settings.settings.collect { current ->
+                telephony.options.deliveryReports = current.deliveryReports
+                telephony.options.autoDownloadMms = current.autoDownloadMms
+            }
+        }
     }
 }
 

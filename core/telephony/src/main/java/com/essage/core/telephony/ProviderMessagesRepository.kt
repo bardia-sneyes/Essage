@@ -208,6 +208,10 @@ internal class ProviderMessagesRepository(
         val read: Boolean,
         val subscriptionId: Int,
         val subject: String?,
+        val type: Int,
+        val size: Long,
+        val expirySeconds: Long,
+        val status: Int,
     )
 
     private fun queryMms(threadId: Long): List<Message> {
@@ -220,6 +224,10 @@ internal class ProviderMessagesRepository(
                 MmsColumns.READ,
                 MmsColumns.SUBSCRIPTION_ID,
                 MmsColumns.SUBJECT,
+                MmsColumns.MESSAGE_TYPE,
+                MmsColumns.MESSAGE_SIZE,
+                MmsColumns.EXPIRY,
+                MmsColumns.STATUS,
             ),
             selection = "${MmsColumns.THREAD_ID} = ?",
             selectionArgs = arrayOf(threadId.toString()),
@@ -231,56 +239,95 @@ internal class ProviderMessagesRepository(
                 read = c.int(MmsColumns.READ) != 0,
                 subscriptionId = c.int(MmsColumns.SUBSCRIPTION_ID, -1),
                 subject = c.string(MmsColumns.SUBJECT),
+                type = c.int(MmsColumns.MESSAGE_TYPE),
+                size = c.long(MmsColumns.MESSAGE_SIZE),
+                expirySeconds = c.long(MmsColumns.EXPIRY),
+                status = c.int(MmsColumns.STATUS),
             )
         }
         if (rows.isEmpty()) return emptyList()
-        val texts = mmsTexts(rows.map { it.id })
+        val parts = mmsParts(rows.map { it.id })
         return rows.map { row ->
             val direction = mmsDirection(row.box)
+            val content = parts[row.id]
+            val text = content?.texts?.joinToString("\n").orEmpty()
+            val pending = row.type == MmsMessageType.NOTIFICATION_IND
             Message(
                 id = row.id,
                 threadId = threadId,
                 address = mmsAddress(row.id, direction),
-                body = texts[row.id] ?: row.subject.orEmpty(),
+                body = text.ifEmpty { if (pending) "" else row.subject.orEmpty() },
                 dateMillis = row.date,
                 direction = direction,
-                status = mmsMessageStatus(row.box),
+                status = mmsMessageStatus(row.box, row.status),
                 read = row.read,
                 isMms = true,
                 subscriptionId = row.subscriptionId,
+                attachments = content?.attachments.orEmpty(),
+                subject = row.subject?.takeIf { it.isNotBlank() && text.isNotEmpty() },
+                pendingDownload = if (pending) {
+                    PendingMms(
+                        sizeBytes = row.size,
+                        expiresAtMillis = row.expirySeconds.takeIf { it > 0 }?.let(::mmsExpiryToMillis),
+                        downloading = MmsDownloads.isRunning(row.id),
+                    )
+                } else {
+                    null
+                },
             )
         }
     }
 
-    /** Text of the text/plain parts of each message, joined with newlines. */
-    private fun mmsTexts(messageIds: List<Long>): Map<Long, String> =
-        messageIds.chunked(MAX_SQL_ARGS)
-            .flatMap { chunk ->
-                val placeholders = chunk.joinToString(",") { "?" }
-                resolver.queryList(
-                    uri = Uri.parse(ProviderUris.MMS_PART),
-                    projection = arrayOf(
-                        MmsPartColumns.ID,
-                        MmsPartColumns.MESSAGE_ID,
-                        MmsPartColumns.TEXT,
-                        MmsPartColumns.DATA,
-                    ),
-                    selection = "${MmsPartColumns.CONTENT_TYPE} = ? AND " +
-                        "${MmsPartColumns.MESSAGE_ID} IN ($placeholders)",
-                    selectionArgs = arrayOf(MmsPartColumns.TEXT_PLAIN) + chunk.map { it.toString() },
-                    sortOrder = "${MmsPartColumns.ID} ASC",
-                ) { c ->
-                    val partId = c.long(MmsPartColumns.ID)
-                    val text = if (c.string(MmsPartColumns.DATA) != null) {
-                        readPartText(partId)
-                    } else {
-                        c.string(MmsPartColumns.TEXT)
+    private class MmsContent(val texts: MutableList<String> = mutableListOf(), val attachments: MutableList<Attachment> = mutableListOf())
+
+    /** Text and media parts of each message, in part order. SMIL layout parts are skipped. */
+    private fun mmsParts(messageIds: List<Long>): Map<Long, MmsContent> {
+        val result = HashMap<Long, MmsContent>()
+        messageIds.chunked(MAX_SQL_ARGS).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            resolver.queryList(
+                uri = Uri.parse(ProviderUris.MMS_PART),
+                projection = arrayOf(
+                    MmsPartColumns.ID,
+                    MmsPartColumns.MESSAGE_ID,
+                    MmsPartColumns.CONTENT_TYPE,
+                    MmsPartColumns.TEXT,
+                    MmsPartColumns.DATA,
+                    MmsPartColumns.NAME,
+                    MmsPartColumns.FILE_NAME,
+                    MmsPartColumns.CONTENT_LOCATION,
+                ),
+                selection = "${MmsPartColumns.MESSAGE_ID} IN ($placeholders)",
+                selectionArgs = chunk.map { it.toString() }.toTypedArray(),
+                sortOrder = "${MmsPartColumns.ID} ASC",
+            ) { c ->
+                val partId = c.long(MmsPartColumns.ID)
+                val messageId = c.long(MmsPartColumns.MESSAGE_ID)
+                val type = c.string(MmsPartColumns.CONTENT_TYPE).orEmpty().lowercase()
+                val content = result.getOrPut(messageId) { MmsContent() }
+                when {
+                    type == MmsPartColumns.SMIL -> Unit
+                    type == MmsPartColumns.TEXT_PLAIN -> {
+                        val text = if (c.string(MmsPartColumns.DATA) != null) {
+                            readPartText(partId)
+                        } else {
+                            c.string(MmsPartColumns.TEXT)
+                        }
+                        text?.takeIf { it.isNotEmpty() }?.let(content.texts::add)
                     }
-                    text?.takeIf { it.isNotEmpty() }?.let { c.long(MmsPartColumns.MESSAGE_ID) to it }
+                    else -> content.attachments += Attachment(
+                        uri = ProviderUris.mmsPart(partId),
+                        contentType = type,
+                        name = c.string(MmsPartColumns.NAME)
+                            ?: c.string(MmsPartColumns.FILE_NAME)
+                            ?: c.string(MmsPartColumns.CONTENT_LOCATION),
+                    )
                 }
+                Unit
             }
-            .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-            .mapValues { (_, parts) -> parts.joinToString("\n") }
+        }
+        return result
+    }
 
     private fun readPartText(partId: Long): String? = try {
         resolver.openInputStream(Uri.parse(ProviderUris.mmsPart(partId)))
