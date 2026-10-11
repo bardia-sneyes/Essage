@@ -82,7 +82,7 @@ fun EmptyState(
                         scaleX = s
                         scaleY = s
                     }
-                    .glow(CircleShape, 36.dp, brush = colors.brand, alpha = 0.55f, spread = 6.dp),
+                    .glow(CircleShape, 36.dp, brush = colors.brand, alpha = if (colors.isDark) 0.28f else 0.35f, spread = 6.dp),
             )
             Box(
                 Modifier
@@ -91,7 +91,7 @@ fun EmptyState(
                     .gradientBorder(1.dp, TopSheen, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Glyph(glyph, size = 30.dp, color = Color.White)
+                Glyph(glyph, size = 30.dp, color = colors.onAccent)
             }
         }
         Spacer(Modifier.height(spacing.l))

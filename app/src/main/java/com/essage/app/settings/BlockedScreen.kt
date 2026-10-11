@@ -1,24 +1,15 @@
 package com.essage.app.settings
 
 import android.util.Log
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,19 +18,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.essageApp
-import com.essage.app.ui.BackTopBar
+import com.essage.app.ui.CardLabel
+import com.essage.app.ui.CardRow
+import com.essage.app.ui.GroupCard
+import com.essage.app.ui.IconTile
+import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.ScreenGutter
+import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.EssageTextField
-import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.ListRow
 import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -108,85 +107,76 @@ internal fun BlockedContent(
     onBack: () -> Unit,
 ) {
     val spacing = EssageTheme.spacing
-    val navBars = WindowInsets.navigationBars.asPaddingValues()
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar(title = "Blocked numbers", onBack = onBack)
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = spacing.l,
-                    end = spacing.l,
-                    top = spacing.l,
-                    bottom = spacing.xxxl + navBars.calculateBottomPadding(),
-                ),
+    val gutter = Modifier.padding(horizontal = ScreenGutter)
+    LargeTitleScaffold(
+        title = "Blocked",
+        subtitle = "Texts from these senders are dropped before they're stored",
+        onBack = onBack,
+        imeAware = true,
+        overlay = { EssageSnackbarHost(state = snackbar) },
+    ) { stagger ->
+        item(key = "add") {
+            Column(
+                with(stagger) { Modifier.enter("add", 1) }.then(gutter).padding(top = spacing.s),
+                verticalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
-                item(key = "add") {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
-                        Text(
-                            "TEXTS FROM THESE SENDERS ARE DROPPED BEFORE THEY ARE STORED",
-                            style = EssageTheme.typography.label,
-                            color = EssageTheme.colors.contentMuted,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                        ) {
-                            EssageTextField(
-                                value = input,
-                                onValueChange = onInputChange,
-                                placeholder = "Number or sender name",
-                                modifier = Modifier.weight(1f),
-                            )
-                            EssageButton(
-                                text = "Block",
-                                enabled = input.isNotBlank(),
-                                onClick = onBlock,
-                            )
-                        }
-                        if (!systemList) {
-                            Text(
-                                "The phone's block list isn't available, so only Essage enforces these.",
-                                style = EssageTheme.typography.caption,
-                                color = EssageTheme.colors.contentMuted,
-                            )
-                        }
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                ) {
+                    EssageTextField(
+                        value = input,
+                        onValueChange = onInputChange,
+                        placeholder = "Number or sender name",
+                        shape = EssageTheme.shapes.pill,
+                        modifier = Modifier.weight(1f),
+                    )
+                    EssageButton(
+                        text = "Block",
+                        style = EssageButtonStyle.Accent,
+                        enabled = input.isNotBlank(),
+                        onClick = onBlock,
+                    )
                 }
-                val list = blocked
-                if (list != null && list.isEmpty()) {
-                    item(key = "empty") {
-                        Text(
-                            "NOBODY IS BLOCKED",
-                            style = EssageTheme.typography.label,
-                            color = EssageTheme.colors.contentMuted,
-                            modifier = Modifier.padding(top = spacing.xl),
-                        )
-                    }
-                }
-                items(list.orEmpty(), key = { it }) { address ->
-                    ListRow(
-                        title = address,
-                        leading = { Glyph(GlyphType.Block) },
-                        trailing = {
-                            Tag(text = "Unblock", onClick = { onUnblock(address) })
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateItem(),
+                if (!systemList) {
+                    Text(
+                        "The phone's block list isn't available, so only Essage enforces these.",
+                        style = EssageTheme.typography.caption,
+                        color = EssageTheme.colors.contentMuted,
+                        modifier = Modifier.padding(horizontal = spacing.xs),
                     )
                 }
             }
         }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(spacing.l),
-        )
+        val list = blocked
+        if (list != null && list.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    title = "Nobody is blocked",
+                    detail = "Block a sender here or from a conversation's menu",
+                    glyph = GlyphType.Block,
+                    modifier = with(stagger) { Modifier.enter("empty", 2) },
+                )
+            }
+        }
+        if (!list.isNullOrEmpty()) {
+            item(key = "list") {
+                Column(with(stagger) { Modifier.enter("list", 2) }.then(gutter)) {
+                    CardLabel("Blocked senders", trailing = list.size.toString())
+                    GroupCard(Modifier.animateContentSize(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion))) {
+                        list.forEachIndexed { index, address ->
+                            key(address) {
+                                CardRow(
+                                    title = address,
+                                    leading = { IconTile(GlyphType.Block) },
+                                    trailing = { Tag(text = "Unblock", onClick = { onUnblock(address) }) },
+                                    divider = index > 0,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

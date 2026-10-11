@@ -43,8 +43,8 @@ object TimeFormat {
         val today = Instant.ofEpochMilli(now).atZone(zone)
         val days = ChronoUnit.DAYS.between(time.toLocalDate(), today.toLocalDate())
         return when {
-            days == 0L -> "Today"
-            days == 1L -> "Yesterday"
+            days == 0L -> relativeDay(RelativeDay.Today, locale)
+            days == 1L -> relativeDay(RelativeDay.Yesterday, locale)
             time.year == today.year -> DateTimeFormatter.ofPattern("EEE d MMM", locale).format(time)
             else -> DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(time)
         }
@@ -62,13 +62,33 @@ object TimeFormat {
         val days = ChronoUnit.DAYS.between(today.toLocalDate(), time.toLocalDate())
         val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).format(time)
         val day = when {
-            days == 0L -> "Today"
-            days == 1L -> "Tomorrow"
-            days == -1L -> "Yesterday"
+            days == 0L -> relativeDay(RelativeDay.Today, locale)
+            days == 1L -> relativeDay(RelativeDay.Tomorrow, locale)
+            days == -1L -> relativeDay(RelativeDay.Yesterday, locale)
             time.year == today.year -> DateTimeFormatter.ofPattern("EEE d MMM", locale).format(time)
             else -> DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(time)
         }
         return "$day $clock"
+    }
+
+    private enum class RelativeDay { Today, Yesterday, Tomorrow }
+
+    /**
+     * "Today" and friends in the reader's language. The month and weekday names around them come
+     * from [DateTimeFormatter] in the same [locale]; these three words are ours.
+     */
+    private fun relativeDay(day: RelativeDay, locale: Locale): String = when (locale.language) {
+        "fa" -> when (day) {
+            RelativeDay.Today -> "امروز"
+            RelativeDay.Yesterday -> "دیروز"
+            RelativeDay.Tomorrow -> "فردا"
+        }
+        "ar" -> when (day) {
+            RelativeDay.Today -> "اليوم"
+            RelativeDay.Yesterday -> "أمس"
+            RelativeDay.Tomorrow -> "غدًا"
+        }
+        else -> day.name
     }
 
     /** Days since the epoch in [zone]; equal values mean the same calendar day. */

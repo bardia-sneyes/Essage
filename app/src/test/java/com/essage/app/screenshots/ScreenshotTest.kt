@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 
 /**
  * Base of the JVM screenshot tests: Robolectric Native Graphics renders the real composables
@@ -47,7 +48,8 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
 
     /**
      * Renders [content] full-screen in the Essage theme and saves it as `<name>-<theme>.png`.
-     * [rtl] lays it out right-to-left; [fontScale] mimics the system font size setting.
+     * [rtl] lays it out right-to-left in a Persian locale, as on a phone set to Persian (dates and
+     * "Today" follow it); [fontScale] mimics the system font size setting.
      * [screen] captures every window (dialogs included) instead of only the activity's.
      */
     @OptIn(ExperimentalRoborazziApi::class)
@@ -61,6 +63,23 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
         content: @Composable () -> Unit,
     ) {
         if (advanceMillis != null) compose.mainClock.autoAdvance = false
+        val previousLocale = Locale.getDefault()
+        if (rtl) Locale.setDefault(Locale.forLanguageTag("fa-IR"))
+        try {
+            render(name, rtl, fontScale, screen, advanceMillis, content)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    private fun render(
+        name: String,
+        rtl: Boolean,
+        fontScale: Float,
+        screen: Boolean,
+        advanceMillis: Long?,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(

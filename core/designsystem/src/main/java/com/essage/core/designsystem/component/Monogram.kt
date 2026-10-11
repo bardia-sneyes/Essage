@@ -25,14 +25,14 @@ import com.essage.core.designsystem.theme.EssageTheme
  * A name always lands on the same pair.
  */
 private val AvatarGradients = listOf(
-    Color(0xFF3A5BFF) to Color(0xFF7B3BFF),
-    Color(0xFF6C3BFF) to Color(0xFFB02FD9),
-    Color(0xFFB02FD9) to Color(0xFFE0457B),
-    Color(0xFFD9485F) to Color(0xFFE8833A),
-    Color(0xFF0F8F7A) to Color(0xFF2B6FD9),
-    Color(0xFF2563EB) to Color(0xFF06A3C4),
-    Color(0xFF7C3AED) to Color(0xFF2563EB),
-    Color(0xFF0E9F6E) to Color(0xFF65A30D),
+    Color(0xFF5B5F66) to Color(0xFF2B2D32),
+    Color(0xFF6E727A) to Color(0xFF3A3C42),
+    Color(0xFF4A4D53) to Color(0xFF1F2024),
+    Color(0xFF7C8088) to Color(0xFF4A4D53),
+    Color(0xFF3F4247) to Color(0xFF18191C),
+    Color(0xFF666A71) to Color(0xFF2E3035),
+    Color(0xFF52555B) to Color(0xFF26282C),
+    Color(0xFF74787F) to Color(0xFF3F4247),
 )
 
 /** The gradient an avatar for [name] is filled with. */
@@ -56,7 +56,7 @@ fun Monogram(
     val colors = EssageTheme.colors
     val initials = remember(name) { initialsOf(name) }
     val fill = remember(name, initials) {
-        if (initials == "#") Brush.linearGradient(listOf(Color(0xFF3B3B46), Color(0xFF24242B))) else avatarBrush(name)
+        if (initials == "#") Brush.linearGradient(listOf(Color(0xFF34363B), Color(0xFF1A1B1E))) else avatarBrush(name)
     }
     val ring = if (accent) {
         Modifier.border(2.dp, colors.brand, CircleShape).padding(3.dp)
@@ -115,20 +115,20 @@ fun GroupMonogram(
             Modifier
                 .align(Alignment.TopEnd)
                 .size(small)
-                .background(Brush.linearGradient(listOf(Color(0xFF0F8F7A), Color(0xFF2B6FD9))), CircleShape),
+                .background(Brush.linearGradient(listOf(Color(0xFF8A8F98), Color(0xFF4A4D53))), CircleShape),
         )
         Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .size(small)
                 .border(2.dp, colors.background, CircleShape)
-                .background(if (accent) colors.brand else Brush.linearGradient(listOf(Color(0xFF6C3BFF), Color(0xFFB02FD9))), CircleShape),
+                .background(if (accent) colors.brand else Brush.linearGradient(listOf(Color(0xFF7C8088), Color(0xFF3F4247))), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = if (count > 9) "9+" else count.toString(),
                 style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
-                color = Color.White,
+                color = if (accent) colors.onAccent else Color.White,
             )
         }
     }

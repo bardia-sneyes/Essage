@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,8 +95,8 @@ fun SchedulePickerDialog(
         )
         DatePickerDialog(
             onDismissRequest = onDismiss,
-            shape = RectangleShape,
-            colors = DatePickerDefaults.colors(containerColor = colors.surface),
+            shape = EssageTheme.shapes.xl,
+            colors = DatePickerDefaults.colors(containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface),
             confirmButton = {
                 EssageButton(
                     text = "Next",
@@ -119,14 +118,14 @@ fun SchedulePickerDialog(
                 state = dateState,
                 title = {
                     Text(
-                        title.uppercase(),
-                        style = EssageTheme.typography.label,
+                        title,
+                        style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
                         color = colors.contentMuted,
                         modifier = Modifier.padding(start = 24.dp, top = 16.dp),
                     )
                 },
                 colors = DatePickerDefaults.colors(
-                    containerColor = colors.surface,
+                    containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface,
                     selectedDayContainerColor = colors.accent,
                     selectedDayContentColor = colors.onAccent,
                     todayDateBorderColor = colors.line,
@@ -153,12 +152,12 @@ fun SchedulePickerDialog(
                 TimePicker(
                     state = timeState,
                     colors = TimePickerDefaults.colors(
-                        clockDialColor = colors.surfaceRaised,
+                        clockDialColor = if (colors.isDark) colors.surface else colors.surfaceRaised,
                         selectorColor = colors.accent,
-                        containerColor = colors.surface,
+                        containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface,
                         timeSelectorSelectedContainerColor = colors.accent,
                         timeSelectorSelectedContentColor = colors.onAccent,
-                        timeSelectorUnselectedContainerColor = colors.surfaceRaised,
+                        timeSelectorUnselectedContainerColor = if (colors.isDark) colors.surface else colors.surfaceRaised,
                         timeSelectorUnselectedContentColor = colors.content,
                         periodSelectorSelectedContainerColor = colors.accent,
                         periodSelectorSelectedContentColor = colors.onAccent,

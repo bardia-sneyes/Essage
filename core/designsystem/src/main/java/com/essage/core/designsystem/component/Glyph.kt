@@ -209,7 +209,7 @@ fun GlyphButton(
     )
     val face = when {
         accent -> Modifier
-            .glow(CircleShape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.55f)
+            .glow(CircleShape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.3f)
             .background(colors.brand, CircleShape)
             .gradientBorder(1.dp, TopSheen, CircleShape)
         bordered -> Modifier.glass(CircleShape, colors)

@@ -96,7 +96,7 @@ internal fun MessageBubble(
         fontFeatureSettings = "tnum",
     )
     val match = SpanStyle(
-        background = if (outgoing) Color.White.copy(alpha = 0.28f) else colors.accent.copy(alpha = 0.22f),
+        background = if (outgoing) colors.onAccent.copy(alpha = 0.16f) else colors.accent.copy(alpha = 0.16f),
         fontFamily = type.fonts.semiBold,
         fontWeight = FontWeight.SemiBold,
     )
@@ -161,7 +161,7 @@ internal fun MessageBubble(
                         .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
                         .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
                     outgoing -> Modifier
-                        .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.32f else 0.18f)
+                        .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.14f else 0.08f)
                         .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
                     else -> Modifier
                         .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)

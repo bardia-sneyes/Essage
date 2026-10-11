@@ -66,7 +66,7 @@ private val SoftShapes = Shapes(
 
 /**
  * @param dynamicColor take the accent and brand gradient from the wallpaper (Android 12+). Off by
- * default: the near-black canvas and the electric-violet-magenta gradient are Essage's identity.
+ * default: the monochrome canvas and its gray sheens are Essage's identity.
  */
 @Composable
 fun EssageTheme(
@@ -159,6 +159,7 @@ private fun EssageColors.animated(reducedMotion: Boolean): EssageColors {
         glowStart = glowStart,
         glowMid = glowMid,
         glowEnd = glowEnd,
+        contentSubtle = contentSubtle.animate("contentSubtle"),
         glass = glass.animate("glass"),
         glassSolid = glassSolid.animate("glassSolid"),
         glassBorder = glassBorder.animate("glassBorder"),

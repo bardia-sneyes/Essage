@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,7 @@ fun EssageSwitch(
         Box(
             Modifier
                 .size(TrackWidth, TrackHeight)
-                .glow(pill, 12.dp, brush = colors.brand, offsetY = 3.dp, alpha = 0.45f * progress.coerceIn(0f, 1f))
+                .glow(pill, 12.dp, brush = colors.brand, offsetY = 3.dp, alpha = 0.25f * progress.coerceIn(0f, 1f))
                 .background(offColor, pill)
                 .drawBehind {
                     val p = progress.coerceIn(0f, 1f)
@@ -91,7 +92,7 @@ fun EssageSwitch(
                     .offset { IntOffset((travel * progress).roundToPx(), 0) }
                     .size(ThumbSize)
                     .softShadow(CircleShape, EssageTheme.elevation.low, Color.Black)
-                    .background(Color.White, CircleShape),
+                    .background(lerp(Color.White, colors.onAccent, progress.coerceIn(0f, 1f)), CircleShape),
             )
         }
     }

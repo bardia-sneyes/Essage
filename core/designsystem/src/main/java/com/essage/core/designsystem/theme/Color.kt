@@ -14,51 +14,61 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
 /**
- * Raw color values. A near-black canvas (or a cool off-white one), quiet neutrals and one brand
- * gradient: electric blue, violet, magenta. Components never use these directly; they go through
- * [EssageColors].
+ * Raw color values. Monochrome, in the spirit of Linear: a near-black canvas (or a near-white
+ * one), surfaces that step up in quiet grays, hairlines of white or black at a few percent, and
+ * gradients only as soft gray-to-white sheens. The one hue is a muted red, kept for errors.
+ * Components never use these directly; they go through [EssageColors].
  */
 object EssagePalette {
-    // Dark canvas.
-    val Void = Color(0xFF0A0A0B)
-    val Night900 = Color(0xFF131316)
-    val Night800 = Color(0xFF1B1B20)
-    val Night700 = Color(0xFF26262D)
-    val Mist = Color(0xFF8E8E9A)
-    val Snow = Color(0xFFF4F4F6)
+    // Dark canvas, from the floor up.
+    val Void = Color(0xFF08090A)
+    val Night900 = Color(0xFF101113)
+    val Night800 = Color(0xFF16171A)
+    val Night700 = Color(0xFF1C1D21)
+    val Night600 = Color(0xFF26272B)
+
+    // Dark-canvas text.
+    val Snow = Color(0xFFF7F8F8)
+    val Mist = Color(0xFF8A8F98)
+    val Smoke = Color(0xFF62666D)
 
     // Light canvas.
-    val Cloud = Color(0xFFF5F5F8)
+    val Paper = Color(0xFFFBFBFC)
     val White = Color(0xFFFFFFFF)
-    val Cloud200 = Color(0xFFECECF1)
-    val Slate = Color(0xFF5E5F6E)
-    val Ink = Color(0xFF0B0B10)
+    val Paper200 = Color(0xFFF1F2F4)
+    val Paper300 = Color(0xFFE8E9EC)
 
-    // The brand gradient. Deep enough that white text on any stop passes AA.
-    val Electric = Color(0xFF3A5BFF)
-    val Violet = Color(0xFF6C3BFF)
-    val Magenta = Color(0xFFB02FD9)
+    // Light-canvas text.
+    val Ink = Color(0xFF0E0F11)
+    val Slate = Color(0xFF62666D)
+    val Ash = Color(0xFF8A8F98)
 
-    // Brighter versions, only for light that glows (aurora, halos), never under text.
-    val ElectricGlow = Color(0xFF4F7DFF)
-    val VioletGlow = Color(0xFF8E5CFF)
-    val MagentaGlow = Color(0xFFF052D6)
+    // Sheens: the primary fill in dark (white to soft gray) and in light (graphite to black).
+    val SheenLight = Color(0xFFFFFFFF)
+    val SheenLightMid = Color(0xFFE4E5E8)
+    val SheenLightEnd = Color(0xFFB9BCC2)
+    val SheenDark = Color(0xFF3A3C42)
+    val SheenDarkMid = Color(0xFF1F2024)
+    val SheenDarkEnd = Color(0xFF08090A)
 
-    val Lilac = Color(0xFFA990FF)
-    val Iris = Color(0xFF5530E6)
+    // Soft gray light for the backdrop glow; never under text.
+    val GlowBright = Color(0xFFC9CCD2)
+    val GlowMid = Color(0xFF8A8F98)
+    val GlowDim = Color(0xFF5B5F66)
 
-    val Coral = Color(0xFFFF5C72)
-    val Crimson = Color(0xFFD42A48)
-    val Mint = Color(0xFF34D399)
-    val Emerald = Color(0xFF0F8A5F)
+    // The one hue: a muted red for failures, used sparingly.
+    val Coral = Color(0xFFE5636B)
+    val Crimson = Color(0xFFC23B44)
 }
 
 /**
  * Semantic color roles.
  *
  * [accent] is a fill: put [onAccent] content on it. Text drawn in the accent color on the
- * background uses [accentText]. [brand] is the gradient behind hero fills (outgoing bubbles, the
- * primary button); white text passes AA on every stop. [glass] is a translucent fill for frosted
+ * background uses [accentText]. [brand] is the sheen behind hero fills (outgoing bubbles, the
+ * primary button): white to soft gray on the dark canvas, graphite to black on the light one, so
+ * the primary action is always the highest-contrast thing on screen. [onAccent] passes AA on
+ * every stop. [contentSubtle] is a third, quieter text level. [glass] is a translucent fill for frosted
  * surfaces, with [glassBorder] as its hairline and [glassHighlight] as the light catching its top
  * edge. [line] is a visible hairline, [lineSubtle] a barely-there divider.
  */
@@ -77,29 +87,30 @@ data class EssageColors(
     val danger: Color,
     val onDanger: Color,
     val isDark: Boolean,
-    val brandStart: Color = EssagePalette.Electric,
-    val brandMid: Color = EssagePalette.Violet,
-    val brandEnd: Color = EssagePalette.Magenta,
-    val glowStart: Color = EssagePalette.ElectricGlow,
-    val glowMid: Color = EssagePalette.VioletGlow,
-    val glowEnd: Color = EssagePalette.MagentaGlow,
+    val brandStart: Color = EssagePalette.SheenLight,
+    val brandMid: Color = EssagePalette.SheenLightMid,
+    val brandEnd: Color = EssagePalette.SheenLightEnd,
+    val glowStart: Color = EssagePalette.GlowBright,
+    val glowMid: Color = EssagePalette.GlowMid,
+    val glowEnd: Color = EssagePalette.GlowDim,
+    val contentSubtle: Color = EssagePalette.Smoke,
     val glass: Color = Color.Transparent,
     /** Glass fill when nothing behind it can be blurred (before Android 12): more opaque. */
     val glassSolid: Color = Color.Transparent,
     val glassBorder: Color = Color.Transparent,
     val glassHighlight: Color = Color.Transparent,
     val incoming: Color = Color.Transparent,
-    val success: Color = EssagePalette.Mint,
+    val success: Color = EssagePalette.Snow,
     val scrim: Color = Color(0x99000000),
     val shadow: Color = Color.Black,
 ) {
     val brandColors: List<Color> get() = listOf(brandStart, brandMid, brandEnd)
     val glowColors: List<Color> get() = listOf(glowStart, glowMid, glowEnd)
 
-    /** The brand gradient running diagonally across whatever it fills. */
+    /** The brand sheen running diagonally across whatever it fills. */
     val brand: Brush get() = Brush.linearGradient(brandColors)
 
-    /** The brand gradient, sampled at [fraction] (0 = electric, 1 = magenta). */
+    /** The brand sheen, sampled at [fraction] (0 = its brightest stop in dark, its lightest in light). */
     fun brandAt(fraction: Float): Color {
         val f = fraction.coerceIn(0f, 1f)
         return if (f < 0.5f) lerp(brandStart, brandMid, f * 2f) else lerp(brandMid, brandEnd, (f - 0.5f) * 2f)
@@ -112,51 +123,65 @@ val DarkEssageColors = EssageColors(
     surfaceRaised = EssagePalette.Night800,
     content = EssagePalette.Snow,
     contentMuted = EssagePalette.Mist,
-    line = Color(0x24FFFFFF),
-    lineSubtle = Color(0x12FFFFFF),
-    accent = EssagePalette.Violet,
-    onAccent = EssagePalette.White,
-    accentText = EssagePalette.Lilac,
+    line = Color(0x1AFFFFFF),
+    lineSubtle = Color(0x0FFFFFFF),
+    accent = EssagePalette.Snow,
+    onAccent = EssagePalette.Void,
+    accentText = EssagePalette.Snow,
     danger = EssagePalette.Coral,
     onDanger = EssagePalette.Void,
     isDark = true,
-    glass = Color(0x99161619),
-    glassSolid = Color(0xF7141417),
-    glassBorder = Color(0x1FFFFFFF),
-    glassHighlight = Color(0x33FFFFFF),
-    incoming = EssagePalette.Night800,
-    success = EssagePalette.Mint,
+    brandStart = EssagePalette.SheenLight,
+    brandMid = EssagePalette.SheenLightMid,
+    brandEnd = EssagePalette.SheenLightEnd,
+    glowStart = EssagePalette.GlowBright,
+    glowMid = EssagePalette.GlowMid,
+    glowEnd = EssagePalette.GlowDim,
+    contentSubtle = EssagePalette.Smoke,
+    glass = Color(0x99101113),
+    glassSolid = Color(0xF70F1012),
+    glassBorder = Color(0x17FFFFFF),
+    glassHighlight = Color(0x2EFFFFFF),
+    incoming = EssagePalette.Night700,
+    success = EssagePalette.Snow,
     scrim = Color(0xB3000000),
     shadow = Color.Black,
 )
 
 val LightEssageColors = EssageColors(
-    background = EssagePalette.Cloud,
+    background = EssagePalette.Paper,
     surface = EssagePalette.White,
-    surfaceRaised = EssagePalette.Cloud200,
+    surfaceRaised = EssagePalette.Paper200,
     content = EssagePalette.Ink,
     contentMuted = EssagePalette.Slate,
-    line = Color(0x1F0B0B10),
-    lineSubtle = Color(0x0F0B0B10),
-    accent = EssagePalette.Violet,
+    line = Color(0x14000000),
+    lineSubtle = Color(0x0F000000),
+    accent = EssagePalette.Ink,
     onAccent = EssagePalette.White,
-    accentText = EssagePalette.Iris,
+    accentText = EssagePalette.Ink,
     danger = EssagePalette.Crimson,
     onDanger = EssagePalette.White,
     isDark = false,
-    glass = Color(0xB3FFFFFF),
+    brandStart = EssagePalette.SheenDark,
+    brandMid = EssagePalette.SheenDarkMid,
+    brandEnd = EssagePalette.SheenDarkEnd,
+    glowStart = EssagePalette.GlowMid,
+    glowMid = EssagePalette.GlowBright,
+    glowEnd = EssagePalette.GlowMid,
+    contentSubtle = EssagePalette.Ash,
+    glass = Color(0xB8FFFFFF),
     glassSolid = Color(0xF7FFFFFF),
-    glassBorder = Color(0x140B0B10),
+    glassBorder = Color(0x12000000),
     glassHighlight = Color(0xFFFFFFFF),
     incoming = EssagePalette.White,
-    success = EssagePalette.Emerald,
-    scrim = Color(0x660B0B10),
-    shadow = Color(0xFF1A1440),
+    success = EssagePalette.Ink,
+    scrim = Color(0x66000000),
+    shadow = Color(0xFF000000),
 )
 
 /**
- * Material You variant: the neutral structure stays, the accent and the brand gradient come
- * from the wallpaper.
+ * Material You variant, opt-in only ("Wallpaper accent"): the neutral structure stays, the
+ * accent and the brand sheen come from the wallpaper.
  */
 @RequiresApi(Build.VERSION_CODES.S)
 fun dynamicEssageColors(context: Context, dark: Boolean): EssageColors {

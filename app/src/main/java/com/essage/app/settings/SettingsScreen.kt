@@ -8,41 +8,43 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.conversation.SimChoice
 import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
-import com.essage.app.ui.BackTopBar
+import com.essage.app.ui.CardLabel
+import com.essage.app.ui.CardRow
+import com.essage.app.ui.Chevron
+import com.essage.app.ui.GroupCard
+import com.essage.app.ui.IconTile
+import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.NoticeCard
+import com.essage.app.ui.ScreenGutter
+import com.essage.app.ui.Stagger
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
-import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.EssageSwitch
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.ListRow
-import com.essage.core.designsystem.component.SectionHeader
-import com.essage.core.designsystem.component.SwitchRow
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
@@ -55,6 +57,8 @@ fun SettingsScreen(
     onOpenCatalog: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenScheduled: () -> Unit,
+    /** Opens the spam filter lists; the row stays hidden until this is wired up. */
+    onOpenSpamFilters: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -88,8 +92,9 @@ fun SettingsScreen(
         onOpenCatalog = onOpenCatalog,
         onOpenBlocked = onOpenBlocked,
         onOpenScheduled = onOpenScheduled,
+        onOpenSpamFilters = onOpenSpamFilters,
         onAllowOverlay = { openOverlaySettings(context) },
-        onTestPopup = { OtpOverlay.show(context, "ESSAGE", "482913") },
+        onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
         backupSection = {
             BackupSection(
@@ -119,29 +124,23 @@ internal fun SettingsContent(
     onTestPopup: () -> Unit,
     onMakeDefault: () -> Unit,
     backupSection: @Composable () -> Unit,
+    /** Spam filter lists: a row in "Privacy & later", shown once a screen is wired up. */
+    onOpenSpamFilters: (() -> Unit)? = null,
 ) {
     val spacing = EssageTheme.spacing
-    val navBars = WindowInsets.navigationBars.asPaddingValues()
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        BackTopBar(title = "Settings", onBack = onBack)
-        LazyColumn(
-            contentPadding = PaddingValues(
-                start = spacing.l,
-                end = spacing.l,
-                top = spacing.l,
-                bottom = spacing.xxxl + navBars.calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(spacing.xl),
-        ) {
-            item {
-                Section(1, "Appearance") {
-                    Text("THEME", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+    LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
+        item(key = "appearance") {
+            Section("Appearance", stagger, 1) {
+                GroupCard {
+                    CardRow(
+                        title = "Theme",
+                        subtitle = "Follow the system, or keep Essage light or dark",
+                        leading = { IconTile(GlyphType.Sparkle, hue = 0f) },
+                    )
+                    Row(
+                        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    ) {
                         ThemeMode.entries.forEach { mode ->
                             Tag(
                                 text = mode.name,
@@ -151,80 +150,105 @@ internal fun SettingsContent(
                         }
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        SwitchRow(
+                        SwitchCardRow(
                             title = "Wallpaper accent",
                             detail = "Take the accent color from your wallpaper",
+                            glyph = GlyphType.Image,
+                            hue = 0.15f,
                             checked = settings.dynamicColor,
                             onCheckedChange = { on -> onUpdate { it.copy(dynamicColor = on) } },
+                            divider = true,
                         )
                     }
                 }
             }
-            item {
-                Section(2, "One-time codes") {
-                    SwitchRow(
-                        title = "Code popup",
-                        detail = "Show the code on top of any app the moment it arrives",
-                        checked = settings.otpOverlay,
-                        onCheckedChange = { on -> onUpdate { it.copy(otpOverlay = on) } },
-                    )
-                    if (settings.otpOverlay && !canOverlay) {
-                        Text(
-                            "THE POPUP NEEDS \"DISPLAY OVER OTHER APPS\". UNTIL THEN CODES ARRIVE AS NOTIFICATIONS.",
-                            style = EssageTheme.typography.label,
-                            color = EssageTheme.colors.accentText,
-                        )
+        }
+        item(key = "codes") {
+            Section("One-time codes", stagger, 2) {
+                if (settings.otpOverlay && !canOverlay) {
+                    NoticeCard(
+                        text = "The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.",
+                        glyph = GlyphType.Sparkle,
+                        modifier = Modifier.padding(bottom = spacing.m),
+                    ) {
                         EssageButton(
                             text = "Allow popup",
                             style = EssageButtonStyle.Accent,
                             onClick = onAllowOverlay,
                         )
                     }
-                    SwitchRow(
+                }
+                GroupCard {
+                    SwitchCardRow(
+                        title = "Code popup",
+                        detail = "Show the code on top of any app the moment it arrives",
+                        glyph = GlyphType.Sparkle,
+                        hue = 0.3f,
+                        checked = settings.otpOverlay,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpOverlay = on) } },
+                    )
+                    SwitchCardRow(
                         title = "Auto-copy codes",
                         detail = "Put every new code on the clipboard, hidden from its preview",
+                        glyph = GlyphType.Copy,
+                        hue = 0.4f,
                         checked = settings.otpAutoCopy,
                         onCheckedChange = { on -> onUpdate { it.copy(otpAutoCopy = on) } },
+                        divider = true,
                     )
-                    SwitchRow(
+                    SwitchCardRow(
                         title = "Hide codes on lock screen",
                         detail = "The notification shows only the sender until you unlock",
+                        glyph = GlyphType.Mute,
+                        hue = 0.5f,
                         checked = settings.otpHideOnLockScreen,
                         onCheckedChange = { on -> onUpdate { it.copy(otpHideOnLockScreen = on) } },
+                        divider = true,
                     )
                     if (canOverlay) {
-                        EssageButton(
-                            text = "Test popup",
-                            style = EssageButtonStyle.Outline,
+                        CardRow(
+                            title = "Test popup",
+                            subtitle = "Show a sample code now",
+                            leading = { IconTile(GlyphType.Check, hue = 0.6f) },
+                            trailing = { Chevron() },
                             onClick = onTestPopup,
+                            divider = true,
                         )
                     }
                 }
             }
-            item {
-                Section(3, "Messages") {
-                    SwitchRow(
+        }
+        item(key = "messages") {
+            Section("Messages", stagger, 3) {
+                GroupCard {
+                    SwitchCardRow(
                         title = "Delivery reports",
                         detail = "Ask the carrier to confirm each text and MMS was delivered",
+                        glyph = GlyphType.Read,
+                        hue = 0.1f,
                         checked = settings.deliveryReports,
                         onCheckedChange = { on -> onUpdate { it.copy(deliveryReports = on) } },
                     )
-                    SwitchRow(
+                    SwitchCardRow(
                         title = "Auto-download MMS",
                         detail = "Fetch pictures and group messages as soon as they arrive",
+                        glyph = GlyphType.Image,
+                        hue = 0.25f,
                         checked = settings.autoDownloadMms,
                         onCheckedChange = { on -> onUpdate { it.copy(autoDownloadMms = on) } },
+                        divider = true,
                     )
                     if (sims.size > 1) {
-                        Text("DEFAULT SIM", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
-                        Text(
-                            "For new threads. Replies stay on the SIM the thread already uses.",
-                            style = EssageTheme.typography.caption,
-                            color = EssageTheme.colors.contentMuted,
+                        CardRow(
+                            title = "Default SIM",
+                            subtitle = "For new threads. Replies stay on the SIM the thread already uses.",
+                            leading = { IconTile(GlyphType.Send, hue = 0.4f) },
+                            divider = true,
                         )
                         // A saved SIM that was removed falls back to the system choice.
                         val preferred = settings.preferredSubscriptionId.takeIf { id -> sims.any { it.subscriptionId == id } } ?: -1
                         FlowRow(
+                            Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
                             horizontalArrangement = Arrangement.spacedBy(spacing.s),
                             verticalArrangement = Arrangement.spacedBy(spacing.s),
                         ) {
@@ -244,61 +268,116 @@ internal fun SettingsContent(
                     }
                 }
             }
-            item {
-                Section(4, "Privacy & later") {
-                    LinkRow(title = "Blocked numbers", onClick = onOpenBlocked)
-                    LinkRow(title = "Scheduled messages", onClick = onOpenScheduled)
-                }
-            }
-            item {
-                Section(5, "Backup & restore") {
-                    backupSection()
-                }
-            }
-            item {
-                Section(6, "Default app") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
-                        Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault)
-                        Text(
-                            if (isDefault) "Essage handles your texts." else "Another app handles your texts.",
-                            style = EssageTheme.typography.body,
-                            modifier = Modifier.weight(1f),
+        }
+        item(key = "privacy") {
+            Section("Privacy & later", stagger, 4) {
+                GroupCard {
+                    CardRow(
+                        title = "Blocked numbers",
+                        subtitle = "Senders whose texts never reach you",
+                        leading = { IconTile(GlyphType.Block) },
+                        trailing = { Chevron() },
+                        onClick = onOpenBlocked,
+                    )
+                    if (onOpenSpamFilters != null) {
+                        CardRow(
+                            title = "Spam filters",
+                            subtitle = "Lists that decide what counts as spam",
+                            leading = { IconTile(GlyphType.Block, hue = 0.3f) },
+                            trailing = { Chevron() },
+                            onClick = onOpenSpamFilters,
+                            divider = true,
                         )
                     }
+                    CardRow(
+                        title = "Scheduled messages",
+                        subtitle = "Texts waiting to go out",
+                        leading = { IconTile(GlyphType.Clock, hue = 0.55f) },
+                        trailing = { Chevron() },
+                        onClick = onOpenScheduled,
+                        divider = true,
+                    )
+                }
+            }
+        }
+        item(key = "backup") {
+            Section("Backup & restore", stagger, 5) {
+                GroupCard { Box(Modifier.padding(spacing.l)) { backupSection() } }
+            }
+        }
+        item(key = "default") {
+            Section("Default app", stagger, 6) {
+                GroupCard {
+                    CardRow(
+                        title = if (isDefault) "Essage is your SMS app" else "Essage isn't your SMS app",
+                        subtitle = if (isDefault) "It sends and receives your texts" else "Another app handles your texts for now",
+                        leading = { IconTile(if (isDefault) GlyphType.Check else GlyphType.Compose, hue = 0.7f) },
+                        trailing = { Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault) },
+                    )
                     if (!isDefault) {
                         EssageButton(
                             text = "Set as default",
                             style = EssageButtonStyle.Accent,
                             onClick = onMakeDefault,
+                            modifier = Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
                         )
                     }
                 }
             }
-            item {
-                Section(7, "About") {
-                    LinkRow(title = "Design system", onClick = onOpenCatalog)
-                    Text(
-                        text = "ESSAGE $version",
-                        style = EssageTheme.typography.mono,
-                        color = EssageTheme.colors.contentMuted,
+        }
+        item(key = "about") {
+            Section("About", stagger, 7) {
+                GroupCard {
+                    CardRow(
+                        title = "Design system",
+                        subtitle = "Every color, type style and component",
+                        leading = { IconTile(GlyphType.Sparkle, hue = 0.85f) },
+                        trailing = { Chevron() },
+                        onClick = onOpenCatalog,
                     )
                 }
+                Text(
+                    text = "Essage $version",
+                    style = EssageTheme.typography.caption,
+                    color = EssageTheme.colors.contentMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = spacing.l),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Section(index: Int, title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
-        SectionHeader(index = index, title = title)
+private fun Section(title: String, stagger: Stagger, index: Int, content: @Composable () -> Unit) {
+    Column(
+        with(stagger) { Modifier.enter(title, index) }.padding(horizontal = ScreenGutter),
+    ) {
+        CardLabel(title)
         content()
     }
 }
 
+/** A card row with a switch at its end; the switch is the control, the row explains it. */
 @Composable
-private fun LinkRow(title: String, onClick: () -> Unit) {
-    ListRow(title = title, onClick = onClick, trailing = { Glyph(GlyphType.Send) })
+private fun SwitchCardRow(
+    title: String,
+    detail: String,
+    glyph: GlyphType,
+    hue: Float,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    divider: Boolean = false,
+) {
+    CardRow(
+        title = title,
+        subtitle = detail,
+        leading = { IconTile(glyph, hue = hue) },
+        trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+        divider = divider,
+    )
 }
 
 private fun openOverlaySettings(context: Context) {

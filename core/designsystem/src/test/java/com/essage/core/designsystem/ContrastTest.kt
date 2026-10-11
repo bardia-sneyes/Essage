@@ -31,6 +31,11 @@ class ContrastTest {
             "danger on background" to (c.danger to c.background),
             "onDanger on danger" to (c.onDanger to c.danger),
             "background on content" to (c.background to c.content),
+            // The primary sheen: its text must read on every stop.
+            "onAccent on brandStart" to (c.onAccent to c.brandStart),
+            "onAccent on brandMid" to (c.onAccent to c.brandMid),
+            "onAccent on brandEnd" to (c.onAccent to c.brandEnd),
+            "contentMuted on surfaceRaised" to (c.contentMuted to c.surfaceRaised),
         )
         pairs.forEach { (name, pair) ->
             val ratio = contrast(pair.first, pair.second)

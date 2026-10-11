@@ -74,9 +74,8 @@ fun EssageSnackbar(
     val haptics = rememberEssageHaptics()
     val remaining = rememberCountdown(countdownMillis)
     val danger = tone == SnackbarTone.Danger
-    val fill = Color(0xF21A1A20)
-    val ink = Color(0xFFF4F4F6)
-    val brand = colors.brand
+    val fill = Color(0xF21C1D21)
+    val ink = Color(0xFFF7F8F8)
 
     Box(
         modifier
@@ -84,7 +83,7 @@ fun EssageSnackbar(
             .softShadow(shape, EssageTheme.elevation.mid, Color.Black)
             .clip(shape)
             .background(fill)
-            .border(1.dp, Color(0x24FFFFFF), shape)
+            .border(1.dp, Color(0x1AFFFFFF), shape)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
         Row(
@@ -113,10 +112,10 @@ fun EssageSnackbar(
                 Text(
                     text = actionLabel,
                     style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
-                    color = Color.White,
+                    color = EssagePalette.Void,
                     modifier = Modifier
                         .clip(EssageTheme.shapes.pill)
-                        .background(brand)
+                        .background(EssagePalette.Snow)
                         .clickable(role = Role.Button) {
                             haptics.confirm()
                             onAction()
@@ -131,7 +130,7 @@ fun EssageSnackbar(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(2.dp)
-                    .drawBehind { drawRect(brand, size = Size(size.width * remaining(), size.height)) },
+                    .drawBehind { drawRect(Color(0x99F7F8F8), size = Size(size.width * remaining(), size.height)) },
             )
         }
     }

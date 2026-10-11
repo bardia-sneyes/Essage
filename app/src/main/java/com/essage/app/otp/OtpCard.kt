@@ -181,11 +181,11 @@ internal fun OtpCard(
                         }
                     },
                 )
-                .glow(CardShape, 34.dp, brush = brand, offsetY = 14.dp, alpha = if (colors.isDark) 0.42f else 0.30f)
+                .glow(CardShape, 34.dp, brush = brand, offsetY = 14.dp, alpha = if (colors.isDark) 0.16f else 0.22f)
                 .softShadow(CardShape, EssageTheme.elevation.high, colors.shadow)
-                .background(if (colors.isDark) Color(0xFF131317) else Color(0xFFFFFFFF), CardShape)
+                .background(if (colors.isDark) colors.surface else colors.background, CardShape)
                 .drawBehind {
-                    // A faint brand light pooling in the card's top corner.
+                    // A faint gray light pooling in the card's top corner.
                     drawRect(
                         Brush.radialGradient(
                             listOf(colors.glowMid.copy(alpha = if (colors.isDark) 0.16f else 0.08f), Color.Transparent),
@@ -273,7 +273,7 @@ internal fun OtpCard(
     }
 }
 
-/** An app-icon-like tile for the sender: a rounded square in the sender's gradient. */
+/** An app-icon-like tile for the sender: a rounded square in the sender's gray. */
 @Composable
 private fun SenderIcon(sender: String) {
     val letter = sender.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
@@ -292,7 +292,7 @@ private fun SenderIcon(sender: String) {
     }
 }
 
-/** "Tap to copy" on glass, morphing into a gradient "Copied" with a check that pops in. */
+/** "Tap to copy" on glass, morphing into a sheen "Copied" with a check that pops in. */
 @Composable
 private fun CopyPill(copied: Boolean) {
     val colors = EssageTheme.colors
@@ -315,7 +315,7 @@ private fun CopyPill(copied: Boolean) {
                 .then(
                     if (isCopied) {
                         Modifier
-                            .glow(shape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.5f)
+                            .glow(shape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.3f)
                             .background(colors.brand, shape)
                     } else {
                         Modifier.background(colors.content.copy(alpha = 0.07f), shape)
@@ -331,7 +331,7 @@ private fun CopyPill(copied: Boolean) {
                 Glyph(
                     GlyphType.Check,
                     size = 18.dp,
-                    color = Color.White,
+                    color = colors.onAccent,
                     modifier = Modifier.graphicsLayer {
                         scaleX = pop.value
                         scaleY = pop.value
@@ -341,7 +341,7 @@ private fun CopyPill(copied: Boolean) {
                 Text(
                     "Copied",
                     style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
+                    color = colors.onAccent,
                 )
             } else {
                 Glyph(GlyphType.Copy, size = 17.dp, color = colors.content)

@@ -80,7 +80,7 @@ object ExtractionActions {
                 } else {
                     listOf(
                         ChipAction.AddEvent(
-                            label = "Add $shown to calendar",
+                            label = "Add ${isolate(shown)} to calendar",
                             beginMillis = guess.toLocalDateTime().atZone(zone).toInstant().toEpochMilli(),
                             allDay = guess.allDay,
                             title = eventTitle(body, sender),
@@ -106,3 +106,14 @@ object ExtractionActions {
     private fun shorten(text: String): String =
         if (text.length > MAX_LABEL) text.take(MAX_LABEL - 1).trimEnd() + "…" else text
 }
+
+/**
+ * Wraps right-to-left text (a Persian date) in Unicode isolates so it keeps its own order inside
+ * an English sentence instead of scrambling the words around it. Left-to-right text is unchanged.
+ */
+internal fun isolate(text: String): String =
+    if (text.any { Character.getDirectionality(it).let { d -> d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }) {
+        "\u2068$text\u2069"
+    } else {
+        text
+    }

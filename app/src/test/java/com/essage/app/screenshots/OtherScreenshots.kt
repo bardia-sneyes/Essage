@@ -120,7 +120,7 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         )
     }
 
-    private fun settings(name: String, backup: BackupState, fontScale: Float = 1f) = snap(name, fontScale = fontScale) {
+    private fun settings(name: String, backup: BackupState, fontScale: Float = 1f, spamFilters: Boolean = false) = snap(name, fontScale = fontScale) {
         SettingsContent(
             settings = AppSettings(themeMode = ThemeMode.Dark, otpOverlay = true, deliveryReports = true, preferredSubscriptionId = 2),
             canOverlay = false,
@@ -146,6 +146,7 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
                     onDismiss = {},
                 )
             },
+            onOpenSpamFilters = if (spamFilters) ({}) else null,
         )
     }
 
@@ -155,7 +156,7 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     /** Every section in one tall picture, with an export running. */
     @Test
     @Config(qualifiers = TALL)
-    fun settingsAll() = settings("settings-all", BackupState.Running(BackupKind.Export, 1_240, 5_812))
+    fun settingsAll() = settings("settings-all", BackupState.Running(BackupKind.Export, 1_240, 5_812), spamFilters = true)
 
     @Test
     @Config(qualifiers = TALL)

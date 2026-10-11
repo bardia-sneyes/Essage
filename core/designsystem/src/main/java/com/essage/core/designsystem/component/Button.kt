@@ -80,7 +80,7 @@ fun EssageButton(
     val face = when (style) {
         EssageButtonStyle.Solid -> Modifier.background(colors.content, shape)
         EssageButtonStyle.Accent -> Modifier
-            .glow(shape, 18.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (enabled) 0.55f * (1f - press * 0.5f) else 0f)
+            .glow(shape, 18.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (enabled) 0.3f * (1f - press * 0.5f) else 0f)
             .background(colors.brand, shape)
             .gradientBorder(1.dp, TopSheen, shape)
         EssageButtonStyle.Outline -> Modifier.glass(shape, colors)
@@ -167,7 +167,7 @@ fun EssageFab(
                 scaleX = s
                 scaleY = s
             }
-            .glow(shape, 22.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.6f)
+            .glow(shape, 22.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.32f)
             .background(colors.brand, shape)
             .gradientBorder(1.dp, TopSheen, shape)
             .clip(shape)

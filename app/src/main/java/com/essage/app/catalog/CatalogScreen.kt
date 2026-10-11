@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,9 +40,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.essage.app.ui.CardLabel
+import com.essage.app.ui.CardRadius
+import com.essage.app.ui.GroupCard
+import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.ScreenGutter
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.CodeText
@@ -53,7 +59,8 @@ import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.EssageTextField
-import com.essage.core.designsystem.component.EssageTopBar
+import com.essage.core.designsystem.component.GlassSurface
+import com.essage.core.designsystem.component.glow
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.HairlineRule
@@ -88,75 +95,57 @@ fun CatalogScreen(
     dynamicColor: Boolean,
     onDynamicColorChange: (Boolean) -> Unit,
 ) {
-    val spacing = EssageTheme.spacing
-    val navBars = WindowInsets.navigationBars.asPaddingValues()
     val snackbar = remember { EssageSnackbarHostState() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            EssageTopBar(title = "Essage") {
-                Tag(
-                    text = themeMode.name,
-                    selected = true,
-                    onClick = { onThemeModeChange(themeMode.next()) },
-                )
-            }
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = spacing.l,
-                    end = spacing.l,
-                    top = spacing.l,
-                    bottom = spacing.xxxl + navBars.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(spacing.xl),
-            ) {
-                item { Section(1, "Type") { TypeSamples() } }
-                item { Section(2, "Color") { ColorSwatches() } }
-                item { Section(3, "Inbox") { InboxPreview() } }
-                item { Section(4, "Code") { CodeDemo() } }
-                item { Section(5, "Buttons") { ButtonSamples() } }
-                item { Section(6, "Tags") { TagSamples() } }
-                item {
-                    Section(7, "Input") {
-                        InputSamples(dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange)
-                    }
+    val sections: List<Pair<String, @Composable () -> Unit>> = listOf(
+        "Type" to { TypeSamples() },
+        "Color" to { ColorSwatches() },
+        "Inbox" to { InboxPreview() },
+        "Code" to { CodeDemo() },
+        "Buttons" to { ButtonSamples() },
+        "Tags" to { TagSamples() },
+        "Input" to { InputSamples(dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange) },
+        "Glyphs" to { GlyphSamples() },
+        "Rows" to { RowSamples() },
+        "Swipe" to { SwipeDemo(snackbar) },
+        "States" to { StateSamples() },
+        "Feedback" to { FeedbackSamples(snackbar) },
+    )
+    LargeTitleScaffold(
+        title = "Design system",
+        subtitle = "Every token and component, live",
+        onBack = null,
+        actions = {
+            Tag(
+                text = themeMode.name,
+                selected = true,
+                glyph = GlyphType.Sparkle,
+                onClick = { onThemeModeChange(themeMode.next()) },
+            )
+        },
+        overlay = { EssageSnackbarHost(state = snackbar) },
+    ) { stagger ->
+        sections.forEachIndexed { index, (title, content) ->
+            item(key = title) {
+                Column(
+                    with(stagger) { Modifier.enter(title, index + 1) }.padding(horizontal = ScreenGutter),
+                    verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s),
+                ) {
+                    CardLabel(title)
+                    content()
                 }
-                item { Section(8, "Glyphs") { GlyphSamples() } }
-                item { Section(9, "Rows") { RowSamples() } }
-                item { Section(10, "Swipe") { SwipeDemo(snackbar) } }
-                item { Section(11, "States") { StateSamples() } }
-                item { Section(12, "Feedback") { FeedbackSamples(snackbar) } }
             }
         }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(spacing.l),
-        )
     }
 }
 
 private fun ThemeMode.next(): ThemeMode = ThemeMode.entries[(ordinal + 1) % ThemeMode.entries.size]
 
 @Composable
-private fun Section(index: Int, title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
-        SectionHeader(index = index, title = title)
-        content()
-    }
-}
-
-@Composable
 private fun TypeSamples() {
     val type = EssageTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s)) {
-        Text("Say less.", style = type.display)
-        Text("Messages, stripped down", style = type.headline)
+        Text("Say less", style = type.display)
+        Text("Messages, beautifully simple", style = type.headline)
         Text("Inter Display for headlines", style = type.title)
         Text(
             "Body copy sits in Inter at 16 on 22. Codes, times and counts use tabular figures. Persian sets in Vazirmatn.",
@@ -185,18 +174,34 @@ private fun ColorSwatches() {
         verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s),
         maxItemsInEachRow = 4,
     ) {
+        Column(Modifier.width(160.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .glow(EssageTheme.shapes.m, 18.dp, brush = c.brand, offsetY = 6.dp, alpha = 0.25f)
+                    .background(c.brand, EssageTheme.shapes.m),
+            )
+            Text(
+                "Brand sheen",
+                style = EssageTheme.typography.caption,
+                color = c.contentMuted,
+                modifier = Modifier.padding(top = EssageTheme.spacing.xs),
+            )
+        }
         swatches.forEach { (name, color) ->
             Column(Modifier.width(72.dp)) {
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .background(color)
-                        .border(EssageTheme.stroke.regular, c.line),
+                        .background(color, EssageTheme.shapes.m)
+                        .border(1.dp, c.lineSubtle, EssageTheme.shapes.m),
                 )
                 Text(
-                    name.uppercase(),
+                    name.replaceFirstChar { it.uppercase() },
                     style = EssageTheme.typography.caption,
+                    color = c.contentMuted,
                     modifier = Modifier.padding(top = EssageTheme.spacing.xs),
                 )
             }
@@ -214,7 +219,7 @@ private data class SampleThread(
 
 private val sampleThreads = listOf(
     SampleThread("Ada Lovelace", "Running late, save me a seat", "09:41", unread = true),
-    SampleThread("BANK-ALERT", "Your one-time code is 482913. Do not share it.", "09:38", unread = true, chip = "482913"),
+    SampleThread("Bank alert", "Your one-time code is 482913. Do not share it.", "09:38", unread = true, chip = "482913"),
     SampleThread("+1 555 0100", "Your parcel is out for delivery today", "Yesterday", unread = false, chip = "1Z999AA1"),
     SampleThread("Mom", "Call me when you land", "Mon", unread = false),
 )
@@ -222,29 +227,33 @@ private val sampleThreads = listOf(
 @Composable
 private fun InboxPreview() {
     val spacing = EssageTheme.spacing
-    Block(contentPadding = PaddingValues(0.dp)) {
+    GroupCard {
         Column {
             sampleThreads.forEachIndexed { index, thread ->
-                if (index > 0) HairlineRule()
+                if (index > 0) HairlineRule(Modifier.padding(start = 78.dp, end = spacing.l))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {}
-                        .padding(spacing.m),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.m),
+                        .padding(horizontal = spacing.l - spacing.xxs, vertical = spacing.m),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Monogram(name = thread.name, accent = thread.unread)
+                    Monogram(name = thread.name, accent = thread.unread, size = 48.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 thread.name,
-                                style = if (thread.unread) EssageTheme.typography.bodyStrong else EssageTheme.typography.body,
+                                style = EssageTheme.typography.bodyStrong,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(thread.time, style = EssageTheme.typography.caption, color = EssageTheme.colors.contentMuted)
+                            Text(
+                                thread.time,
+                                style = EssageTheme.typography.caption,
+                                color = if (thread.unread) EssageTheme.colors.accentText else EssageTheme.colors.contentMuted,
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -284,22 +293,23 @@ private fun CodeDemo() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-        Block(
+        GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(CardRadius))
                 .clickable {
                     copySensitive(context, code)
                     haptics.confirm()
                     copied = true
                 }
                 .animateContentSize(EssageMotion.standard()),
-            fill = EssageTheme.colors.surface,
-            borderWidth = EssageTheme.stroke.heavy,
+            shape = RoundedCornerShape(CardRadius),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("BANK-ALERT", style = EssageTheme.typography.label, modifier = Modifier.weight(1f))
-                    Text("NOW", style = EssageTheme.typography.caption, color = EssageTheme.colors.contentMuted)
+            Column(Modifier.padding(spacing.l), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
+                    Monogram(name = "Bank alert", size = 36.dp)
+                    Text("Bank alert", style = EssageTheme.typography.bodyStrong, modifier = Modifier.weight(1f))
+                    Text("Now", style = EssageTheme.typography.caption, color = EssageTheme.colors.contentMuted)
                 }
                 CodeText(code = code)
                 AnimatedContent(
@@ -313,7 +323,7 @@ private fun CodeDemo() {
                     if (isCopied) {
                         Tag(text = "Copied", accent = true)
                     } else {
-                        Text("TAP TO COPY", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
+                        Text("Tap to copy", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
                     }
                 }
             }
@@ -396,24 +406,24 @@ private fun GlyphSamples() {
 private fun RowSamples() {
     var notify by rememberSaveable { mutableStateOf(true) }
     Column {
-        SectionHeader(index = null, title = "Pinned", trailing = "2")
+        CardLabel("Pinned", glyph = GlyphType.Pin, trailing = "2")
         ListRow(
             title = "Ada Lovelace",
-            subtitle = "+1 555 0100 · MOBILE",
+            subtitle = "+1 555 0100 · Mobile",
             leading = { Monogram(name = "Ada Lovelace") },
             trailing = { Counter(count = 3) },
             onClick = {},
         )
         ListRow(
-            title = "BANK-ALERT",
-            subtitle = "SHORT CODE",
+            title = "Bank alert",
+            subtitle = "Short code",
             leading = { Monogram(name = "#", accent = true) },
             trailing = { GlyphButton(type = GlyphType.Plus, label = "Add", onClick = {}) },
             onClick = {},
         )
         SwitchRow(
             title = "Notifications",
-            detail = "One line of mono detail under a grotesk title",
+            detail = "A muted line of detail under the title",
             checked = notify,
             onCheckedChange = { notify = it },
             modifier = Modifier.padding(top = EssageTheme.spacing.m),
@@ -427,10 +437,10 @@ private fun SwipeDemo(snackbar: EssageSnackbarHostState) {
     val scope = rememberCoroutineScope()
     var unread by remember { mutableStateOf(true) }
     var deleted by remember { mutableStateOf(false) }
-    Block(contentPadding = PaddingValues(0.dp)) {
+    GroupCard {
         if (deleted) {
             Text(
-                "DELETED · WAITING ON UNDO",
+                "Deleted, waiting on undo",
                 style = EssageTheme.typography.label,
                 color = EssageTheme.colors.contentMuted,
                 modifier = Modifier.padding(EssageTheme.spacing.l),
@@ -455,11 +465,11 @@ private fun SwipeDemo(snackbar: EssageSnackbarHostState) {
                         }
                     },
                 ),
-                contentBackground = EssageTheme.colors.surface,
+                contentBackground = EssageTheme.colors.surfaceRaised,
             ) {
                 ListRow(
                     title = "Swipe me",
-                    subtitle = "RIGHT: ${if (unread) "READ" else "UNREAD"} · LEFT: DELETE",
+                    subtitle = "Right: mark ${if (unread) "read" else "unread"} · Left: delete",
                     strong = unread,
                     leading = { Monogram(name = "Ada Lovelace", accent = unread) },
                     divider = false,
@@ -476,9 +486,9 @@ private fun StateSamples() {
     Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
         SearchField(value = query, onValueChange = { query = it }, placeholder = "Messages, names, numbers")
         LoadingBar()
-        Block(contentPadding = PaddingValues(0.dp)) { SkeletonRows(count = 2) }
-        Block(contentPadding = PaddingValues(0.dp)) {
-            EmptyState(title = "Nothing here.", detail = "Texts you send and receive land here")
+        GroupCard { SkeletonRows(count = 2) }
+        GroupCard {
+            EmptyState(title = "Nothing here", detail = "Texts you send and receive land here")
         }
     }
 }

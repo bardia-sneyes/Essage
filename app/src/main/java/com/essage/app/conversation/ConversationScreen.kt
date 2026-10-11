@@ -915,7 +915,7 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
                 scaleX = s
                 scaleY = s
             }
-            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.6f * m)
+            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.3f * m)
             .glass(CircleShape, colors)
             .drawBehind { drawCircle(brand, alpha = m) }
             .clip(CircleShape)
@@ -970,7 +970,7 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
         Box(
             Modifier
                 .size(8.dp)
-                .background(Color(sim.color), CircleShape),
+                .background(colors.content.copy(alpha = 0.7f), CircleShape),
         )
         Text(
             text = SimChoice.slotLabel(sim) + " · " + sim.label,

@@ -232,7 +232,7 @@ private fun SwipePanel(
         label = "swipeStrength",
     )
     val ink by animateColorAsState(
-        targetValue = if (armed) Color.White else tone,
+        targetValue = if (armed) (if (action.tone == SwipeTone.Accent) colors.onAccent else Color.White) else tone,
         animationSpec = EssageMotion.snappy<Color>().orSnap(reduced),
         label = "swipeInk",
     )

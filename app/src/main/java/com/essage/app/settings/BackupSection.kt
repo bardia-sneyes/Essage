@@ -69,7 +69,7 @@ internal fun BackupSectionContent(
     Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
         Text(
             "Every text and MMS, pins, mutes and blocked numbers, in one file you keep.",
-            style = EssageTheme.typography.caption,
+            style = EssageTheme.typography.body.copy(fontSize = EssageTheme.typography.body.fontSize * 0.94f),
             color = colors.contentMuted,
         )
         SwitchRow(
@@ -81,6 +81,7 @@ internal fun BackupSectionContent(
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
             EssageButton(
                 text = "Export",
+                style = EssageButtonStyle.Accent,
                 enabled = !busy,
                 onClick = onExport,
             )
@@ -99,8 +100,8 @@ internal fun BackupSectionContent(
                     horizontalArrangement = Arrangement.spacedBy(spacing.s),
                 ) {
                     Text(
-                        text = (if (current.kind == BackupKind.Export) "EXPORTING " else "IMPORTING ") +
-                            BackupMessages.progress(current.done, current.total).uppercase(),
+                        text = (if (current.kind == BackupKind.Export) "Exporting " else "Importing ") +
+                            BackupMessages.progress(current.done, current.total).replaceFirstChar { it.lowercase() },
                         style = EssageTheme.typography.label,
                         modifier = Modifier.weight(1f),
                     )

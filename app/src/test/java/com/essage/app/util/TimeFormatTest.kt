@@ -51,6 +51,15 @@ class TimeFormatTest {
     }
 
     @Test
+    fun relativeDaysFollowTheLanguage() {
+        val persian = Locale.forLanguageTag("fa-IR")
+        assertEquals("امروز", TimeFormat.dayLabel(at(2026, 10, 11, 0, 1), now, zone, persian))
+        assertEquals("دیروز", TimeFormat.dayLabel(at(2026, 10, 10, 12, 0), now, zone, persian))
+        assertEquals("فردا 09:00", TimeFormat.scheduleLabel(at(2026, 10, 12, 9, 0), now, zone, persian))
+        assertEquals("Tomorrow 09:00", TimeFormat.scheduleLabel(at(2026, 10, 12, 9, 0), now, zone, locale))
+    }
+
+    @Test
     fun clockIs24Hour() {
         assertEquals("23:07", TimeFormat.clock(at(2026, 10, 11, 23, 7), zone))
     }

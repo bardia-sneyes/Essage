@@ -36,11 +36,13 @@ More modules (`core:telephony`, `core:data`, `core:otp`, `feature:*`) arrive wit
 
 ## Design system
 
-- **Color:** dark-first near-black canvas `#0A0A0B` (light: cool off-white `#F5F5F8`), quiet neutrals and one
-  brand gradient: Electric `#3A5BFF` -> Violet `#6C3BFF` -> Magenta `#B02FD9` (outgoing bubbles, primary
-  buttons, counters, glows). Brighter glow tints of the same hues drive the drifting aurora behind hero screens.
-  White text passes WCAG AA on every gradient stop; every text pairing is checked in `ContrastTest`.
-  Material You is an optional switch that swaps the accent and gradient for wallpaper colors.
+- **Color:** monochrome, Linear-like. Dark-first near-black canvas `#08090A` with surfaces stepping up in grays
+  (`#101113`, `#16171A`, `#1C1D21`), hairlines of white at 6-10%, text `#F7F8F8` / `#8A8F98` / `#62666D`;
+  light is the inverse on `#FBFBFC`. The primary action is white on black in dark mode and black on white in
+  light mode. Gradients are only soft gray sheens: the send button and primary buttons, a bright top edge on
+  glass, a gray radial glow behind large titles, gray-gradient avatars of varied lightness. One muted red is
+  kept for failures (a failed send, "Likely spam"). Every text pairing, including text on each sheen stop, is
+  checked for WCAG AA in `ContrastTest`. Material You is an opt-in switch that brings wallpaper colors back.
 - **Type:** Inter (variable) for UI text, its display optical size for headlines (tight negative tracking),
   tabular figures for times, counts and codes. Persian/Arabic falls back glyph by glyph to Vazirmatn.
   Both are bundled variable fonts under the SIL Open Font License (see `third_party/fonts/`).

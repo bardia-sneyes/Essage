@@ -3,33 +3,48 @@ package com.essage.app.onboarding
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.essage.app.ui.CardRadius
+import com.essage.app.ui.CardRow
+import com.essage.app.ui.IconTile
+import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
-import com.essage.core.designsystem.component.SectionHeader
-import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.component.GlassSurface
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.entrance
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.gradientBorder
+import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageTheme
 
 /** Full-screen ask to become the default SMS app; without the role nothing else works. */
@@ -42,96 +57,139 @@ fun OnboardingScreen(
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
     val context = LocalContext.current
-    val reducedMotion = EssageTheme.reducedMotion
-    val appear = remember { Animatable(if (reducedMotion) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!reducedMotion) appear.animateTo(1f, EssageMotion.expressive())
+
+    // The page assembles top-down, each block gliding in a beat after the one above it.
+    @Composable
+    fun Modifier.rise(step: Int): Modifier {
+        val appear = rememberEntrance("onboarding-$step", step, play = true)
+        return entrance({ appear.value }, distance = 28.dp)
     }
 
-    // Each block rises a little further than the one above it, so the page assembles top-down.
-    fun Modifier.rise(step: Int): Modifier = graphicsLayer {
-        val p = appear.value
-        translationY = (1f - p) * 48f * (step + 1)
-        alpha = p.coerceIn(0f, 1f)
-    }
-
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(spacing.l),
+            .background(colors.background),
     ) {
-        SectionHeader(index = 0, title = "Setup", trailing = "1 step", modifier = Modifier.rise(0))
-
-        Spacer(Modifier.weight(1f))
-
-        LogoSlabs(Modifier.rise(1))
-        Spacer(Modifier.height(spacing.xl))
-        Text(
-            "Make Essage your messages app.",
-            style = type.display,
-            modifier = Modifier.rise(2),
-        )
-        Spacer(Modifier.height(spacing.l))
-        Text(
-            "Android lets only the default SMS app receive and send texts. Your existing messages stay right where they are.",
-            style = type.body,
-            color = colors.contentMuted,
-            modifier = Modifier.rise(3),
-        )
-        Spacer(Modifier.height(spacing.l))
+        AuroraBackground(Modifier.fillMaxSize(), intensity = 1.2f)
         Column(
-            Modifier.rise(4),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = spacing.xl, vertical = spacing.l),
         ) {
-            listOf("Receive + send SMS", "One-time codes, instantly", "Nothing leaves the phone").forEach {
-                Text("→ ${it.uppercase()}", style = type.label)
+            Row(
+                Modifier.rise(0),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            ) {
+                Text(
+                    "Setup",
+                    style = type.label.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                    color = colors.contentMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Tag(text = "1 step")
             }
-        }
 
-        Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(1f))
 
-        EssageButton(
-            text = "Set as default",
-            onClick = onMakeDefault,
-            style = EssageButtonStyle.Accent,
-            modifier = Modifier
-                .fillMaxWidth()
-                .rise(5),
-        )
-        if (askedBefore) {
+            LogoMark(Modifier.rise(1))
+            Spacer(Modifier.height(spacing.xl))
+            Text(
+                "Make Essage your messages app",
+                style = type.display,
+                modifier = Modifier.rise(2),
+            )
             Spacer(Modifier.height(spacing.m))
             Text(
-                "NOT OFFERED? OPEN DEFAULT APPS SETTINGS",
-                style = type.label,
+                "Android lets only the default SMS app receive and send texts. Your existing messages stay right where they are.",
+                style = type.body,
                 color = colors.contentMuted,
-                modifier = Modifier
-                    .clickable {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                        } catch (e: ActivityNotFoundException) {
-                            context.startActivity(Intent(Settings.ACTION_SETTINGS))
-                        }
-                    }
-                    .padding(vertical = spacing.s),
+                modifier = Modifier.rise(3),
             )
+            Spacer(Modifier.height(spacing.xl))
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .rise(4),
+                shape = RoundedCornerShape(CardRadius),
+            ) {
+                Column(Modifier.padding(vertical = spacing.xs)) {
+                    Benefits.forEachIndexed { index, benefit ->
+                        CardRow(
+                            title = benefit.title,
+                            subtitle = benefit.detail,
+                            leading = { IconTile(benefit.glyph, hue = index * 0.35f) },
+                            divider = index > 0,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            EssageButton(
+                text = "Set as default",
+                onClick = onMakeDefault,
+                style = EssageButtonStyle.Accent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .rise(5),
+            )
+            if (askedBefore) {
+                Spacer(Modifier.height(spacing.s))
+                Text(
+                    "Not offered? Open default apps settings",
+                    style = type.label,
+                    color = colors.accentText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .rise(6)
+                        .clip(EssageTheme.shapes.pill)
+                        .clickable(role = Role.Button) {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                            } catch (e: ActivityNotFoundException) {
+                                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                            }
+                        }
+                        .padding(vertical = spacing.m),
+                )
+            }
         }
     }
 }
 
-/** The launcher mark at poster size: three slabs, the middle one short. */
+private class Benefit(val title: String, val detail: String, val glyph: GlyphType)
+
+private val Benefits = listOf(
+    Benefit("Receive and send SMS", "Texts and MMS, with every thread you already have", GlyphType.Send),
+    Benefit("One-time codes, instantly", "The code pops up the moment it lands, ready to copy", GlyphType.Sparkle),
+    Benefit("Nothing leaves the phone", "Sorting, summaries and search all run on the device", GlyphType.Block),
+)
+
+/** The launcher mark at poster size: three slabs, the middle one short, on the brand sheen. */
 @Composable
-private fun LogoSlabs(modifier: Modifier = Modifier) {
+private fun LogoMark(modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
-    val slab = Modifier
-        .height(18.dp)
-        .background(colors.accent)
-        .border(EssageTheme.stroke.regular, colors.line)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(slab.width(96.dp))
-        Box(slab.width(72.dp))
-        Box(slab.width(96.dp))
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier
+            .size(88.dp)
+            .glow(shape, 30.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.3f)
+            .background(colors.brand, shape)
+            .gradientBorder(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent)), shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        val slab = Modifier
+            .height(9.dp)
+            .background(colors.onAccent, CircleShape)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(slab.width(40.dp))
+            Box(slab.width(30.dp))
+            Box(slab.width(40.dp))
+        }
     }
 }
