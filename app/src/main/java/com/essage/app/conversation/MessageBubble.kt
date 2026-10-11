@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.essage.app.attachments.LocationPart
 import com.essage.app.search.SearchText
 import com.essage.app.util.TimeFormat
 import com.essage.core.designsystem.component.Glyph
@@ -155,6 +156,8 @@ internal fun MessageBubble(
                     }
                 }
             }
+            // A shared location ("📍 lat,lon <maps link>") gets a small map card above its text.
+            LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
             val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
             // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
             if (hasText || (pending == null && message.attachments.isEmpty())) {

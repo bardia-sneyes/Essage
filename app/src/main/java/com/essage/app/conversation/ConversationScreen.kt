@@ -4,9 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -15,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -64,6 +62,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +122,14 @@ import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.OutgoingAttachment
+import com.essage.app.attachments.AttachmentSheet
+import com.essage.app.attachments.AttachmentSource
+import com.essage.app.attachments.ComposerFileChip
+import com.essage.app.attachments.LocalAttachmentMedia
+import com.essage.app.attachments.MicButton
+import com.essage.app.attachments.RecordingBar
+import com.essage.app.attachments.VoiceRecording
+import com.essage.app.attachments.rememberAttachmentController
 import com.essage.core.telephony.SimCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -191,17 +198,19 @@ fun ConversationScreen(
     // Pending MMS expiry is judged against this; refreshed whenever the list changes.
     val now = remember(entries) { System.currentTimeMillis() }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(ConversationViewModel.MAX_ATTACHMENTS),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            viewModel.addAttachments(
-                uris.map { uri ->
-                    OutgoingAttachment(uri, context.contentResolver.getType(uri) ?: "image/jpeg")
-                },
-            )
-        }
-    }
+    // Gallery, camera, files, contacts, voice notes and location (see AttachmentController).
+    val attach = rememberAttachmentController(
+        maxPictures = ConversationViewModel.MAX_ATTACHMENTS,
+        subscriptionId = { viewModel.subscriptionId.value },
+        current = { viewModel.attachments },
+        onAdd = viewModel::addAttachments,
+        onInsertText = { text ->
+            val draft = viewModel.draft.trimEnd()
+            viewModel.updateDraft(if (draft.isEmpty()) text else "$draft\n$text")
+        },
+        onError = viewModel::showError,
+        onNotice = { message -> scope.launch { snackbar.show(message) } },
+    )
 
     // Copies an MMS part somewhere another app may read it, then hands it over.
     fun handOff(attachment: Attachment, share: Boolean) {
@@ -302,86 +311,93 @@ fun ConversationScreen(
         }
     }
 
-    ConversationContent(
-        state = ConversationViewState(
-            threadId = threadId,
-            membersHint = membersHint,
-            header = header,
-            entries = entries,
-            sims = sims,
-            subscriptionId = subscriptionId,
-            mutedUntil = mutedUntil,
-            blocked = blocked,
-            scheduled = scheduled,
-            replies = replies,
-            summary = summary,
-            draft = viewModel.draft,
-            attachments = viewModel.attachments,
-            canScheduleExact = canScheduleExact,
-            now = now,
-            searchQuery = searchQuery,
-            flashKey = flashKey,
-        ),
-        listState = listState,
-        snackbar = snackbar,
-        actions = ConversationActions(
-            onBack = onBack,
-            onOpenMenu = { showMenu = true },
-            onUnblock = viewModel::unblock,
-            onAllowExact = {
-                val intent = viewModel.exactAlarmSettingsIntent()
-                if (intent != null) {
-                    try {
-                        context.startActivity(intent)
-                    } catch (e: ActivityNotFoundException) {
-                        Log.w("Conversation", "No exact alarm settings", e)
+    CompositionLocalProvider(LocalAttachmentMedia provides attach.media) {
+        ConversationContent(
+            state = ConversationViewState(
+                threadId = threadId,
+                membersHint = membersHint,
+                header = header,
+                entries = entries,
+                sims = sims,
+                subscriptionId = subscriptionId,
+                mutedUntil = mutedUntil,
+                blocked = blocked,
+                scheduled = scheduled,
+                replies = replies,
+                summary = summary,
+                draft = viewModel.draft,
+                attachments = viewModel.attachments,
+                canScheduleExact = canScheduleExact,
+                now = now,
+                searchQuery = searchQuery,
+                flashKey = flashKey,
+                attachSheetOpen = attach.sheetOpen,
+                recording = attach.recording,
+            ),
+            listState = listState,
+            snackbar = snackbar,
+            actions = ConversationActions(
+                onBack = onBack,
+                onOpenMenu = { showMenu = true },
+                onUnblock = viewModel::unblock,
+                onAllowExact = {
+                    val intent = viewModel.exactAlarmSettingsIntent()
+                    if (intent != null) {
+                        try {
+                            context.startActivity(intent)
+                        } catch (e: ActivityNotFoundException) {
+                            Log.w("Conversation", "No exact alarm settings", e)
+                        }
                     }
-                }
-            },
-            onSendScheduledNow = { id ->
-                haptics.confirm()
-                viewModel.sendScheduledNow(id)
-            },
-            onEditScheduled = { message -> scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
-            onCancelScheduled = viewModel::cancelScheduled,
-            onLongPressMessage = { message ->
-                haptics.longPress()
-                selected = message
-            },
-            onRetry = viewModel::retry,
-            onWrongCode = { entry -> pickingCode = entry },
-            onCopyCode = { code ->
-                copySensitive(context, code)
-                haptics.confirm()
-                // Android 13+ confirms copies itself; older versions get ours.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    scope.launch { snackbar.show("Code $code copied") }
-                }
-            },
-            onOpenAttachment = { attachment ->
-                if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
-            },
-            onDownload = viewModel::download,
-            onChip = onChip,
-            onDraftChange = viewModel::updateDraft,
-            onAttach = {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-            },
-            onRemoveAttachment = viewModel::removeAttachment,
-            onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
-            onSend = {
-                haptics.confirm()
-                viewModel.send()
-                // Sending is the other moment the conversation shortcut is refreshed.
-                val sentTo = viewModel.header.value
-                app.appScope.launch {
-                    app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull())
-                }
-            },
-            onSchedule = requestSchedule,
-            onReply = viewModel::useReply,
-        ),
-    )
+                },
+                onSendScheduledNow = { id ->
+                    haptics.confirm()
+                    viewModel.sendScheduledNow(id)
+                },
+                onEditScheduled = { message -> scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
+                onCancelScheduled = viewModel::cancelScheduled,
+                onLongPressMessage = { message ->
+                    haptics.longPress()
+                    selected = message
+                },
+                onRetry = viewModel::retry,
+                onWrongCode = { entry -> pickingCode = entry },
+                onCopyCode = { code ->
+                    copySensitive(context, code)
+                    haptics.confirm()
+                    // Android 13+ confirms copies itself; older versions get ours.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        scope.launch { snackbar.show("Code $code copied") }
+                    }
+                },
+                onOpenAttachment = { attachment ->
+                    if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
+                },
+                onDownload = viewModel::download,
+                onChip = onChip,
+                onDraftChange = viewModel::updateDraft,
+                onAttach = { attach.sheetOpen = true },
+                onRemoveAttachment = viewModel::removeAttachment,
+                onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
+                onSend = {
+                    haptics.confirm()
+                    viewModel.send()
+                    // Sending is the other moment the conversation shortcut is refreshed.
+                    val sentTo = viewModel.header.value
+                    app.appScope.launch {
+                        app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull())
+                    }
+                },
+                onSchedule = requestSchedule,
+                onReply = viewModel::useReply,
+                onPickAttachment = attach::pick,
+                onDismissAttach = { attach.sheetOpen = false },
+                onVoiceStart = { attach.startVoice() },
+                onVoiceFinish = attach::finishVoice,
+                onVoiceCancel = attach::cancelVoice,
+            ),
+        )
+    }
 
     if (showMenu) {
         ConversationMenu(
@@ -547,6 +563,10 @@ internal data class ConversationViewState(
     val searchQuery: String?,
     /** The message briefly outlined in the accent (a search hit). */
     val flashKey: String?,
+    /** The attachment sheet over the composer. */
+    val attachSheetOpen: Boolean = false,
+    /** A voice note being recorded: the composer shows its time and level. */
+    val recording: VoiceRecording? = null,
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
@@ -573,6 +593,12 @@ internal class ConversationActions(
     val onSend: () -> Unit,
     val onSchedule: () -> Unit,
     val onReply: (String) -> Unit,
+    val onPickAttachment: (AttachmentSource) -> Unit = {},
+    val onDismissAttach: () -> Unit = {},
+    /** Hold on the mic; null hides the mic (Send stays). */
+    val onVoiceStart: (() -> Unit)? = null,
+    val onVoiceFinish: () -> Unit = {},
+    val onVoiceCancel: () -> Unit = {},
 )
 
 /**
@@ -778,8 +804,19 @@ internal fun ConversationContent(
                 replies = state.replies,
                 onReply = actions.onReply,
                 backdrop = backdrop,
+                recording = state.recording,
+                onVoiceStart = actions.onVoiceStart,
+                onVoiceFinish = actions.onVoiceFinish,
+                onVoiceCancel = actions.onVoiceCancel,
             )
         }
+
+        AttachmentSheet(
+            visible = state.attachSheetOpen,
+            backdrop = backdrop,
+            onPick = actions.onPickAttachment,
+            onDismiss = actions.onDismissAttach,
+        )
     }
 }
 
@@ -827,7 +864,13 @@ private fun Composer(
     replies: List<String>,
     onReply: (String) -> Unit,
     backdrop: Backdrop,
+    recording: VoiceRecording? = null,
+    /** Hold on the mic; null keeps Send in its place. */
+    onVoiceStart: (() -> Unit)? = null,
+    onVoiceFinish: () -> Unit = {},
+    onVoiceCancel: () -> Unit = {},
 ) {
+    var slide by remember { mutableFloatStateOf(0f) }
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
     val count = remember(draft) { SmsCounter.count(draft) }
@@ -870,11 +913,16 @@ private fun Composer(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 attachments.forEach { attachment ->
-                    ComposerAttachment(
-                        model = attachment.uri,
-                        isVideo = attachment.contentType.startsWith("video/"),
-                        onRemove = { onRemoveAttachment(attachment) },
-                    )
+                    val visual = attachment.contentType.startsWith("image/") || attachment.contentType.startsWith("video/")
+                    if (visual) {
+                        ComposerAttachment(
+                            model = attachment.uri,
+                            isVideo = attachment.contentType.startsWith("video/"),
+                            onRemove = { onRemoveAttachment(attachment) },
+                        )
+                    } else {
+                        ComposerFileChip(attachment = attachment, onRemove = { onRemoveAttachment(attachment) })
+                    }
                 }
             }
         }
@@ -887,7 +935,7 @@ private fun Composer(
         ) {
             GlyphButton(
                 type = GlyphType.Plus,
-                label = "Attach pictures or video",
+                label = "Attach",
                 onClick = onAttach,
                 modifier = Modifier.padding(bottom = 2.dp),
             )
@@ -905,18 +953,22 @@ private fun Composer(
                             modifier = Modifier.padding(start = spacing.s + spacing.xxs, top = spacing.s),
                         )
                     }
-                    EssageTextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
-                        placeholder = if (mms) "MMS message" else "Message",
-                        singleLine = false,
-                        framed = false,
-                        shape = RoundedCornerShape(24.dp),
-                        contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp),
-                    )
+                    if (recording != null) {
+                        RecordingBar(recording = recording, slide = slide, onCancel = onVoiceCancel)
+                    } else {
+                        EssageTextField(
+                            value = draft,
+                            onValueChange = onDraftChange,
+                            placeholder = if (mms) "MMS message" else "Message",
+                            singleLine = false,
+                            framed = false,
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp),
+                        )
+                    }
                     // Only worth showing once the text is long enough to split.
                     if (!mms && (draft.length > 100 || count.segments > 1)) {
                         Text(
@@ -928,12 +980,24 @@ private fun Composer(
                     }
                 }
             }
-            SendButton(
-                ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
-                onSend = onSend,
-                onSchedule = onSchedule,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
+            // Nothing typed or attached: the mic takes Send's place (hold to record a voice note).
+            if (onVoiceStart != null && canSend && (recording != null || (draft.isBlank() && attachments.isEmpty()))) {
+                MicButton(
+                    recording = recording,
+                    onStart = onVoiceStart,
+                    onRelease = onVoiceFinish,
+                    onCancel = onVoiceCancel,
+                    onSlide = { slide = it },
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            } else {
+                SendButton(
+                    ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
+                    onSend = onSend,
+                    onSchedule = onSchedule,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
         }
     }
 }

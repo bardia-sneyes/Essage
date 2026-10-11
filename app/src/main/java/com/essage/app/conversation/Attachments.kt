@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.essage.app.attachments.MediaPart
 import com.essage.app.util.ByteSize
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.EssageButton
@@ -67,10 +68,28 @@ internal fun ImageThumbnail(
     )
 }
 
-/** Video, audio, contact card or anything else: a labelled card that opens in another app. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * Any part that is not a picture: a playable voice note, a contact chip, a file chip, or for a
+ * video a labelled card; tapping a contact card, file or video opens it in another app.
+ */
 @Composable
 internal fun AttachmentTile(
+    attachment: Attachment,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    MediaPart(
+        attachment = attachment,
+        onOpen = onClick,
+        onLongClick = onLongClick,
+        video = { VideoTile(attachment, onClick, onLongClick) },
+    )
+}
+
+/** A video: a labelled card that opens in another app. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VideoTile(
     attachment: Attachment,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
