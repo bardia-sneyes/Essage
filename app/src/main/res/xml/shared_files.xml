@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of MMS attachments handed to other apps (see SharedFiles). -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

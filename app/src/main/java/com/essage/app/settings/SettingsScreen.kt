@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.conversation.SimChoice
 import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.ui.BackTopBar
@@ -46,7 +49,9 @@ import com.essage.core.designsystem.component.SectionHeader
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.telephony.SimCard
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -61,9 +66,11 @@ fun SettingsScreen(
     // Both can change behind our back in system settings, so re-read them on every resume.
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var isDefault by remember { mutableStateOf(app.telephony.role.isDefault()) }
+    var sims by remember { mutableStateOf(emptyList<SimCard>()) }
     LifecycleResumeEffect(Unit) {
         canOverlay = Settings.canDrawOverlays(context)
         isDefault = app.telephony.role.isDefault()
+        sims = app.telephony.sims.active()
         onPauseOrDispose { }
     }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -151,7 +158,50 @@ fun SettingsScreen(
                 }
             }
             item {
-                Section(3, "Default app") {
+                Section(3, "Messages") {
+                    SwitchRow(
+                        title = "Delivery reports",
+                        detail = "Ask the carrier to confirm each text and MMS was delivered",
+                        checked = settings.deliveryReports,
+                        onCheckedChange = { on -> store.update { it.copy(deliveryReports = on) } },
+                    )
+                    SwitchRow(
+                        title = "Auto-download MMS",
+                        detail = "Fetch pictures and group messages as soon as they arrive",
+                        checked = settings.autoDownloadMms,
+                        onCheckedChange = { on -> store.update { it.copy(autoDownloadMms = on) } },
+                    )
+                    if (sims.size > 1) {
+                        Text("DEFAULT SIM", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
+                        Text(
+                            "For new threads. Replies stay on the SIM the thread already uses.",
+                            style = EssageTheme.typography.caption,
+                            color = EssageTheme.colors.contentMuted,
+                        )
+                        // A saved SIM that was removed falls back to the system choice.
+                        val preferred = settings.preferredSubscriptionId.takeIf { id -> sims.any { it.subscriptionId == id } } ?: -1
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                            verticalArrangement = Arrangement.spacedBy(spacing.s),
+                        ) {
+                            Tag(
+                                text = "System",
+                                selected = preferred == -1,
+                                onClick = { store.update { it.copy(preferredSubscriptionId = -1) } },
+                            )
+                            sims.forEach { sim ->
+                                Tag(
+                                    text = "${SimChoice.slotLabel(sim)} · ${sim.label}",
+                                    selected = preferred == sim.subscriptionId,
+                                    onClick = { store.update { it.copy(preferredSubscriptionId = sim.subscriptionId) } },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Section(4, "Default app") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
                         Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault)
                         Text(
@@ -170,7 +220,7 @@ fun SettingsScreen(
                 }
             }
             item {
-                Section(4, "About") {
+                Section(5, "About") {
                     LinkRow(title = "Design system", onClick = onOpenCatalog)
                     Text(
                         text = "ESSAGE $version",

@@ -27,7 +27,15 @@ class QuickReplyReceiver : BroadcastReceiver() {
         app.appScope.launch {
             try {
                 val failed = try {
-                    app.telephony.sender.send(address, text)
+                    // A group thread gets one MMS to everyone, like a reply from the conversation screen.
+                    val group = app.telephony.repository.conversation(threadId)
+                        ?.takeIf { it.isGroup }
+                        ?.recipients?.map { it.address }
+                    if (group != null) {
+                        app.telephony.mms.send(group, text, emptyList())
+                    } else {
+                        app.telephony.sender.send(address, text)
+                    }
                     app.telephony.repository.markThreadRead(threadId)
                     false
                 } catch (e: CancellationException) {

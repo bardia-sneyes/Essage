@@ -26,10 +26,11 @@ class ConversationEntriesTest {
         direction: Direction,
         body: String = "hi",
         status: MessageStatus = if (direction == Direction.Incoming) MessageStatus.Received else MessageStatus.Sent,
+        address: String = "+15550100",
     ) = Message(
         id = id,
         threadId = 1L,
-        address = "+15550100",
+        address = address,
         body = body,
         dateMillis = millis,
         direction = direction,
@@ -90,5 +91,60 @@ class ConversationEntriesTest {
             message(2, at(11, 9, 0), Direction.Incoming),
         )
         assertEquals(entries.size, entries.map { it.key }.toSet().size)
+    }
+
+    private val names = mapOf("+15550100" to "Ana", "+15550101" to "Bo")
+
+    private fun buildGroup(vararg messages: Message) =
+        ConversationEntries.build(messages.toList(), detector, 0.6f, zone, senderLabel = { names[it] ?: it })
+            .filterIsInstance<ConversationEntry.Bubble>()
+
+    @Test
+    fun groupNamesSenderAtStartOfEachRun() {
+        val entries = buildGroup(
+            message(1, at(10, 9, 0), Direction.Incoming, address = "+15550100"),
+            message(2, at(10, 9, 1), Direction.Incoming, address = "+15550100"),
+            message(3, at(10, 9, 2), Direction.Incoming, address = "+15550101"),
+            message(4, at(10, 9, 3), Direction.Outgoing),
+            message(5, at(10, 9, 4), Direction.Incoming, address = "+15550101"),
+        )
+        assertEquals(listOf("Ana", null, "Bo", null, "Bo"), entries.map { it.sender })
+    }
+
+    @Test
+    fun groupRunEndsWhenSenderChanges() {
+        val entries = buildGroup(
+            message(1, at(10, 9, 0), Direction.Incoming, address = "+15550100"),
+            message(2, at(10, 9, 1), Direction.Incoming, address = "+15550101"),
+        )
+        assertTrue(entries[0].showMeta)
+        assertTrue(entries[1].showMeta)
+    }
+
+    @Test
+    fun groupTreatsReformattedNumberAsSameSender() {
+        val entries = buildGroup(
+            message(1, at(10, 9, 0), Direction.Incoming, address = "+15550100"),
+            message(2, at(10, 9, 1), Direction.Incoming, address = "+1 (555) 0100"),
+        )
+        assertEquals(listOf("Ana", null), entries.map { it.sender })
+        assertFalse(entries[0].showMeta)
+    }
+
+    @Test
+    fun groupNamesSenderAgainAfterDayChange() {
+        val entries = buildGroup(
+            message(1, at(10, 9, 0), Direction.Incoming, address = "+15550100"),
+            message(2, at(11, 9, 0), Direction.Incoming, address = "+15550100"),
+        )
+        assertEquals(listOf("Ana", "Ana"), entries.map { it.sender })
+    }
+
+    @Test
+    fun oneToOneHasNoSenderNames() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Incoming),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertNull(entries[0].sender)
     }
 }

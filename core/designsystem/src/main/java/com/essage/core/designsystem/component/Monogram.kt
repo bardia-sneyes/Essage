@@ -45,3 +45,39 @@ internal fun initialsOf(name: String): String {
         .mapNotNull { word -> word.firstOrNull()?.takeIf { it.isLetter() }?.uppercaseChar() }
         .joinToString("")
 }
+
+/** A group thread: two offset slabs, the front one carrying the head count. */
+@Composable
+fun GroupMonogram(
+    count: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    accent: Boolean = false,
+) {
+    val colors = EssageTheme.colors
+    val stroke = EssageTheme.stroke
+    val offset = size / 6
+    Box(modifier.size(size)) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .size(size - offset)
+                .background(colors.surface)
+                .border(stroke.regular, colors.line),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .size(size - offset)
+                .background(if (accent) colors.accent else colors.surfaceRaised)
+                .border(stroke.regular, colors.line),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (count > 9) "9+" else count.toString(),
+                style = EssageTheme.typography.label,
+                color = if (accent) colors.onAccent else colors.content,
+            )
+        }
+    }
+}

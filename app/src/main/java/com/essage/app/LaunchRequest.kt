@@ -1,21 +1,32 @@
 package com.essage.app
 
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.IntentCompat
 import com.essage.app.notifications.Notifier
 import com.essage.app.util.SmsUri
+import com.essage.core.telephony.OutgoingAttachment
 
 /** Where an incoming Intent wants us to go. */
 sealed interface LaunchRequest {
     /** A notification tap. */
     data class OpenThread(val threadId: Long) : LaunchRequest
 
-    /** SENDTO/VIEW sms: links and text shared from other apps. Empty [addresses] = pick one. */
-    data class Compose(val addresses: List<String>, val body: String?) : LaunchRequest
+    /**
+     * SENDTO/VIEW sms: links, and text or pictures shared from other apps.
+     * Empty [addresses] = pick one.
+     */
+    data class Compose(
+        val addresses: List<String>,
+        val body: String?,
+        val attachments: List<OutgoingAttachment> = emptyList(),
+    ) : LaunchRequest
 
     companion object {
         private val smsSchemes = setOf("sms", "smsto", "mms", "mmsto")
 
-        fun from(intent: Intent?): LaunchRequest? {
+        /** [typeOf] resolves a shared URI's real MIME type (the content resolver's getType). */
+        fun from(intent: Intent?, typeOf: (Uri) -> String? = { null }): LaunchRequest? {
             if (intent == null) return null
             val threadId = intent.getLongExtra(Notifier.EXTRA_THREAD_ID, -1L)
             if (threadId >= 0) return OpenThread(threadId)
@@ -32,11 +43,43 @@ sealed interface LaunchRequest {
                     Compose(target.addresses, body)
                 }
                 Intent.ACTION_SEND -> {
-                    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return null
-                    Compose(emptyList(), text)
+                    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                    val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    val media = listOfNotNull(stream).toAttachments(intent.type, typeOf)
+                    if (text == null && media.isEmpty()) return null
+                    Compose(emptyList(), text, media)
+                }
+                Intent.ACTION_SEND_MULTIPLE -> {
+                    val streams = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    val media = streams.orEmpty().toAttachments(intent.type, typeOf)
+                    if (media.isEmpty()) return null
+                    Compose(emptyList(), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), media)
                 }
                 else -> null
             }
         }
+
+        /** Keeps pictures and videos only; MMS can't carry what the share sheet calls a file. */
+        private fun List<Uri>.toAttachments(intentType: String?, typeOf: (Uri) -> String?): List<OutgoingAttachment> =
+            mapNotNull { uri ->
+                val type = mediaType(typeOf(uri), intentType) ?: return@mapNotNull null
+                OutgoingAttachment(uri, type)
+            }
+
+        /**
+         * The concrete type of one shared item: the resolver's answer, else the Intent's own type,
+         * guessing a common format when all we know is the family (a wildcard image or video type).
+         */
+        internal fun mediaType(resolved: String?, intentType: String?): String? {
+            val candidates = listOfNotNull(resolved, intentType).map { it.lowercase() }
+            candidates.firstOrNull { isMedia(it) && !it.endsWith("/*") }?.let { return it }
+            return when {
+                candidates.any { it.startsWith("video/") } -> "video/mp4"
+                candidates.any { it.startsWith("image/") } -> "image/jpeg"
+                else -> null
+            }
+        }
+
+        private fun isMedia(type: String) = type.startsWith("image/") || type.startsWith("video/")
     }
 }

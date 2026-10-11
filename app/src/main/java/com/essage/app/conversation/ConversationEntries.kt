@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.app.util.Addresses
 import com.essage.app.util.TimeFormat
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Direction
@@ -21,6 +22,8 @@ sealed interface ConversationEntry {
         val code: OtpMatch?,
         /** Time and status are shown once per run of messages from the same side. */
         val showMeta: Boolean,
+        /** In a group, the sender's name above the first incoming bubble of each run. */
+        val sender: String? = null,
     ) : ConversationEntry {
         override val key: String get() = (if (message.isMms) "mms-" else "sms-") + message.id
     }
@@ -33,12 +36,16 @@ object ConversationEntries {
     /**
      * Turns oldest-first [messages] into oldest-first entries with a [ConversationEntry.Day]
      * before each new calendar day. The screen reverses them for its bottom-anchored list.
+     *
+     * [senderLabel] is set for group threads: runs then also break when the sender changes,
+     * and each incoming run is labelled with its sender.
      */
     fun build(
         messages: List<Message>,
         detect: (String, String?) -> OtpMatch?,
         threshold: Float,
         zone: ZoneId = ZoneId.systemDefault(),
+        senderLabel: ((String) -> String)? = null,
     ): List<ConversationEntry> {
         val out = ArrayList<ConversationEntry>(messages.size + 8)
         var lastDay = Long.MIN_VALUE
@@ -49,18 +56,34 @@ object ConversationEntries {
                 lastDay = day
             }
             val next = messages.getOrNull(index + 1)
+            val group = senderLabel != null
             val endsRun = next == null ||
                 next.direction != message.direction ||
                 next.dateMillis - message.dateMillis > GROUP_GAP_MS ||
-                TimeFormat.epochDay(next.dateMillis, zone) != day
+                TimeFormat.epochDay(next.dateMillis, zone) != day ||
+                (group && !sameSender(next, message))
+            val previous = messages.getOrNull(index - 1)
+            val startsRun = previous == null ||
+                previous.direction != message.direction ||
+                message.dateMillis - previous.dateMillis > GROUP_GAP_MS ||
+                TimeFormat.epochDay(previous.dateMillis, zone) != day ||
+                !sameSender(previous, message)
+            val sender = if (senderLabel != null && message.direction == Direction.Incoming && startsRun) {
+                senderLabel(message.address)
+            } else {
+                null
+            }
             val code = if (message.direction == Direction.Incoming) {
                 detect(message.body, message.address)?.takeIf { it.confidence >= threshold }
             } else {
                 null
             }
             val showMeta = endsRun || message.status == MessageStatus.Failed || message.status == MessageStatus.Sending
-            out += ConversationEntry.Bubble(message, code, showMeta)
+            out += ConversationEntry.Bubble(message, code, showMeta, sender)
         }
         return out
     }
+
+    private fun sameSender(a: Message, b: Message): Boolean =
+        a.direction == b.direction && (a.direction == Direction.Outgoing || Addresses.same(a.address, b.address))
 }

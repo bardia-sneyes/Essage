@@ -23,7 +23,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
 /** The handful of icons Essage needs, drawn as hard strokes on a 24-unit grid. */
-enum class GlyphType { Plus, Back, Send, Settings, Close, Check }
+enum class GlyphType { Plus, Back, Send, Settings, Close, Check, Image, Share }
 
 @Composable
 fun Glyph(
@@ -71,6 +71,25 @@ fun Glyph(
             GlyphType.Check -> {
                 line(5f, 12f, 10f, 17f)
                 line(10f, 17f, 19f, 7f)
+            }
+            GlyphType.Image -> {
+                // A framed picture: a hill and a sun.
+                line(4f, 5f, 20f, 5f)
+                line(20f, 5f, 20f, 19f)
+                line(20f, 19f, 4f, 19f)
+                line(4f, 19f, 4f, 5f)
+                line(4f, 17f, 10f, 11f)
+                line(10f, 11f, 16f, 17f)
+                knob(15f, 9.5f)
+            }
+            GlyphType.Share -> {
+                // An arrow leaving an open tray.
+                line(12f, 4f, 12f, 15f)
+                line(7f, 9f, 12f, 4f)
+                line(12f, 4f, 17f, 9f)
+                line(4f, 13f, 4f, 20f)
+                line(4f, 20f, 20f, 20f)
+                line(20f, 20f, 20f, 13f)
             }
         }
     }

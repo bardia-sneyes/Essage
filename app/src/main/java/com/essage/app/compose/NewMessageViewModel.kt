@@ -3,6 +3,7 @@ package com.essage.app.compose
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.util.Addresses
 import com.essage.app.util.SmsUri
 import com.essage.core.telephony.MessagesRepository
 import com.essage.core.telephony.Recipient
@@ -16,6 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Someone already added to the To line. */
+data class PickedRecipient(val address: String, val label: String)
+
 data class NewMessageState(
     val query: String = "",
     /** The query itself, when it is something we can text directly. */
@@ -24,6 +28,8 @@ data class NewMessageState(
     val contacts: List<ContactNumber> = emptyList(),
     val contactsAllowed: Boolean = true,
     val opening: Boolean = false,
+    /** Recipients gathered so far; two or more start a group thread. */
+    val picked: List<PickedRecipient> = emptyList(),
 )
 
 class NewMessageViewModel(
@@ -65,14 +71,46 @@ class NewMessageViewModel(
         _state.update { it.copy(query = value, direct = direct, recents = filterRecents(value)) }
     }
 
-    /** Resolves (or creates) the thread for [address], then hands it to [onReady]. */
-    fun open(address: String, onReady: (threadId: Long, address: String) -> Unit) {
+    /**
+     * A tap on a row: with nobody picked yet, jump straight into that thread (as a 1:1);
+     * once a group is being gathered, add to it instead.
+     */
+    fun choose(address: String, label: String, onReady: (threadId: Long, addresses: List<String>) -> Unit) {
+        if (_state.value.picked.isEmpty()) open(listOf(address), onReady) else add(address, label)
+    }
+
+    /** Adds a recipient to the To line and clears the search. */
+    fun add(address: String, label: String) {
+        val normalized = SmsUri.normalizeAddress(address)
+        if (normalized.isEmpty()) return
+        _state.update { state ->
+            if (state.picked.any { Addresses.same(it.address, normalized) }) {
+                state
+            } else {
+                state.copy(picked = state.picked + PickedRecipient(normalized, label))
+            }
+        }
+        setQuery("")
+    }
+
+    fun remove(address: String) {
+        _state.update { state -> state.copy(picked = state.picked.filterNot { it.address == address }) }
+    }
+
+    /** Opens the thread with everyone on the To line. */
+    fun openPicked(onReady: (threadId: Long, addresses: List<String>) -> Unit) {
+        val addresses = _state.value.picked.map { it.address }
+        if (addresses.isNotEmpty()) open(addresses, onReady)
+    }
+
+    /** Resolves (or creates) the thread for [addresses], then hands it to [onReady]. */
+    private fun open(addresses: List<String>, onReady: (threadId: Long, addresses: List<String>) -> Unit) {
         if (_state.value.opening) return
         _state.update { it.copy(opening = true) }
         viewModelScope.launch {
             try {
-                val normalized = SmsUri.normalizeAddress(address)
-                val threadId = repository.threadIdFor(listOf(normalized))
+                val normalized = addresses.map(SmsUri::normalizeAddress)
+                val threadId = repository.threadIdFor(normalized)
                 onReady(threadId, normalized)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

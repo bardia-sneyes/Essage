@@ -2,6 +2,7 @@ package com.essage.app
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // After a configuration change the back stack already reflects the original Intent.
-        if (savedInstanceState == null) pendingLaunch = LaunchRequest.from(intent)
+        if (savedInstanceState == null) pendingLaunch = LaunchRequest.from(intent, ::typeOf)
 
         val app = essageApp
         setContent {
@@ -56,9 +57,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun typeOf(uri: Uri): String? = try {
+        contentResolver.getType(uri)
+    } catch (e: SecurityException) {
+        null
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingLaunch = LaunchRequest.from(intent)
+        pendingLaunch = LaunchRequest.from(intent, ::typeOf)
     }
 }

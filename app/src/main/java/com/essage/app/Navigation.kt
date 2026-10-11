@@ -28,22 +28,44 @@ import com.essage.core.designsystem.theme.EssageMotion
 
 object Routes {
     const val INBOX = "inbox"
-    const val CONVERSATION = "conversation/{threadId}?address={address}&draft={draft}"
-    const val NEW_MESSAGE = "new?draft={draft}"
+    const val CONVERSATION = "conversation/{threadId}?address={address}&draft={draft}&shared={shared}"
+    const val NEW_MESSAGE = "new?draft={draft}&shared={shared}"
     const val SETTINGS = "settings"
     const val CATALOG = "catalog"
 
-    fun conversation(threadId: Long, address: String? = null, draft: String? = null): String = buildString {
+    /**
+     * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
+     * [shared] moves the pictures parked in [PendingShare] into the composer.
+     */
+    fun conversation(
+        threadId: Long,
+        addresses: List<String> = emptyList(),
+        draft: String? = null,
+        shared: Boolean = false,
+    ): String = buildString {
         append("conversation/").append(threadId)
         val query = listOfNotNull(
-            address?.let { "address=" + Uri.encode(it) },
+            addresses.takeIf { it.isNotEmpty() }?.let { "address=" + Uri.encode(it.joinToString(ADDRESS_SEPARATOR)) },
             draft?.let { "draft=" + Uri.encode(it) },
+            "shared=true".takeIf { shared },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
 
-    fun newMessage(draft: String? = null): String =
-        if (draft == null) "new" else "new?draft=" + Uri.encode(draft)
+    fun newMessage(draft: String? = null, shared: Boolean = false): String = buildString {
+        append("new")
+        val query = listOfNotNull(
+            draft?.let { "draft=" + Uri.encode(it) },
+            "shared=true".takeIf { shared },
+        )
+        if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
+    }
+
+    fun addresses(arg: String?): List<String> =
+        arg?.split(ADDRESS_SEPARATOR)?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
+    // Phone numbers and sender ids never contain a comma.
+    private const val ADDRESS_SEPARATOR = ","
 }
 
 @Composable
@@ -89,13 +111,18 @@ fun EssageNavHost(
                     nullable = true
                     defaultValue = null
                 },
+                navArgument("shared") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
             ),
         ) { entry ->
             val args = entry.arguments
             ConversationScreen(
                 threadId = args?.getLong("threadId") ?: -1L,
-                address = args?.getString("address"),
+                addresses = Routes.addresses(args?.getString("address")),
                 initialDraft = args?.getString("draft"),
+                withShared = args?.getBoolean("shared") ?: false,
                 onBack = { nav.popBackStack() },
             )
         }
@@ -107,13 +134,18 @@ fun EssageNavHost(
                     nullable = true
                     defaultValue = null
                 },
+                navArgument("shared") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
             ),
         ) { entry ->
             val draft = entry.arguments?.getString("draft")
+            val shared = entry.arguments?.getBoolean("shared") ?: false
             NewMessageScreen(
                 onBack = { nav.popBackStack() },
-                onOpenConversation = { threadId, address ->
-                    nav.navigate(Routes.conversation(threadId, address, draft)) {
+                onOpenConversation = { threadId, addresses ->
+                    nav.navigate(Routes.conversation(threadId, addresses, draft, shared)) {
                         popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
                     }
                 },
@@ -143,18 +175,21 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
             popUpTo(Routes.INBOX)
         }
         is LaunchRequest.Compose -> {
+            val shared = launch.attachments.isNotEmpty()
+            // Always replace what was parked before, so an abandoned share never resurfaces.
+            PendingShare.put(launch.attachments)
             if (launch.addresses.isEmpty()) {
-                nav.navigate(Routes.newMessage(launch.body)) { popUpTo(Routes.INBOX) }
+                nav.navigate(Routes.newMessage(launch.body, shared)) { popUpTo(Routes.INBOX) }
                 return
             }
             val threadId = try {
                 app.telephony.repository.threadIdFor(launch.addresses)
             } catch (e: Exception) {
                 Log.w("Navigation", "No thread for ${launch.addresses.size} address(es)", e)
-                nav.navigate(Routes.newMessage(launch.body)) { popUpTo(Routes.INBOX) }
+                nav.navigate(Routes.newMessage(launch.body, shared)) { popUpTo(Routes.INBOX) }
                 return
             }
-            nav.navigate(Routes.conversation(threadId, launch.addresses.first(), launch.body)) {
+            nav.navigate(Routes.conversation(threadId, launch.addresses, launch.body, shared)) {
                 popUpTo(Routes.INBOX)
             }
         }

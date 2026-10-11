@@ -39,6 +39,7 @@ import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageTopBar
 import com.essage.core.designsystem.component.GlyphButton
+import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Rule
@@ -173,7 +174,11 @@ private fun ConversationRow(
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Monogram(name = conversation.title, accent = unread)
+        if (conversation.isGroup) {
+            GroupMonogram(count = conversation.recipients.size, accent = unread)
+        } else {
+            Monogram(name = conversation.title, accent = unread)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -197,7 +202,8 @@ private fun ConversationRow(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 Text(
-                    text = conversation.snippet,
+                    // An MMS with only a picture has no text to preview.
+                    text = conversation.snippet.ifBlank { "Attachment" },
                     style = type.body,
                     color = if (unread) colors.content else colors.contentMuted,
                     maxLines = 1,

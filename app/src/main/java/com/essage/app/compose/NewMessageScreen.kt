@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,24 +27,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageTextField
-import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.component.SectionHeader
+import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** Pick a contact or a recent sender, or type any number, then jump into its thread. */
+/**
+ * Pick a contact or a recent sender, or type any number, then jump into its thread.
+ * The + on a row gathers several people instead, for a group conversation.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NewMessageScreen(
     onBack: () -> Unit,
-    onOpenConversation: (threadId: Long, address: String) -> Unit,
+    onOpenConversation: (threadId: Long, addresses: List<String>) -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -54,7 +65,7 @@ fun NewMessageScreen(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val open: (String) -> Unit = { address -> viewModel.open(address, onOpenConversation) }
+    val choose: (String, String) -> Unit = { address, label -> viewModel.choose(address, label, onOpenConversation) }
 
     Column(
         Modifier
@@ -72,10 +83,35 @@ fun NewMessageScreen(
             EssageTextField(
                 value = state.query,
                 onValueChange = viewModel::setQuery,
-                placeholder = "Name or number",
+                placeholder = if (state.picked.isEmpty()) "Name or number" else "Add someone",
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focus),
+            )
+        }
+        if (state.picked.isNotEmpty()) {
+            FlowRow(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.l, vertical = spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                verticalArrangement = Arrangement.spacedBy(spacing.s),
+            ) {
+                state.picked.forEach { recipient ->
+                    Tag(
+                        text = recipient.label + " ×",
+                        selected = true,
+                        onClick = { viewModel.remove(recipient.address) },
+                        modifier = Modifier.semantics { contentDescription = "Remove ${recipient.label}" },
+                    )
+                }
+            }
+            EssageButton(
+                text = if (state.picked.size > 1) "Start group · ${state.picked.size}" else "Open thread",
+                onClick = { viewModel.openPicked(onOpenConversation) },
+                style = EssageButtonStyle.Accent,
+                enabled = !state.opening,
+                modifier = Modifier.padding(horizontal = spacing.l, vertical = spacing.s),
             )
         }
 
@@ -95,7 +131,8 @@ fun NewMessageScreen(
                         title = "Text $number",
                         subtitle = "NEW NUMBER",
                         accent = true,
-                        onClick = { open(number) },
+                        onClick = { choose(number, number) },
+                        onAdd = { viewModel.add(number, number) },
                     )
                 }
             }
@@ -105,7 +142,8 @@ fun NewMessageScreen(
                     PickRow(
                         title = recipient.label,
                         subtitle = recipient.address,
-                        onClick = { open(recipient.address) },
+                        onClick = { choose(recipient.address, recipient.label) },
+                        onAdd = { viewModel.add(recipient.address, recipient.label) },
                     )
                 }
             }
@@ -115,7 +153,8 @@ fun NewMessageScreen(
                     PickRow(
                         title = contact.name,
                         subtitle = listOfNotNull(contact.kind?.uppercase(), contact.number).joinToString(" · "),
-                        onClick = { open(contact.number) },
+                        onClick = { choose(contact.number, contact.name) },
+                        onAdd = { viewModel.add(contact.number, contact.name) },
                     )
                 }
             } else if (!state.contactsAllowed) {
@@ -137,6 +176,7 @@ private fun PickRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    onAdd: () -> Unit,
     accent: Boolean = false,
 ) {
     val spacing = EssageTheme.spacing
@@ -165,7 +205,7 @@ private fun PickRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Glyph(GlyphType.Send, color = EssageTheme.colors.contentMuted)
+            GlyphButton(type = GlyphType.Plus, label = "Add $title to the group", onClick = onAdd)
         }
         Rule(thickness = EssageTheme.stroke.hairline, color = EssageTheme.colors.lineSubtle)
     }

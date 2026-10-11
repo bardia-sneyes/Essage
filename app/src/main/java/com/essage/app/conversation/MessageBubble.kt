@@ -3,6 +3,7 @@ package com.essage.app.conversation
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,26 +22,34 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.essage.app.util.TimeFormat
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.otp.OtpMatch
+import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessageStatus
 
 /**
  * Outgoing: a solid content-colored slab on the right. Incoming: a bordered surface on the left.
  * A detected code is highlighted in the text and offered as a COPY chip underneath.
+ * MMS media stacks above the text; group threads name the sender above each incoming run.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MessageBubble(
     entry: ConversationEntry.Bubble,
+    /** "SIM 1" etc. by subscription id; empty on single-SIM phones. */
+    simMarkers: Map<Int, String>,
+    now: Long,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
     onCopyCode: (String) -> Unit,
+    onOpenAttachment: (Attachment) -> Unit,
+    onDownload: () -> Unit,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -66,16 +75,63 @@ internal fun MessageBubble(
         horizontalAlignment = align,
     ) {
         Column(Modifier.fillMaxWidth(0.82f), horizontalAlignment = align) {
-            Block(
-                modifier = Modifier.combinedClickable(
-                    onClick = { if (failed) onRetry() },
-                    onLongClick = onLongPress,
-                ),
-                fill = if (outgoing) colors.content else colors.surface,
-                border = if (failed) colors.danger else colors.line,
-                contentPadding = PaddingValues(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
-            ) {
-                Text(text = body, style = type.body, color = LocalContentColor.current)
+            if (entry.sender != null) {
+                Text(
+                    text = entry.sender.uppercase(),
+                    style = type.label,
+                    color = colors.contentMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = spacing.xs),
+                )
+            }
+            val pending = message.pendingDownload
+            if (pending != null) {
+                PendingMmsBlock(pending = pending, now = now, onDownload = onDownload)
+            }
+            // A failed message retries from any of its parts.
+            val openOrRetry: (Attachment) -> Unit = { if (failed) onRetry() else onOpenAttachment(it) }
+            message.attachments.forEach { attachment ->
+                if (attachment.isImage) {
+                    ImageThumbnail(
+                        model = attachment.uri,
+                        description = attachment.name ?: "Picture",
+                        onClick = { openOrRetry(attachment) },
+                        onLongClick = onLongPress,
+                        modifier = Modifier.padding(bottom = spacing.xs),
+                    )
+                } else {
+                    Box(Modifier.padding(bottom = spacing.xs)) {
+                        AttachmentTile(
+                            attachment = attachment,
+                            onClick = { openOrRetry(attachment) },
+                            onLongClick = onLongPress,
+                        )
+                    }
+                }
+            }
+            val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
+            // A message with nothing to show still gets an empty slab, so it can be long-pressed.
+            if (hasText || (pending == null && message.attachments.isEmpty())) {
+                Block(
+                    modifier = Modifier.combinedClickable(
+                        onClick = { if (failed) onRetry() },
+                        onLongClick = onLongPress,
+                    ),
+                    fill = if (outgoing) colors.content else colors.surface,
+                    border = if (failed) colors.danger else colors.line,
+                    contentPadding = PaddingValues(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
+                ) {
+                    Column {
+                        val subject = message.subject
+                        if (!subject.isNullOrBlank()) {
+                            Text(text = subject, style = type.bodyStrong, color = LocalContentColor.current)
+                        }
+                        if (message.body.isNotEmpty()) {
+                            Text(text = body, style = type.body, color = LocalContentColor.current)
+                        }
+                    }
+                }
             }
             if (code != null) {
                 Tag(
@@ -95,6 +151,10 @@ internal fun MessageBubble(
                         style = type.caption,
                         color = colors.contentMuted,
                     )
+                    val sim = simMarkers[message.subscriptionId]
+                    if (sim != null) {
+                        Text(text = sim, style = type.caption, color = colors.contentMuted)
+                    }
                     val status = if (outgoing) statusLabel(message.status) else null
                     if (status != null) {
                         Text(

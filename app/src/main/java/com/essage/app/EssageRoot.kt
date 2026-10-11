@@ -89,7 +89,9 @@ fun EssageRoot(
 private fun missingPermissions(context: Context): List<String> {
     val wanted = buildList {
         add(Manifest.permission.READ_CONTACTS)
+        // SIM list for dual-SIM sending, and our own number so group MMS replies leave it out.
         add(Manifest.permission.READ_PHONE_STATE)
+        add(Manifest.permission.READ_PHONE_NUMBERS)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
     }
     return wanted.filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
