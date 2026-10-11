@@ -1,10 +1,12 @@
 package com.essage.core.telephony
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Telephony.Sms
@@ -51,6 +53,10 @@ internal class SmsManagerSender(private val context: Context) : SmsSender {
         }
 
     private fun dispatch(messageId: Long, address: String, body: String, subscriptionId: Int) {
+        // The default SMS role grants SEND_SMS, but it can be revoked; fail the message instead of crashing.
+        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("SEND_SMS not granted")
+        }
         val manager = smsManager(subscriptionId)
         val parts = manager.divideMessage(body)
         val count = parts.size.coerceAtLeast(1)
@@ -102,7 +108,7 @@ internal class SmsManagerSender(private val context: Context) : SmsSender {
     @Suppress("DEPRECATION")
     private fun smsManager(subscriptionId: Int): SmsManager =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val base = context.getSystemService(SmsManager::class.java)
+            val base = checkNotNull(context.getSystemService(SmsManager::class.java)) { "No SmsManager" }
             if (subscriptionId >= 0) base.createForSubscriptionId(subscriptionId) else base
         } else {
             if (subscriptionId >= 0) {

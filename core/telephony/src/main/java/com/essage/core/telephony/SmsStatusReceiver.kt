@@ -15,7 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /** Receives sent and delivery results of outgoing SMS and updates the provider row. */
-internal class SmsStatusReceiver : BroadcastReceiver() {
+// Public: the manifest instantiates it by name.
+class SmsStatusReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val messageId = intent.getLongExtra(EXTRA_MESSAGE_ID, -1L)

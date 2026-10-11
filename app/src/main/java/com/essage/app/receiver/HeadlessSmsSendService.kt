@@ -14,7 +14,7 @@ class HeadlessSmsSendService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != TelephonyManager.ACTION_RESPOND_VIA_MESSAGE) {
+        if (intent == null || intent.action != TelephonyManager.ACTION_RESPOND_VIA_MESSAGE) {
             stopSelf(startId)
             return START_NOT_STICKY
         }

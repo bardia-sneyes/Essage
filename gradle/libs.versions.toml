@@ -1,7 +1,7 @@
 [versions]
 androidGradlePlugin = "9.3.1"
 kotlin = "2.4.20"
-compileSdk = "36"
+compileSdk = "37"
 targetSdk = "36"
 minSdk = "29"
 androidx-activity = "1.13.0"
