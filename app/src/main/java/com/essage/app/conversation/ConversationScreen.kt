@@ -1,6 +1,8 @@
 package com.essage.app.conversation
 
 import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -138,6 +140,8 @@ fun ConversationScreen(
     searchQuery: String? = null,
     titleHint: String? = null,
     membersHint: Int = 0,
+    /** Shown inside a notification bubble (BubbleActivity): no "Bubble" menu item. */
+    inBubble: Boolean = false,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -154,7 +158,7 @@ fun ConversationScreen(
             blocking = app.data.blocking,
             spam = app.data.spam,
             scheduler = app.data.scheduled,
-            onThreadDeleted = app.notifier::cancelThread,
+            onThreadDeleted = app.notifier::onThreadDeleted,
         )
     }
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -363,6 +367,11 @@ fun ConversationScreen(
             onSend = {
                 haptics.confirm()
                 viewModel.send()
+                // Sending is the other moment the conversation shortcut is refreshed.
+                val sentTo = viewModel.header.value
+                app.appScope.launch {
+                    app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull())
+                }
             },
             onSchedule = requestSchedule,
             onReply = viewModel::useReply,
@@ -391,6 +400,22 @@ fun ConversationScreen(
             onSpam = {
                 showMenu = false
                 viewModel.toggleSpam()
+            },
+            onNotifications = {
+                showMenu = false
+                openSystemSettings(context) {
+                    app.notifier.conversations.notificationSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                }
+            },
+            onBubble = if (inBubble) {
+                null
+            } else {
+                {
+                    showMenu = false
+                    openSystemSettings(context) {
+                        app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                    }
+                }
             },
         )
     }
@@ -1022,4 +1047,13 @@ internal fun statusLabel(status: MessageStatus): String? = when (status) {
     MessageStatus.Sent -> "Sent"
     MessageStatus.Delivered -> "Delivered"
     MessageStatus.Failed -> "Not sent · Tap to retry"
+}
+
+/** Opens a system settings page built by [intent]; a phone without that page just gets a log line. */
+private fun openSystemSettings(context: Context, intent: () -> Intent) {
+    try {
+        context.startActivity(intent())
+    } catch (e: ActivityNotFoundException) {
+        Log.w("ConversationScreen", "No settings page for this conversation", e)
+    }
 }

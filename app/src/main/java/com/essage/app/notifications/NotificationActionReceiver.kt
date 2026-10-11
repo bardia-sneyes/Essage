@@ -9,7 +9,7 @@ import com.essage.app.essageApp
 import com.essage.app.util.copySensitive
 import kotlinx.coroutines.launch
 
-/** Copy and Mark read buttons on notifications. */
+/** Copy, Mark read and Download buttons on notifications. */
 class NotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.essageApp
@@ -28,6 +28,26 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ACTION_MARK_READ -> {
                 if (tag != null) app.notifier.cancel(tag, id)
                 markRead(app, threadId)
+            }
+            ACTION_DOWNLOAD_MMS -> {
+                val messageId = intent.getLongExtra(Notifier.EXTRA_MESSAGE_ID, -1L)
+                if (tag != null) app.notifier.cancel(tag, id)
+                if (messageId >= 0) download(app, messageId)
+            }
+        }
+    }
+
+    /** Starts fetching a waiting MMS; when it lands it notifies like any new message. */
+    private fun download(app: com.essage.app.EssageApp, messageId: Long) {
+        Toast.makeText(app, "Downloading picture message", Toast.LENGTH_SHORT).show()
+        val pending = goAsync()
+        app.appScope.launch {
+            try {
+                app.telephony.mms.download(messageId)
+            } catch (e: Exception) {
+                Log.w("NotificationAction", "MMS download failed", e)
+            } finally {
+                pending.finish()
             }
         }
     }
@@ -49,5 +69,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_COPY_CODE = "com.essage.action.COPY_CODE"
         const val ACTION_MARK_READ = "com.essage.action.MARK_READ"
+        const val ACTION_DOWNLOAD_MMS = "com.essage.action.DOWNLOAD_MMS"
     }
 }

@@ -190,6 +190,10 @@ internal fun ConversationMenu(
     /** True when the thread is spam now ("Not spam"), false otherwise ("Report spam"). */
     isSpam: Boolean = false,
     onSpam: () -> Unit = {},
+    /** Opens the system's sound, vibration and priority page for this conversation. */
+    onNotifications: (() -> Unit)? = null,
+    /** Opens the system's bubble setting for this conversation; null hides it (e.g. inside a bubble). */
+    onBubble: (() -> Unit)? = null,
 ) {
     EssageDialog(title = "Conversation", onDismiss = onDismiss) {
         if (canBlock) {
@@ -197,6 +201,12 @@ internal fun ConversationMenu(
             EssageButton(text = if (isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)
         }
         EssageButton(text = if (muted) "Unmute" else "Mute", style = EssageButtonStyle.Outline, onClick = onMute)
+        if (onNotifications != null) {
+            EssageButton(text = "Notifications", style = EssageButtonStyle.Outline, onClick = onNotifications)
+        }
+        if (onBubble != null) {
+            EssageButton(text = "Bubble", style = EssageButtonStyle.Outline, onClick = onBubble)
+        }
         EssageButton(text = "Schedule message", onClick = onSchedule)
     }
 }

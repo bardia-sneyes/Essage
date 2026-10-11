@@ -12,6 +12,7 @@ import com.essage.core.intelligence.MessageInput
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.IncomingSms
+import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +38,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
         // Spam (the rules or the user's spam lists) arrives silently unless the user asked otherwise.
         // A real one-time code is never spam unless its sender is on the spam numbers list.
-        val spam = isSpam(sms, sender)
+        val spam = isSpam(sms.body, sms.address, sms.dateMillis, sender)
         if (spam && !app.settings.current.notifySpam) return
         val code = if (spam) null else detectCode(sms)
         val onScreen = ActiveConversation.isShowing(sms.threadId)
@@ -66,19 +67,40 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
     }
 
-    private fun isMuted(sms: IncomingSms): Boolean = try {
-        app.data.conversations.isMuted(sms.threadId, sms.address)
+    /**
+     * An MMS that waits for a tap to download (auto-download off). Same rules as a text: spam
+     * (judged on the sender and subject, the only things known yet) and muted threads stay quiet,
+     * and nothing shows while the thread is on screen, where its Download button already is.
+     */
+    suspend fun handleWaitingMms(mms: WaitingMms) {
+        val sender = try {
+            app.telephony.repository.recipient(mms.address)
+        } catch (e: Exception) {
+            Log.w(TAG, "Contact lookup failed", e)
+            Recipient(mms.address, displayName = null, photoUri = null)
+        }
+        val spam = isSpam(mms.subject.orEmpty(), mms.address, mms.dateMillis, sender)
+        if (spam && !app.settings.current.notifySpam) return
+        if (ActiveConversation.isShowing(mms.threadId)) return
+        if (isMuted(mms.threadId, mms.address)) return
+        app.notifier.showWaitingMms(mms, sender)
+    }
+
+    private fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)
+
+    private fun isMuted(threadId: Long, address: String): Boolean = try {
+        app.data.conversations.isMuted(threadId, address)
     } catch (e: Exception) {
         Log.w(TAG, "Mute check failed", e)
         false
     }
 
-    private fun isSpam(sms: IncomingSms, sender: Recipient): Boolean = try {
+    private fun isSpam(body: String, address: String, dateMillis: Long, sender: Recipient): Boolean = try {
         val input = MessageInput(
-            body = sms.body,
-            sender = sms.address,
+            body = body,
+            sender = address,
             senderIsContact = sender.displayName != null,
-            timestampMillis = sms.dateMillis,
+            timestampMillis = dateMillis,
         )
         Intelligence.categorize(input).category == MessageCategory.Spam
     } catch (e: Exception) {
