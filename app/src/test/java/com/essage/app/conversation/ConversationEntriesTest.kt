@@ -172,4 +172,28 @@ class ConversationEntriesTest {
         assertEquals(1, entries[0].extractions.size)
         assertTrue(entries[1].chips.isEmpty())
     }
+
+    @Test
+    fun reactionTextsFoldOntoTheirBubbleAndLeaveTheList() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Outgoing, body = "see you at 8"),
+            message(2, at(10, 9, 1), Direction.Incoming, body = "Liked \u201csee you at 8\u201d"),
+            message(3, at(10, 9, 2), Direction.Incoming, body = "Loved \u201cnobody said this\u201d"),
+        )
+        val bubbles = entries.filterIsInstance<ConversationEntry.Bubble>()
+        assertEquals(listOf(1L, 3L), bubbles.map { it.message.id })
+        assertEquals(listOf("\uD83D\uDC4D"), bubbles[0].reactions.map { it.emoji })
+        assertTrue(bubbles[1].reactions.isEmpty())
+    }
+
+    @Test
+    fun runsAreComputedWithoutTheHiddenReactionTexts() {
+        val entries = build(
+            message(1, at(10, 9, 0), Direction.Outgoing, body = "hello"),
+            message(2, at(10, 9, 1), Direction.Incoming, body = "Liked \u201chello\u201d"),
+            message(3, at(10, 9, 2), Direction.Outgoing, body = "more"),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertFalse(entries[0].endsRun)
+        assertTrue(entries[1].endsRun)
+    }
 }

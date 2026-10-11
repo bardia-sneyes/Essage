@@ -155,6 +155,26 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     )
 
     @Test
+    fun reactions() = conversation(
+        "conversation-reactions",
+        oneToOne.copy(entries = Fakes.reactionEntries, scheduled = emptyList(), replies = emptyList(), summary = null),
+    )
+
+    @Test
+    fun reactionsRtl() = conversation(
+        "conversation-reactions-rtl",
+        oneToOne.copy(
+            threadId = 32,
+            header = Fakes.persianHeader,
+            entries = Fakes.persianReactionEntries,
+            scheduled = emptyList(),
+            replies = emptyList(),
+            summary = null,
+        ),
+        rtl = true,
+    )
+
+    @Test
     fun fontScale() = conversation(
         "conversation-fontscale-150",
         oneToOne.copy(entries = Fakes.oneToOneEntries),

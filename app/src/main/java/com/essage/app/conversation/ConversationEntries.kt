@@ -3,6 +3,7 @@ package com.essage.app.conversation
 import com.essage.app.util.Addresses
 import com.essage.app.util.TimeFormat
 import com.essage.core.intelligence.Extraction
+import com.essage.core.intelligence.ReactionParser
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -32,6 +33,8 @@ sealed interface ConversationEntry {
         /** First / last message of a run from the same side: bubbles round off at the run's ends. */
         val startsRun: Boolean = true,
         val endsRun: Boolean = true,
+        /** Reactions other people (or you) left on this message, folded in from tapback texts. */
+        val reactions: List<ReactionParser.Chip> = emptyList(),
     ) : ConversationEntry {
         override val key: String get() = ConversationEntries.keyOf(message)
     }
@@ -62,22 +65,30 @@ object ConversationEntries {
         /** Turns those facts into chip actions. */
         chips: ((Message, List<Extraction>) -> List<ChipAction>)? = null,
     ): List<ConversationEntry> {
-        val out = ArrayList<ConversationEntry>(messages.size + 8)
+        // Tapback texts that found their target fold into it and leave the list.
+        val resolved = ReactionParser.resolve(
+            messages.map { ReactionParser.Entry(it.body, if (it.direction == Direction.Outgoing) "me" else it.address) },
+        )
+        val shown = if (resolved.hidden.isEmpty()) messages else messages.filterIndexed { i, _ -> i !in resolved.hidden }
+        val byMessage = java.util.IdentityHashMap<Message, List<ReactionParser.Chip>>()
+        resolved.chips.forEach { (index, list) -> byMessage[messages[index]] = list }
+        val reactionsOf = { message: Message -> byMessage[message].orEmpty() }
+        val out = ArrayList<ConversationEntry>(shown.size + 8)
         var lastDay = Long.MIN_VALUE
-        messages.forEachIndexed { index, message ->
+        shown.forEachIndexed { index, message ->
             val day = TimeFormat.epochDay(message.dateMillis, zone)
             if (day != lastDay) {
                 out += ConversationEntry.Day(message.dateMillis, day)
                 lastDay = day
             }
-            val next = messages.getOrNull(index + 1)
+            val next = shown.getOrNull(index + 1)
             val group = senderLabel != null
             val endsRun = next == null ||
                 next.direction != message.direction ||
                 next.dateMillis - message.dateMillis > GROUP_GAP_MS ||
                 TimeFormat.epochDay(next.dateMillis, zone) != day ||
                 (group && !sameSender(next, message))
-            val previous = messages.getOrNull(index - 1)
+            val previous = shown.getOrNull(index - 1)
             val startsRun = previous == null ||
                 previous.direction != message.direction ||
                 message.dateMillis - previous.dateMillis > GROUP_GAP_MS ||
@@ -100,7 +111,7 @@ object ConversationEntries {
                 emptyList()
             }
             val actions = if (chips != null && found.isNotEmpty()) chips(message, found) else emptyList()
-            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions, startsRun, endsRun)
+            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions, startsRun, endsRun, reactionsOf(message))
         }
         return out
     }

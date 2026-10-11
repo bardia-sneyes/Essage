@@ -7,6 +7,7 @@ import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Recipient
+import com.essage.core.telephony.ThreadSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,17 +69,13 @@ class InboxClassifierTest {
     }
 
     @Test
-    fun categorizerSeesSnippetSenderAndContactFlag() {
-        classify(conversation("BANK", "Hi", name = "My Bank", date = 42L))
+    fun categorizerSeesSnippetSenderAndTime() {
+        classify(conversation("SHOP", "Hi", date = 42L))
         val input = seen.single()
         assertEquals("Hi", input.body)
-        assertEquals("BANK", input.sender)
-        assertTrue(input.senderIsContact)
+        assertEquals("SHOP", input.sender)
+        assertFalse(input.senderIsContact)
         assertEquals(42L, input.timestampMillis)
-
-        seen.clear()
-        classify(conversation("SHOP", "Big sale"))
-        assertFalse(seen.single().senderIsContact)
     }
 
     @Test
@@ -202,5 +199,130 @@ class InboxClassifierTest {
         assertEquals(1, calls)
         assertEquals(MessageCategory.Spam, cache.get(c, after, compute(after)).category)
         assertEquals(2, calls)
+    }
+
+    // ------------------------------------------------------------------ thread-level decision
+
+    private fun sample(vararg incoming: String, wrote: Boolean = false) = ThreadSample(incoming.toList(), wrote)
+
+    private fun classify(c: Conversation, recent: ThreadSample) =
+        InboxClassifier.classify(c, fakeDetector, 0.6f, fakeCategorizer, recent = recent)
+
+    @Test
+    fun savedContactStaysPersonalDespiteAPromo() {
+        val result = classify(conversation("+15550101", "Big sale today", name = "Sam"), sample("Big sale today", "ok", "call me"))
+        assertEquals(MessageCategory.Personal, result.category)
+    }
+
+    @Test
+    fun savedContactWithACodeKeepsThePillButStaysPersonal() {
+        val result = classify(conversation("+15550101", "Your code is 482913", name = "Sam"))
+        assertEquals("482913", result.code)
+        assertEquals(MessageCategory.Personal, result.category)
+    }
+
+    @Test
+    fun aThreadTheUserWroteInStaysPersonal() {
+        val result = classify(
+            conversation("+15550102", "Big sale today"),
+            sample("Big sale today", wrote = true),
+        )
+        assertEquals(MessageCategory.Personal, result.category)
+        val withCode = classify(conversation("+15550102", "Your code is 482913"), sample("Your code is 482913", wrote = true))
+        assertEquals("482913", withCode.code)
+        assertEquals(MessageCategory.Personal, withCode.category)
+    }
+
+    @Test
+    fun spamRulesStillJudgeTheLatestMessageOfAThreadTheUserWroteIn() {
+        val result = classify(conversation("+15550102", "You WIN a prize"), sample("You WIN a prize", wrote = true))
+        assertEquals(MessageCategory.Spam, result.category)
+    }
+
+    @Test
+    fun listedSenderIsSpamEvenWhenTheUserWroteInTheThread() {
+        val spam = SpamFilter(spamSenders = listOf(SenderPattern("+15550102")))
+        val result = InboxClassifier.classify(
+            conversation("+15550102", "hello"), fakeDetector, 0.6f, fakeCategorizer, spam, sample("hello", wrote = true),
+        )
+        assertEquals(MessageCategory.Spam, result.category)
+    }
+
+    @Test
+    fun oneNewPromoDoesNotMoveAMostlyPersonalThread() {
+        val result = classify(
+            conversation("+15550103", "Big sale today"),
+            sample("Big sale today", "see you at 8", "ok thanks", "where are you"),
+        )
+        assertEquals(MessageCategory.Personal, result.category)
+    }
+
+    @Test
+    fun aRunOfPromosOutvotesOneOlderPersonalText() {
+        val result = classify(
+            conversation("+15550103", "Sale two"),
+            sample("Sale two", "Sale one", "Weekend sale", "hello"),
+        )
+        assertEquals(MessageCategory.Promotion, result.category)
+    }
+
+    @Test
+    fun newerMessagesWeighMore() {
+        // sale 5 + 3 = 8 against personal 4 + 2 = 6
+        val result = classify(conversation("SHOP", "Big sale"), sample("Big sale", "hi", "Sale", "bye"))
+        assertEquals(MessageCategory.Promotion, result.category)
+    }
+
+    @Test
+    fun aTieGoesToTheLatestMessage() {
+        // sale 5, personal 4 + 1, transaction 3 + 2: all five.
+        val result = classify(
+            conversation("SHOP", "Big sale"),
+            sample("Big sale", "hi", "Debited 1", "Debited 2", "hello"),
+        )
+        assertEquals(MessageCategory.Promotion, result.category)
+    }
+
+    @Test
+    fun onlyTheLatestMessageCanMakeAThreadSpam() {
+        val older = classify(
+            conversation("SHOP", "Sale"),
+            sample("Sale", "You WIN a prize", "You WIN again", "WIN"),
+        )
+        assertEquals(MessageCategory.Promotion, older.category)
+        val latest = classify(conversation("SHOP", "You WIN a prize"), sample("You WIN a prize", "Sale", "Sale"))
+        assertEquals(MessageCategory.Spam, latest.category)
+    }
+
+    @Test
+    fun aCodeInTheLatestMessageStillMakesAnUnknownSenderACodeThread() {
+        val result = classify(conversation("BANK", "Your code is 482913"), sample("Your code is 482913", "Debited 50"))
+        assertEquals(MessageCategory.Otp, result.category)
+        assertEquals("482913", result.code)
+    }
+
+    @Test
+    fun onlyFiveMessagesAreConsidered() {
+        seen.clear()
+        classify(conversation("SHOP", "Sale"), sample("Sale", "a", "b", "c", "d", "e", "f"))
+        // The snippet plus at most four older texts.
+        assertEquals(5, seen.size)
+    }
+
+    @Test
+    fun withoutASampleTheLatestMessageDecides() {
+        assertEquals(MessageCategory.Promotion, classify(conversation("SHOP", "Sale")).category)
+    }
+
+    @Test
+    fun cachePeekAndPutFollowTheLatestMessageAndRules() {
+        val cache = ClassificationCache()
+        val c = conversation("+15550101", "See you", threadId = 7, date = 100)
+        val rules = Any()
+        assertNull(cache.peek(c, rules))
+        cache.put(c, rules, Classification(null, MessageCategory.Personal))
+        assertEquals(MessageCategory.Personal, cache.peek(c, rules)?.category)
+        assertNull(cache.peek(c.copy(dateMillis = 200), rules))
+        assertNull(cache.peek(c, Any()))
     }
 }

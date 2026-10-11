@@ -353,6 +353,38 @@ object Fakes {
         )
     }
 
+    // Reactions: tapback texts fold onto their bubbles --------------------------------------
+
+    val reactionEntries: List<ConversationEntry> by lazy {
+        val out = Direction.Outgoing
+        entries(
+            listOf(
+                message("Are we still on for dinner at 8?", 50 * MINUTE),
+                message("Yes! Booked the corner table", 46 * MINUTE, out, MessageStatus.Delivered),
+                message("Liked \u201cYes! Booked the corner table\u201d", 44 * MINUTE),
+                message("Perfect. I'll bring the wine", 40 * MINUTE),
+                message("\uD83D\uDE02 to \u201cPerfect. I'll bring the wine\u201d", 38 * MINUTE, out, MessageStatus.Delivered),
+                message("Loved \u201cYes! Booked the corner table\u201d", 30 * MINUTE),
+                message("Emphasized \u201cSee you there, don't be late\u201d", 20 * MINUTE),
+            ),
+            oneToOneHeader,
+        )
+    }
+
+    val persianReactionEntries: List<ConversationEntry> by lazy {
+        val out = Direction.Outgoing
+        entries(
+            listOf(
+                message("سلام! فردا ساعت ۵ عصر کافه همیشگی؟", 3 * HOUR, address = "+989121230001"),
+                message("آره حتما! می‌بینمت", 3 * HOUR - MINUTE, out, MessageStatus.Delivered),
+                message("Liked \u201cآره حتما! می‌بینمت\u201d", 2 * HOUR, address = "+989121230001"),
+                message("Reacted \u2764\uFE0F to \u201cآره حتما! می‌بینمت\u201d", 100 * MINUTE, address = "+989121230001"),
+                message("Reacted \uD83D\uDE02 to \u201cسلام! فردا ساعت ۵ عصر کافه همیشگی؟\u201d", 90 * MINUTE, out, MessageStatus.Delivered),
+            ),
+            persianHeader,
+        )
+    }
+
     // Search --------------------------------------------------------------------------------
 
     /** A test picture: diagonal gradient with hard bands, so cropping and scaling are visible. */
