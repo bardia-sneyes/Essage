@@ -86,7 +86,7 @@ class SpamListsTest {
         }
 
         val db = database()
-        assertEquals(2, db.readableDatabase.version)
+        assertEquals(DataDatabase.VERSION, db.readableDatabase.version)
         db.readableDatabase.query("blocked_local", arrayOf("address"), null, null, null, null, null).use { c ->
             assertTrue(c.moveToFirst())
             assertEquals("SPAM-CO", c.getString(0))

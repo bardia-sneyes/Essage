@@ -15,7 +15,7 @@ internal const val TAG = "EssageData"
  * the spam lists.
  *
  * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
- * words seeded from [SpamDefaults].
+ * words seeded from [SpamDefaults]; 3 adds composer drafts and starred messages.
  */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
@@ -64,10 +64,44 @@ internal class DataDatabase(context: Context) :
         )
         db.execSQL("CREATE INDEX scheduled_due ON ${Scheduled.TABLE} (${Scheduled.STATE}, ${Scheduled.SEND_AT})")
         createSpamTables(db)
+        createMessageTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createSpamTables(db)
+        if (oldVersion < 3) createMessageTables(db)
+    }
+
+    /** Version 3: unsent composer text per conversation, and the user's starred messages. */
+    private fun createMessageTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${Drafts.TABLE} (
+                ${Drafts.ID} INTEGER PRIMARY KEY AUTOINCREMENT,
+                ${Drafts.THREAD_ID} INTEGER NOT NULL,
+                ${Drafts.KEY} TEXT NOT NULL,
+                ${Drafts.ADDRESSES} TEXT NOT NULL,
+                ${Drafts.TEXT} TEXT NOT NULL,
+                ${Drafts.UPDATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${Starred.TABLE} (
+                ${Starred.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${Starred.MESSAGE_ID} INTEGER NOT NULL,
+                ${Starred.IS_MMS} INTEGER NOT NULL,
+                ${Starred.THREAD_ID} INTEGER NOT NULL,
+                ${Starred.ADDRESS} TEXT NOT NULL,
+                ${Starred.TITLE} TEXT NOT NULL,
+                ${Starred.TEXT} TEXT NOT NULL,
+                ${Starred.OUTGOING} INTEGER NOT NULL,
+                ${Starred.DATE} INTEGER NOT NULL,
+                ${Starred.STARRED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     /** Version 2: the three spam lists, words seeded with the curated defaults. */
@@ -158,9 +192,33 @@ internal class DataDatabase(context: Context) :
         const val CREATED_AT = "created_at"
     }
 
+    object Drafts {
+        const val TABLE = "message_drafts"
+        const val ID = "_id"
+        const val THREAD_ID = "thread_id"
+        const val KEY = "participant_key"
+        const val ADDRESSES = "addresses"
+        const val TEXT = "body"
+        const val UPDATED_AT = "updated_at"
+    }
+
+    object Starred {
+        const val TABLE = "starred_messages"
+        const val KEY = "message_key"
+        const val MESSAGE_ID = "message_id"
+        const val IS_MMS = "is_mms"
+        const val THREAD_ID = "thread_id"
+        const val ADDRESS = "address"
+        const val TITLE = "title"
+        const val TEXT = "body"
+        const val OUTGOING = "outgoing"
+        const val DATE = "date"
+        const val STARRED_AT = "starred_at"
+    }
+
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 2
+        const val VERSION = 3
 
         /** Inserts every default word that is missing; returns how many were added. */
         fun seedSpamWords(db: SQLiteDatabase, now: Long): Int {

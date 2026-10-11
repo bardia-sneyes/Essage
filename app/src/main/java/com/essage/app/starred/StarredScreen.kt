@@ -1,0 +1,162 @@
+package com.essage.app.starred
+
+import android.util.Log
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.essageApp
+import com.essage.app.ui.GroupCard
+import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.MessageGlyph
+import com.essage.app.ui.MessageGlyphIcon
+import com.essage.app.ui.ScreenGutter
+import com.essage.app.util.TimeFormat
+import com.essage.core.data.StarredMessage
+import com.essage.core.designsystem.component.EmptyState
+import com.essage.core.designsystem.component.GlyphButton
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.Monogram
+import com.essage.core.designsystem.component.SkeletonRows
+import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+
+/** Every starred message, most recently starred first. A tap opens it in its conversation. */
+@Composable
+fun StarredScreen(
+    onBack: () -> Unit,
+    onOpenMessage: (StarredMessage) -> Unit,
+) {
+    val app = LocalContext.current.essageApp
+    val store = app.data.starred
+    val flow = remember(store) {
+        store.changes().catch { e ->
+            Log.w("Starred", "Could not read starred messages", e)
+            emit(emptyList())
+        }
+    }
+    val starred by flow.collectAsStateWithLifecycle(initialValue = null)
+    val scope = rememberCoroutineScope()
+    StarredContent(
+        starred = starred,
+        now = remember(starred) { System.currentTimeMillis() },
+        onBack = onBack,
+        onOpen = onOpenMessage,
+        onUnstar = { message ->
+            scope.launch {
+                try {
+                    store.unstar(listOf(message.key))
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.e("Starred", "Unstar failed", e)
+                }
+            }
+        },
+    )
+}
+
+/** The list as drawn from [starred] (null while loading). */
+@Composable
+internal fun StarredContent(
+    starred: List<StarredMessage>?,
+    now: Long,
+    onBack: () -> Unit,
+    onOpen: (StarredMessage) -> Unit,
+    onUnstar: (StarredMessage) -> Unit,
+) {
+    val spacing = EssageTheme.spacing
+    val gutter = Modifier.padding(horizontal = ScreenGutter)
+    LargeTitleScaffold(
+        title = "Starred",
+        subtitle = starred?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 message" else "${it.size} messages" },
+        onBack = onBack,
+    ) { stagger ->
+        when {
+            starred == null -> item(key = "loading") { SkeletonRows() }
+            starred.isEmpty() -> item(key = "empty") {
+                EmptyState(
+                    title = "Nothing starred yet",
+                    detail = "Long-press a message, then tap the star to keep it here",
+                    glyph = GlyphType.Sparkle,
+                    modifier = with(stagger) { Modifier.enter("empty", 1) }.padding(top = spacing.xl),
+                )
+            }
+            else -> item(key = "list") {
+                GroupCard(
+                    with(stagger) { Modifier.enter("list", 1) }
+                        .then(gutter)
+                        .padding(top = spacing.s)
+                        .animateContentSize(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion)),
+                ) {
+                    starred.forEachIndexed { index, message ->
+                        androidx.compose.runtime.key(message.key) {
+                            StarredRow(
+                                message = message,
+                                now = now,
+                                divider = index > 0,
+                                onClick = { onOpen(message) },
+                                onUnstar = { onUnstar(message) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarredRow(
+    message: StarredMessage,
+    now: Long,
+    divider: Boolean,
+    onClick: () -> Unit,
+    onUnstar: () -> Unit,
+) {
+    val colors = EssageTheme.colors
+    val type = EssageTheme.typography
+    val spacing = EssageTheme.spacing
+    com.essage.app.ui.CardRow(
+        title = if (message.outgoing) "You to ${message.title}" else message.title.ifEmpty { message.address },
+        subtitle = message.text.ifEmpty { "Attachment" },
+        subtitleMaxLines = 3,
+        subtitleColor = colors.content.copy(alpha = 0.82f),
+        divider = divider,
+        dividerInset = 72.dp,
+        onClick = onClick,
+        leading = { Monogram(name = message.title.ifEmpty { message.address }, size = 44.dp) },
+        trailing = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MessageGlyphIcon(MessageGlyph.StarFilled, size = 11.dp, color = colors.contentMuted)
+                    Text(
+                        text = TimeFormat.conversationTime(message.dateMillis, now),
+                        style = type.caption.copy(textDirection = TextDirection.ContentOrLtr),
+                        color = colors.contentMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+                GlyphButton(type = GlyphType.Close, label = "Unstar", onClick = onUnstar, size = 32.dp, bordered = false)
+            }
+        },
+    )
+}

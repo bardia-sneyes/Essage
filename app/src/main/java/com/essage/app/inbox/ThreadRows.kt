@@ -28,7 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -244,7 +249,7 @@ internal fun ConversationRow(
                     )
                 }
                 Text(
-                    text = TimeFormat.conversationTime(conversation.dateMillis, now),
+                    text = TimeFormat.conversationTime(item.sortMillis, now),
                     style = if (unread) type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold) else type.caption,
                     color = if (unread) colors.accentText else colors.contentMuted,
                 )
@@ -253,9 +258,19 @@ internal fun ConversationRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
+                val draft = item.draft
+                val draftLabel = SpanStyle(
+                    color = colors.content,
+                    fontFamily = type.fonts.semiBold,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
-                    // An MMS with only a picture has no text to preview.
-                    text = conversation.snippet.ifBlank { "Attachment" },
+                    // A draft stands in for the last message; an MMS with only a picture has no text to preview.
+                    text = if (draft != null) {
+                        remember(draft, draftLabel) { draftPreview(draft, draftLabel) }
+                    } else {
+                        AnnotatedString(conversation.snippet.ifBlank { "Attachment" })
+                    },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
                     color = if (unread) colors.content.copy(alpha = 0.86f) else colors.contentMuted,
                     maxLines = 1,
@@ -273,6 +288,13 @@ internal fun ConversationRow(
             }
         }
     }
+}
+
+/** "Draft: <text>" with the label emphasized; line breaks fold into spaces for the one-line preview. */
+internal fun draftPreview(draft: String, label: SpanStyle): AnnotatedString = buildAnnotatedString {
+    withStyle(label) { append("Draft:") }
+    append(' ')
+    append(draft.trim().replace(Regex("\\s+"), " "))
 }
 
 /** The code found in a thread's latest message, as a small gradient-edged pill. */

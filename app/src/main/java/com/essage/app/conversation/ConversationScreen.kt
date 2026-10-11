@@ -81,14 +81,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.ActiveConversation
 import com.essage.app.PendingShare
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
-import com.essage.app.ui.EssageDialog
 import com.essage.app.ui.SharedKeys
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedElement
@@ -97,8 +101,6 @@ import com.essage.app.util.SmsCounter
 import com.essage.app.util.TimeFormat
 import com.essage.app.util.copyPlain
 import com.essage.app.util.copySensitive
-import com.essage.core.designsystem.component.EssageButton
-import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.EssageTextField
@@ -138,6 +140,8 @@ fun ConversationScreen(
     searchQuery: String? = null,
     titleHint: String? = null,
     membersHint: Int = 0,
+    /** Opens the recipient picker with this text and media in the composer (Forward). */
+    onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -155,6 +159,9 @@ fun ConversationScreen(
             spam = app.data.spam,
             scheduler = app.data.scheduled,
             onThreadDeleted = app.notifier::cancelThread,
+            drafts = app.data.drafts,
+            starred = app.data.starred,
+            persistScope = app.appScope,
         )
     }
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -169,6 +176,8 @@ fun ConversationScreen(
     val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
     val replies by viewModel.replies.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val starredKeys by viewModel.starredKeys.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
     var canScheduleExact by remember { mutableStateOf(true) }
     var showMenu by remember { mutableStateOf(false) }
     var showMute by remember { mutableStateOf(false) }
@@ -178,7 +187,6 @@ fun ConversationScreen(
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
-    var selected by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     // Pending MMS expiry is judged against this; refreshed whenever the list changes.
     val now = remember(entries) { System.currentTimeMillis() }
@@ -226,6 +234,11 @@ fun ConversationScreen(
             viewModel.setVisible(false)
         }
     }
+
+    // The draft is saved when the thread is left and when the app goes to the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.persistDraft() }
+    DisposableEffect(viewModel) { onDispose { viewModel.persistDraft() } }
+    BackHandler(enabled = viewModel.selection.isActive) { viewModel.clearSelection() }
 
     LaunchedEffect(error) {
         val message = error ?: return@LaunchedEffect
@@ -313,6 +326,8 @@ fun ConversationScreen(
             now = now,
             searchQuery = searchQuery,
             flashKey = flashKey,
+            selection = viewModel.selection,
+            starredKeys = starredKeys,
         ),
         listState = listState,
         snackbar = snackbar,
@@ -338,8 +353,50 @@ fun ConversationScreen(
             onCancelScheduled = viewModel::cancelScheduled,
             onLongPressMessage = { message ->
                 haptics.longPress()
-                selected = message
+                viewModel.longPress(message)
             },
+            onToggleSelect = { message ->
+                haptics.tick()
+                viewModel.toggleSelected(message)
+            },
+            selection = SelectionActions(
+                onClose = viewModel::clearSelection,
+                onCopy = {
+                    val text = ForwardText.join(viewModel.selectedMessages())
+                    viewModel.clearSelection()
+                    if (text.isEmpty()) {
+                        scope.launch { snackbar.show("Nothing to copy") }
+                    } else {
+                        copyPlain(context, text)
+                        haptics.confirm()
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show("Copied") }
+                    }
+                },
+                onForward = {
+                    val picked = viewModel.selectedMessages()
+                    viewModel.clearSelection()
+                    val media = picked.flatMap { it.attachments }
+                        .map { OutgoingAttachment(it.uri.toUri(), it.contentType, it.name) }
+                    onForward(ForwardText.join(picked), media.take(ConversationViewModel.MAX_ATTACHMENTS))
+                },
+                onShare = {
+                    val picked = viewModel.selectedMessages()
+                    viewModel.clearSelection()
+                    val text = ForwardText.join(picked)
+                    val media = picked.flatMap { it.attachments }
+                    when {
+                        text.isNotEmpty() -> shareText(context, text)
+                        media.isNotEmpty() -> handOff(media.first(), share = true)
+                    }
+                },
+                onStar = viewModel::toggleStarSelected,
+                onDelete = { confirmDelete = true },
+                onDetails = {
+                    val message = viewModel.selectedMessages().singleOrNull()
+                    viewModel.clearSelection()
+                    if (message != null) viewModel.showDetails(message)
+                },
+            ),
             onRetry = viewModel::retry,
             onCopyCode = { code ->
                 copySensitive(context, code)
@@ -437,42 +494,46 @@ fun ConversationScreen(
         )
     }
 
-    selected?.let { message ->
-        EssageDialog(
-            title = if (message.isMms) "MMS" else "Message",
-            message = message.body.take(140).ifEmpty { null },
-            onDismiss = { selected = null },
-        ) {
-            EssageButton(
-                text = "Delete",
-                style = EssageButtonStyle.Outline,
-                onClick = {
-                    viewModel.delete(message)
-                    selected = null
-                },
+    if (confirmDelete) {
+        DeleteMessagesDialog(
+            count = viewModel.selection.count,
+            onConfirm = {
+                confirmDelete = false
+                haptics.confirm()
+                viewModel.deleteSelected()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+
+    viewModel.details?.let { (message, extra) ->
+        val rows = remember(message, extra, header, sims) {
+            MessageDetailRows.build(
+                message = message,
+                details = extra,
+                label = ConversationViewModel.senderLabels(header.recipients),
+                threadAddresses = header.addresses,
+                sims = sims,
             )
-            val firstMedia = message.attachments.firstOrNull()
-            if (firstMedia != null) {
-                EssageButton(
-                    text = "Share",
-                    style = EssageButtonStyle.Outline,
-                    onClick = {
-                        handOff(firstMedia, share = true)
-                        selected = null
-                    },
-                )
-            }
-            if (message.body.isNotEmpty()) {
-                EssageButton(
-                    text = "Copy",
-                    onClick = {
-                        copyPlain(context, message.body)
-                        haptics.confirm()
-                        selected = null
-                    },
-                )
-            }
         }
+        MessageDetailsSheet(
+            rows = rows,
+            preview = message.body.ifEmpty { null },
+            loading = extra == null,
+            onDismiss = viewModel::hideDetails,
+        )
+    }
+}
+
+/** Hands plain text to the system share sheet. */
+private fun shareText(context: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    try {
+        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Log.w("Conversation", "No app to share with", e)
     }
 }
 
@@ -500,6 +561,10 @@ internal data class ConversationViewState(
     val searchQuery: String?,
     /** The message briefly outlined in the accent (a search hit). */
     val flashKey: String?,
+    /** Messages picked by a long-press; empty when not selecting. */
+    val selection: MessageSelection = MessageSelection.None,
+    /** Keys of starred messages, for the star by their time. */
+    val starredKeys: Set<String> = emptySet(),
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
@@ -524,6 +589,10 @@ internal class ConversationActions(
     val onSend: () -> Unit,
     val onSchedule: () -> Unit,
     val onReply: (String) -> Unit,
+    /** A tap on a bubble while selecting. */
+    val onToggleSelect: (Message) -> Unit = {},
+    /** The selection bar's buttons; null keeps the normal header. */
+    val selection: SelectionActions? = null,
 )
 
 /**
@@ -654,6 +723,10 @@ internal fun ConversationContent(
                                 onOpenAttachment = actions.onOpenAttachment,
                                 onDownload = { actions.onDownload(entry.message) },
                                 onChip = actions.onChip,
+                                selectionMode = state.selection.isActive,
+                                selected = entry.key in state.selection,
+                                onToggleSelect = { actions.onToggleSelect(entry.message) },
+                                starred = entry.key in state.starredKeys,
                             )
                         }
                     }
@@ -679,25 +752,46 @@ internal fun ConversationContent(
                     drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 },
             ) {
-                BackTopBar(
-                    title = header.title.ifEmpty { "Conversation" },
-                    subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
-                    onBack = actions.onBack,
-                    background = Color.Transparent,
-                    actions = {
-                        GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
-                    },
-                    leading = {
-                        SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
-                            if (members > 1) {
-                                GroupMonogram(count = members, size = 40.dp, modifier = shared)
-                            } else {
-                                Monogram(name = header.title, size = 40.dp, modifier = shared)
-                            }
-                        }
-                    },
-                    titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
+                val selectionActions = actions.selection
+                val selecting = state.selection.isActive && selectionActions != null
+                val headerSwap by animateFloatAsState(
+                    targetValue = if (selecting) 1f else 0f,
+                    animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+                    label = "headerSwap",
                 )
+                Box {
+                    BackTopBar(
+                        title = header.title.ifEmpty { "Conversation" },
+                        subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
+                        onBack = actions.onBack,
+                        background = Color.Transparent,
+                        actions = {
+                            GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
+                        },
+                        leading = {
+                            SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
+                                if (members > 1) {
+                                    GroupMonogram(count = members, size = 40.dp, modifier = shared)
+                                } else {
+                                    Monogram(name = header.title, size = 40.dp, modifier = shared)
+                                }
+                            }
+                        },
+                        titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
+                        // Kept in place under the selection bar so the header keeps its height.
+                        modifier = Modifier
+                            .graphicsLayer { alpha = 1f - headerSwap }
+                            .then(if (selecting) Modifier.clearAndSetSemantics {} else Modifier),
+                    )
+                    if (selectionActions != null) {
+                        SelectionBarOverlay(
+                            selection = state.selection,
+                            starredKeys = state.starredKeys,
+                            actions = selectionActions,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                }
             }
             if (state.blocked) {
                 BlockedBanner(onUnblock = actions.onUnblock)

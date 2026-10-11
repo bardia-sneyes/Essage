@@ -1,0 +1,113 @@
+package com.essage.app.conversation
+
+import com.essage.app.util.ByteSize
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageDetails
+import com.essage.core.telephony.MessageStatus
+import com.essage.core.telephony.SimCard
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Messages picked in a conversation, by [ConversationEntries.keyOf]. Empty means selection mode
+ * is off. Pure and immutable; the view model holds the current value.
+ */
+data class MessageSelection(val keys: Set<String> = emptySet()) {
+    val isActive: Boolean get() = keys.isNotEmpty()
+    val count: Int get() = keys.size
+
+    operator fun contains(key: String): Boolean = key in keys
+
+    /** A long-press: starts selection mode with [key], or toggles it when already selecting. */
+    fun longPress(key: String): MessageSelection = if (isActive) toggle(key) else MessageSelection(setOf(key))
+
+    /** A tap while selecting adds or removes [key]; removing the last one ends selection mode. */
+    fun toggle(key: String): MessageSelection = MessageSelection(if (key in keys) keys - key else keys + key)
+
+    /** Drops keys whose messages are gone (deleted, or a failed copy replaced by a retry). */
+    fun retain(present: Set<String>): MessageSelection =
+        if (keys.all { it in present }) this else MessageSelection(keys.filterTo(LinkedHashSet()) { it in present })
+
+    /** The selected messages out of [messages], oldest first whatever order they were picked in. */
+    fun pick(messages: List<Message>): List<Message> =
+        messages.filter { ConversationEntries.keyOf(it) in keys }.sortedWith(compareBy({ it.dateMillis }, { it.isMms }, { it.id }))
+
+    companion object {
+        val None = MessageSelection()
+    }
+}
+
+/** Text of several messages put together for Copy, Share and Forward. */
+object ForwardText {
+
+    /**
+     * Bodies of [messages] in time order, one per line; media-only messages add nothing.
+     * A subject without a body stands in for it.
+     */
+    fun join(messages: List<Message>): String = messages
+        .sortedWith(compareBy({ it.dateMillis }, { it.isMms }, { it.id }))
+        .map { it.body.ifEmpty { it.subject.orEmpty() }.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+}
+
+/** One label / value line of the message details sheet. */
+data class DetailRow(val label: String, val value: String)
+
+/** The lines of the details sheet for one message. Pure, so the labels can be tested. */
+object MessageDetailRows {
+
+    fun build(
+        message: Message,
+        details: MessageDetails?,
+        /** Names addresses: the contact name, or the address itself. */
+        label: (String) -> String,
+        /** Every address of the thread, for "To" of outgoing messages. */
+        threadAddresses: List<String>,
+        sims: List<SimCard>,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): List<DetailRow> {
+        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", locale)
+        fun time(millis: Long): String = formatter.format(Instant.ofEpochMilli(millis).atZone(zone))
+        val outgoing = message.direction == Direction.Outgoing
+        val rows = ArrayList<DetailRow>()
+        rows += DetailRow("Type", if (message.isMms) "MMS" else "SMS")
+        if (outgoing) {
+            val to = details?.to?.takeIf { it.isNotEmpty() } ?: threadAddresses.ifEmpty { listOf(message.address) }
+            rows += DetailRow("To", to.filter { it.isNotBlank() }.joinToString(", ") { describe(it, label) })
+        } else {
+            rows += DetailRow("From", describe(message.address, label))
+            val others = details?.to.orEmpty()
+            if (others.size > 1) rows += DetailRow("To", others.joinToString(", ") { describe(it, label) })
+        }
+        val sent = details?.sentMillis ?: if (outgoing) message.dateMillis else null
+        if (sent != null) rows += DetailRow("Sent", time(sent))
+        if (!outgoing) rows += DetailRow("Received", time(details?.receivedMillis ?: message.dateMillis))
+        details?.deliveredMillis?.let { rows += DetailRow("Delivered", time(it)) }
+        val sim = sims.firstOrNull { it.subscriptionId == message.subscriptionId }
+        if (sim != null) rows += DetailRow("SIM", SimChoice.slotLabel(sim) + " · " + sim.label)
+        if (message.isMms) {
+            val size = details?.sizeBytes ?: message.pendingDownload?.sizeBytes
+            if (size != null && size > 0) rows += DetailRow("Size", ByteSize.format(size))
+        }
+        rows += DetailRow("Status", status(message.status))
+        return rows
+    }
+
+    private fun describe(address: String, label: (String) -> String): String {
+        val name = label(address)
+        return if (name == address || name.isBlank()) address else "$name ($address)"
+    }
+
+    fun status(status: MessageStatus): String = when (status) {
+        MessageStatus.Received -> "Received"
+        MessageStatus.Sending -> "Sending"
+        MessageStatus.Sent -> "Sent"
+        MessageStatus.Delivered -> "Delivered"
+        MessageStatus.Failed -> "Not sent"
+    }
+}

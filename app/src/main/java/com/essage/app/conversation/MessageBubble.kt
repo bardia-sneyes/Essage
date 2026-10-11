@@ -1,6 +1,19 @@
 package com.essage.app.conversation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +91,12 @@ internal fun MessageBubble(
     onDownload: () -> Unit,
     /** A chip under an incoming message was tapped (copy an amount, track a parcel...). */
     onChip: (ChipAction) -> Unit = {},
+    /** Messages are being picked: taps toggle this one instead of opening or retrying. */
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    /** Shows a small star by the time. */
+    starred: Boolean = false,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -110,134 +129,195 @@ internal fun MessageBubble(
         label = "bubbleFlash",
     )
     val shape = bubbleShape(outgoing, entry.startsRun, entry.endsRun)
+    val picked by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
+        label = "bubbleSelected",
+    )
+    val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
+    val tint = colors.content
 
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = if (entry.startsRun) spacing.s else 1.5.dp, bottom = if (entry.showMeta) spacing.xs else 1.5.dp),
-        horizontalAlignment = align,
-    ) {
-        Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = align) {
-            if (entry.sender != null) {
-                Text(
-                    text = entry.sender,
-                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                    color = colors.contentMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = spacing.m, bottom = spacing.xs),
-                )
+            .padding(top = if (entry.startsRun) spacing.s else 1.5.dp, bottom = if (entry.showMeta) spacing.xs else 1.5.dp)
+            .drawBehind {
+                if (picked > 0f) {
+                    drawRoundRect(
+                        color = tint.copy(alpha = 0.06f * picked.coerceIn(0f, 1f)),
+                        cornerRadius = CornerRadius(18.dp.toPx()),
+                    )
+                }
             }
-            val pending = message.pendingDownload
-            if (pending != null) {
-                PendingMmsBlock(pending = pending, now = now, onDownload = onDownload)
-            }
-            // A failed message retries from any of its parts.
-            val openOrRetry: (Attachment) -> Unit = { if (failed) onRetry() else onOpenAttachment(it) }
-            message.attachments.forEach { attachment ->
-                if (attachment.isImage) {
-                    ImageThumbnail(
-                        model = attachment.uri,
-                        description = attachment.name ?: "Picture",
-                        onClick = { openOrRetry(attachment) },
+            .then(
+                if (selectionMode) {
+                    Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleSelect,
                         onLongClick = onLongPress,
-                        modifier = Modifier.padding(bottom = spacing.xs),
+                        onClickLabel = if (selected) "Deselect" else "Select",
                     )
                 } else {
-                    Box(Modifier.padding(bottom = spacing.xs)) {
-                        AttachmentTile(
-                            attachment = attachment,
+                    Modifier
+                },
+            )
+            .semantics { if (selectionMode) this.selected = selected },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(
+            visible = selectionMode,
+            enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
+            exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
+        ) {
+            SelectionCheck(selected = selected, modifier = Modifier.padding(start = spacing.xs, end = spacing.s))
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .graphicsLayer {
+                    // A picked bubble settles in a touch, on a spring.
+                    val s = 1f - 0.03f * picked
+                    scaleX = s
+                    scaleY = s
+                },
+            horizontalAlignment = align,
+        ) {
+            Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = align) {
+                if (entry.sender != null) {
+                    Text(
+                        text = entry.sender,
+                        style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                        color = colors.contentMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = spacing.m, bottom = spacing.xs),
+                    )
+                }
+                val pending = message.pendingDownload
+                if (pending != null) {
+                    PendingMmsBlock(pending = pending, now = now, onDownload = onDownload)
+                }
+                // A failed message retries from any of its parts.
+                val openOrRetry: (Attachment) -> Unit = {
+                    when {
+                        selectionMode -> onToggleSelect()
+                        failed -> onRetry()
+                        else -> onOpenAttachment(it)
+                    }
+                }
+                message.attachments.forEach { attachment ->
+                    if (attachment.isImage) {
+                        ImageThumbnail(
+                            model = attachment.uri,
+                            description = attachment.name ?: "Picture",
                             onClick = { openOrRetry(attachment) },
                             onLongClick = onLongPress,
+                            modifier = Modifier.padding(bottom = spacing.xs),
                         )
-                    }
-                }
-            }
-            val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
-            // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
-            if (hasText || (pending == null && message.attachments.isEmpty())) {
-                val face = when {
-                    failed -> Modifier
-                        .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
-                        .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
-                    outgoing -> Modifier
-                        .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.14f else 0.08f)
-                        .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
-                    else -> Modifier
-                        .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)
-                        .background(colors.incoming, shape)
-                        .border(1.dp, colors.glassBorder, shape)
-                }
-                val ink = if (outgoing && !failed) colors.onAccent else colors.content
-                Box(
-                    Modifier
-                        .then(face)
-                        .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
-                        .clip(shape)
-                        .combinedClickable(
-                            onClick = { if (failed) onRetry() },
-                            onLongClick = onLongPress,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                ) {
-                    Column {
-                        val subject = message.subject
-                        if (!subject.isNullOrBlank()) {
-                            Text(text = subject, style = type.bodyStrong, color = ink)
-                        }
-                        if (message.body.isNotEmpty()) {
-                            Text(text = body, style = type.body, color = ink)
-                        }
-                    }
-                }
-            }
-            if (code != null || entry.chips.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.padding(top = spacing.s - spacing.xxs),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (code != null) {
-                        Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
-                    }
-                    entry.chips.forEach { chip ->
-                        Tag(text = chip.label, onClick = { onChip(chip) })
-                    }
-                }
-            }
-            if (entry.showMeta) {
-                // Flows: with large text the status drops to its own line whole instead of breaking.
-                FlowRow(
-                    Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = TimeFormat.clock(message.dateMillis),
-                        style = type.caption,
-                        color = colors.contentMuted,
-                    )
-                    val sim = simMarkers[message.subscriptionId]
-                    if (sim != null) {
-                        Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
-                    }
-                    val status = if (outgoing) statusLabel(message.status) else null
-                    if (status != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (message.status == MessageStatus.Delivered) {
-                                Glyph(GlyphType.Check, size = 13.dp, color = colors.accentText)
-                            }
-                            Text(
-                                text = status,
-                                style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                                color = when {
-                                    failed -> colors.danger
-                                    message.status == MessageStatus.Delivered -> colors.accentText
-                                    else -> colors.contentMuted
-                                },
+                    } else {
+                        Box(Modifier.padding(bottom = spacing.xs)) {
+                            AttachmentTile(
+                                attachment = attachment,
+                                onClick = { openOrRetry(attachment) },
+                                onLongClick = onLongPress,
                             )
                         }
                     }
+                }
+                val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
+                // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
+                if (hasText || (pending == null && message.attachments.isEmpty())) {
+                    val face = when {
+                        failed -> Modifier
+                            .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
+                            .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
+                        outgoing -> Modifier
+                            .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.14f else 0.08f)
+                            .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
+                        else -> Modifier
+                            .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)
+                            .background(colors.incoming, shape)
+                            .border(1.dp, colors.glassBorder, shape)
+                    }
+                    val ink = if (outgoing && !failed) colors.onAccent else colors.content
+                    Box(
+                        Modifier
+                            .then(face)
+                            .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
+                            .clip(shape)
+                            .combinedClickable(
+                                onClick = { if (selectionMode || failed) onRetryOrToggle() },
+                                onLongClick = onLongPress,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        Column {
+                            val subject = message.subject
+                            if (!subject.isNullOrBlank()) {
+                                Text(text = subject, style = type.bodyStrong, color = ink)
+                            }
+                            if (message.body.isNotEmpty()) {
+                                Text(text = body, style = type.body, color = ink)
+                            }
+                        }
+                    }
+                }
+                if (code != null || entry.chips.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = spacing.s - spacing.xxs),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (code != null) {
+                            Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
+                        }
+                        entry.chips.forEach { chip ->
+                            Tag(text = chip.label, onClick = { onChip(chip) })
+                        }
+                    }
+                }
+                if (entry.showMeta) {
+                    // Flows: with large text the status drops to its own line whole instead of breaking.
+                    FlowRow(
+                        Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = TimeFormat.clock(message.dateMillis),
+                            style = type.caption,
+                            color = colors.contentMuted,
+                        )
+                        if (starred) StarMark(Modifier.semantics { contentDescription = "Starred" })
+                        val sim = simMarkers[message.subscriptionId]
+                        if (sim != null) {
+                            Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
+                        }
+                        val status = if (outgoing) statusLabel(message.status) else null
+                        if (status != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (message.status == MessageStatus.Delivered) {
+                                    Glyph(GlyphType.Check, size = 13.dp, color = colors.accentText)
+                                }
+                                Text(
+                                    text = status,
+                                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                                    color = when {
+                                        failed -> colors.danger
+                                        message.status == MessageStatus.Delivered -> colors.accentText
+                                        else -> colors.contentMuted
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else if (starred) {
+                    StarMark(
+                        Modifier
+                            .padding(top = 3.dp, start = 6.dp, end = 6.dp)
+                            .semantics { contentDescription = "Starred" },
+                    )
                 }
             }
         }

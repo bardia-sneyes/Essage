@@ -34,6 +34,12 @@ class EssageData private constructor(context: Context) {
     /** Spam words, spam senders and the "not spam" list. */
     val spam: SpamLists get() = spamImpl
 
+    /** Unsent composer text per conversation. */
+    val drafts: Drafts = SqlDrafts(database)
+
+    /** Messages the user starred. */
+    val starred: StarredMessages = SqlStarredMessages(database)
+
     val scheduled: ScheduledMessages = AlarmScheduledMessages(appContext, database, telephony)
 
     val backup: Backup = ProviderBackup(appContext, prefsImpl, blockingImpl, spamImpl, telephony)

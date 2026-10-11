@@ -11,6 +11,8 @@ import com.essage.app.util.Addresses
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationPrefs
+import com.essage.core.data.Drafts
+import com.essage.core.data.StarredMessages
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.data.ScheduledMessages
 import com.essage.core.data.SpamLists
@@ -24,11 +26,15 @@ import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.AttachmentTooLargeException
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageDetails
 import com.essage.core.telephony.OutgoingAttachment
 import com.essage.core.telephony.Recipient
 import com.essage.core.telephony.SimCard
 import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +84,11 @@ class ConversationViewModel(
     private val scheduler: ScheduledMessages,
     /** Called after the thread was deleted (e.g. "block and delete"), to drop its notification. */
     private val onThreadDeleted: (Long) -> Unit = {},
+    /** Where the composer text is kept between visits; null keeps nothing. */
+    private val drafts: Drafts? = null,
+    private val starred: StarredMessages? = null,
+    /** Outlives this screen, so a draft saved on the way out is still written (the app scope). */
+    private val persistScope: CoroutineScope? = null,
 ) : ViewModel() {
     private val repository = telephony.repository
 
@@ -241,6 +252,30 @@ class ConversationViewModel(
     var draft by mutableStateOf(initialDraft.orEmpty())
         private set
 
+    /** The stored draft was read (or there was none to read); until then nothing is saved over it. */
+    private var draftLoaded = drafts == null || initialDraft != null
+
+    /** What the draft store holds for this thread as far as we know, to skip needless writes. */
+    private var savedDraft: String? = null
+    private var draftSave: Job? = null
+
+    /** Messages picked by a long-press; empty when not selecting. */
+    var selection by mutableStateOf(MessageSelection.None)
+        private set
+
+    /** The message whose details sheet is open, with what the provider added (null while loading). */
+    var details by mutableStateOf<Pair<Message, MessageDetails?>?>(null)
+        private set
+
+    /** Keys ([ConversationEntries.keyOf]) of every starred message. */
+    val starredKeys: StateFlow<Set<String>> = (starred?.changes() ?: flowOf(emptyList()))
+        .map<List<com.essage.core.data.StarredMessage>, Set<String>> { list -> list.mapTo(HashSet()) { it.key } }
+        .catch { e ->
+            Log.w(TAG, "Could not read starred messages", e)
+            emit(emptySet())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     /** Pictures and videos waiting in the composer. */
     var attachments by mutableStateOf(initialAttachments.take(MAX_ATTACHMENTS))
         private set
@@ -255,6 +290,13 @@ class ConversationViewModel(
     private val visible = MutableStateFlow(false)
 
     init {
+        if (!draftLoaded) viewModelScope.launch { loadDraft() }
+        // Selected messages that disappear (deleted, retried) leave the selection.
+        viewModelScope.launch {
+            messages.filterNotNull().collect { list ->
+                if (selection.isActive) selection = selection.retain(list.mapTo(HashSet()) { ConversationEntries.keyOf(it) })
+            }
+        }
         viewModelScope.launch { loadHeader() }
         viewModelScope.launch { refreshSims() }
         // Anything that arrives while the thread is on screen counts as read.
@@ -288,7 +330,135 @@ class ConversationViewModel(
 
     fun updateDraft(value: String) {
         draft = value
+        draftLoaded = true
+        // Saved once typing pauses; leaving the thread or the app saves at once.
+        draftSave?.cancel()
+        draftSave = viewModelScope.launch {
+            delay(DRAFT_DEBOUNCE_MILLIS)
+            persistDraft()
+        }
     }
+
+    /** Writes the composer text to the draft store now (blank text clears it). */
+    fun persistDraft() {
+        val store = drafts ?: return
+        if (!draftLoaded) return
+        draftSave?.cancel()
+        val text = draft
+        if (text == savedDraft || (savedDraft == null && text.isBlank())) return
+        savedDraft = text
+        val addresses = _header.value.addresses
+        (persistScope ?: viewModelScope).launch {
+            try {
+                store.save(threadId, addresses, text)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Could not save draft", e)
+            }
+        }
+    }
+
+    private suspend fun loadDraft() {
+        val store = drafts ?: return
+        try {
+            val stored = withContext(Dispatchers.IO) { store.find(threadId, fallbackAddresses) }
+            savedDraft = stored?.text
+            // Something typed (or a suggested reply taken) meanwhile wins over the stored text.
+            if (!draftLoaded && stored != null && draft.isEmpty()) draft = stored.text
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not read draft", e)
+        } finally {
+            draftLoaded = true
+        }
+    }
+
+    /** The composer was emptied by a send or a schedule: the stored draft goes too. */
+    private fun clearStoredDraft() {
+        draftSave?.cancel()
+        draftLoaded = true
+        savedDraft = ""
+        val store = drafts ?: return
+        val addresses = _header.value.addresses
+        (persistScope ?: viewModelScope).launch {
+            try {
+                store.clear(threadId, addresses)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Could not clear draft", e)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        persistDraft()
+    }
+
+    // region Selection
+
+    fun longPress(message: Message) {
+        selection = selection.longPress(ConversationEntries.keyOf(message))
+    }
+
+    fun toggleSelected(message: Message) {
+        selection = selection.toggle(ConversationEntries.keyOf(message))
+    }
+
+    fun clearSelection() {
+        selection = MessageSelection.None
+    }
+
+    /** The selected messages, oldest first. */
+    fun selectedMessages(): List<Message> = selection.pick(messages.value.orEmpty())
+
+    /** Stars the selection, or unstars it when every selected message is starred already. */
+    fun toggleStarSelected() {
+        val store = starred ?: return
+        val picked = selectedMessages()
+        val keys = starredKeys.value
+        val allStarred = picked.isNotEmpty() && picked.all { ConversationEntries.keyOf(it) in keys }
+        val title = _header.value.title
+        clearSelection()
+        launchWrite(if (allStarred) "Unstar" else "Star") {
+            if (allStarred) {
+                store.unstar(picked.map { ConversationEntries.keyOf(it) })
+                _notice.value = if (picked.size == 1) "Unstarred" else "Unstarred ${picked.size} messages"
+            } else {
+                store.star(picked.filter { ConversationEntries.keyOf(it) !in keys }, title)
+                _notice.value = if (picked.size == 1) "Starred" else "Starred ${picked.size} messages"
+            }
+        }
+    }
+
+    fun deleteSelected() {
+        val picked = selectedMessages()
+        clearSelection()
+        launchWrite("Delete") {
+            picked.forEach { repository.deleteMessage(it.id, it.isMms) }
+            starred?.unstar(picked.map { ConversationEntries.keyOf(it) })
+        }
+    }
+
+    /** Opens the details sheet of [message] and fills it in once the provider answers. */
+    fun showDetails(message: Message) {
+        details = message to null
+        viewModelScope.launch {
+            val extra = try {
+                repository.details(message)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Could not read message details", e)
+                null
+            }
+            if (details?.first == message) details = message to extra
+        }
+    }
+
+    fun hideDetails() {
+        details = null
+    }
+
+    // endregion
 
     fun clearError() {
         _error.value = null
@@ -304,7 +474,7 @@ class ConversationViewModel(
 
     /** Fills the composer with a suggested reply; the user still decides to send it. */
     fun useReply(text: String) {
-        draft = text
+        updateDraft(text)
     }
 
     fun mute(duration: MuteDuration) {
@@ -376,6 +546,7 @@ class ConversationViewModel(
         val subscription = subscriptionId.value
         draft = ""
         attachments = emptyList()
+        clearStoredDraft()
         viewModelScope.launch {
             try {
                 val message = scheduler.schedule(addresses, body, sendAtMillis, media, subscription)
@@ -383,7 +554,7 @@ class ConversationViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Schedule failed", e)
-                if (draft.isEmpty()) draft = body
+                if (draft.isEmpty()) updateDraft(body)
                 if (attachments.isEmpty()) attachments = media
                 _error.value = "Couldn't schedule. ${e.message.orEmpty()}".trim()
             }
@@ -459,6 +630,7 @@ class ConversationViewModel(
         val mms = sendsAsMms
         draft = ""
         attachments = emptyList()
+        clearStoredDraft()
         viewModelScope.launch {
             try {
                 if (mms) {
@@ -470,7 +642,7 @@ class ConversationViewModel(
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Send failed", e)
                 // Give the message back so nothing typed or picked is lost.
-                if (draft.isEmpty()) draft = body
+                if (draft.isEmpty()) updateDraft(body)
                 if (attachments.isEmpty()) attachments = media
                 _error.value = sendError(e)
             }
@@ -516,6 +688,7 @@ class ConversationViewModel(
         viewModelScope.launch {
             try {
                 repository.deleteMessage(message.id, message.isMms)
+                starred?.unstar(listOf(ConversationEntries.keyOf(message)))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Delete failed", e)
@@ -560,6 +733,7 @@ class ConversationViewModel(
         /** What the composer accepts per message; carriers cap the total size anyway. */
         const val MAX_ATTACHMENTS = 5
         const val MAX_REPLIES = 3
+        const val DRAFT_DEBOUNCE_MILLIS = 600L
         private const val TAG = "Conversation"
 
         /**

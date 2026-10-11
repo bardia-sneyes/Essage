@@ -59,6 +59,8 @@ fun SettingsScreen(
     onOpenScheduled: () -> Unit,
     /** Opens the spam filter lists; the row stays hidden until this is wired up. */
     onOpenSpamFilters: (() -> Unit)? = null,
+    /** Opens the starred messages; the row stays hidden until this is wired up. */
+    onOpenStarred: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -93,6 +95,7 @@ fun SettingsScreen(
         onOpenBlocked = onOpenBlocked,
         onOpenScheduled = onOpenScheduled,
         onOpenSpamFilters = onOpenSpamFilters,
+        onOpenStarred = onOpenStarred,
         onAllowOverlay = { openOverlaySettings(context) },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
@@ -126,6 +129,8 @@ internal fun SettingsContent(
     backupSection: @Composable () -> Unit,
     /** Spam filter lists: a row in "Privacy & later", shown once a screen is wired up. */
     onOpenSpamFilters: (() -> Unit)? = null,
+    /** Starred messages: a row in "Messages", shown once a screen is wired up. */
+    onOpenStarred: (() -> Unit)? = null,
 ) {
     val spacing = EssageTheme.spacing
     LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
@@ -238,6 +243,16 @@ internal fun SettingsContent(
                         onCheckedChange = { on -> onUpdate { it.copy(autoDownloadMms = on) } },
                         divider = true,
                     )
+                    if (onOpenStarred != null) {
+                        CardRow(
+                            title = "Starred messages",
+                            subtitle = "Texts you starred to keep at hand",
+                            leading = { IconTile(GlyphType.Sparkle, hue = 0.3f) },
+                            trailing = { Chevron() },
+                            onClick = onOpenStarred,
+                            divider = true,
+                        )
+                    }
                     if (sims.size > 1) {
                         CardRow(
                             title = "Default SIM",

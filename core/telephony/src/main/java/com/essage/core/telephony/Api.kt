@@ -82,6 +82,20 @@ data class PendingMms(
     val downloading: Boolean,
 )
 
+/** Extra facts about one message for its details sheet; null fields are unknown. */
+data class MessageDetails(
+    /** When the sender's phone sent it (incoming), or when it went out (outgoing). */
+    val sentMillis: Long? = null,
+    /** When it reached this phone; incoming only. */
+    val receivedMillis: Long? = null,
+    /** When the recipient got it, when a delivery report said so. */
+    val deliveredMillis: Long? = null,
+    /** Size of an MMS as the provider records it. */
+    val sizeBytes: Long? = null,
+    /** Everyone an MMS went to (or, for an incoming group MMS, the other recipients). */
+    val to: List<String> = emptyList(),
+)
+
 /** A message whose text matched a search, with the display title of its thread. */
 data class SearchHit(
     val threadId: Long,
@@ -119,6 +133,9 @@ interface MessagesRepository {
 
     /** Flags the newest incoming message of a thread as unread again. */
     suspend fun markThreadUnread(threadId: Long) {}
+
+    /** Sent / received times, size and recipients of one message, or null when it is gone. */
+    suspend fun details(message: Message): MessageDetails? = null
 }
 
 interface SmsSender {

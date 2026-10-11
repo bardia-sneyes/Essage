@@ -31,8 +31,15 @@ data class InboxItem(
     val category: MessageCategory,
     val isPinned: Boolean = false,
     val isMuted: Boolean = false,
+    /** Unsent composer text of this thread; the row shows it in place of the last message. */
+    val draft: String? = null,
+    /** When [draft] was last edited. */
+    val draftMillis: Long? = null,
 ) {
     val threadId: Long get() = conversation.threadId
+
+    /** Where the row sorts and the time it shows: the latest message, or a newer draft. */
+    val sortMillis: Long get() = maxOf(conversation.dateMillis, draftMillis ?: Long.MIN_VALUE)
     val isSpam: Boolean get() = category == MessageCategory.Spam
     val addresses: List<String> get() = conversation.recipients.map { it.address }
 }
