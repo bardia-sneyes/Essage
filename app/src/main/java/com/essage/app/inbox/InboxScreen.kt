@@ -86,7 +86,7 @@ internal fun inboxViewModel(): InboxViewModel {
             prefs = app.data.conversations,
             spam = app.data.spam,
             commitScope = app.appScope,
-            onThreadDeleted = app.notifier::cancelThread,
+            onThreadDeleted = app.notifier::onThreadDeleted,
         )
     }
 }

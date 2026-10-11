@@ -37,10 +37,21 @@ private val AvatarGradients = listOf(
 
 /** The gradient an avatar for [name] is filled with. */
 fun avatarBrush(name: String): Brush {
-    val key = name.trim().lowercase()
-    val (start, end) = AvatarGradients[Math.floorMod(key.hashCode(), AvatarGradients.size)]
+    val (start, end) = avatarGradient(name)
     return Brush.linearGradient(listOf(start, end))
 }
+
+/**
+ * The two stops of [name]'s avatar gradient, for drawing it outside Compose (e.g. a notification
+ * icon). A bare number gets the neutral "#" gradient, like [Monogram].
+ */
+fun avatarGradient(name: String): Pair<Color, Color> {
+    if (initialsOf(name) == "#") return NumberGradient
+    val key = name.trim().lowercase()
+    return AvatarGradients[Math.floorMod(key.hashCode(), AvatarGradients.size)]
+}
+
+private val NumberGradient = Color(0xFF34363B) to Color(0xFF1A1B1E)
 
 /**
  * A round stand-in for a contact photo: up to two initials, or # for a bare number, on a
@@ -56,7 +67,7 @@ fun Monogram(
     val colors = EssageTheme.colors
     val initials = remember(name) { initialsOf(name) }
     val fill = remember(name, initials) {
-        if (initials == "#") Brush.linearGradient(listOf(Color(0xFF34363B), Color(0xFF1A1B1E))) else avatarBrush(name)
+        if (initials == "#") Brush.linearGradient(NumberGradient.toList()) else avatarBrush(name)
     }
     val ring = if (accent) {
         Modifier.border(2.dp, colors.brand, CircleShape).padding(3.dp)
@@ -91,7 +102,8 @@ fun Monogram(
 
 private const val INITIALS_RATIO = 17f / 44f
 
-internal fun initialsOf(name: String): String {
+/** Up to two initials of [name], or # when it does not start with a letter (a bare number). */
+fun initialsOf(name: String): String {
     val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val first = words.firstOrNull()?.firstOrNull() ?: return "#"
     if (!first.isLetter()) return "#"

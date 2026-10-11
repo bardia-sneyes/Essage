@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
 
 /**
  * WAP_PUSH_DELIVER for MMS: stores the notification and starts the download. The downloaded
- * message comes back through Telephony.incomingListener (see EssageApp).
+ * message comes back through Telephony.incomingListener (see EssageApp). With auto-download off
+ * the user gets a "Picture message from X" notification to download it from instead.
  */
 class MmsWapPushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,7 +25,9 @@ class MmsWapPushReceiver : BroadcastReceiver() {
                     Log.i(TAG, "Dropped MMS from a blocked sender")
                     return@launch
                 }
-                app.telephony.incomingMms.process(intent)
+                // With auto-download off the MMS waits on the carrier; offer it in a notification.
+                val waiting = app.telephony.incomingMms.process(intent)
+                if (waiting != null) app.incomingHandler.handleWaitingMms(waiting)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to handle MMS notification", e)
             } finally {

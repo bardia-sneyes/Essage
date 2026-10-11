@@ -9,21 +9,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import androidx.core.content.LocusIdCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.essage.app.MainActivity
 import com.essage.app.R
+import com.essage.app.util.ByteSize
 import com.essage.core.telephony.IncomingSms
+import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 
 /** Builds and posts every notification Essage shows. Safe to call from any thread. */
 class Notifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
     private val me: Person = Person.Builder().setName("You").setKey("self").build()
+
+    /** Shortcuts, per-thread channels and bubbles that make threads system "conversations". */
+    val conversations = ConversationShortcuts(context)
 
     fun createChannels() {
         val messages = NotificationChannelCompat.Builder(CHANNEL_MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
@@ -46,10 +54,18 @@ class Notifier(private val context: Context) {
 
     /** Adds [sms] to its thread's MessagingStyle notification, creating it if needed. */
     fun showMessage(sms: IncomingSms, sender: Recipient) {
-        val person = Person.Builder().setName(sender.label).setKey(sms.address).build()
+        val icon = ConversationAvatar.icon(context, sender.label)
+        val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
         style.addMessage(previewText(sms), sms.dateMillis, person)
-        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, sender.label, style, alert = true))
+        // A new message is one of the two moments the shortcut is refreshed (rate limits).
+        conversations.publish(sms.threadId, sender.label, sms.address, icon)
+        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, sender.label, style, alert = true, icon = icon))
+    }
+
+    /** After the user sent something in [threadId]: refresh its shortcut so it ranks as recent. */
+    fun publishConversation(threadId: Long, label: String, address: String?) {
+        conversations.publish(threadId, label, address)
     }
 
     private fun previewText(sms: IncomingSms): String = when {
@@ -63,7 +79,39 @@ class Notifier(private val context: Context) {
         val style = existingStyle(threadId) ?: return
         val text = if (failed) "Not sent: $body" else body
         style.addMessage(text, System.currentTimeMillis(), null as Person?)
-        post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false))
+        val icon = ConversationAvatar.icon(context, label)
+        if (!failed) conversations.publish(threadId, label, address, icon)
+        post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false, icon = icon))
+    }
+
+    /**
+     * An MMS waiting on the carrier because auto-download is off: "Picture message from X",
+     * tap (or Download) fetches it. The downloaded message then notifies like any other.
+     */
+    fun showWaitingMms(mms: WaitingMms, sender: Recipient) {
+        val download = downloadMms(mms)
+        val detail = buildString {
+            append("Tap to download")
+            if (mms.sizeBytes > 0) append(" · ").append(ByteSize.format(mms.sizeBytes))
+        }
+        val notification = NotificationCompat.Builder(context, conversations.channelFor(mms.threadId))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(sender.label), largeIconPx()))
+            .setContentTitle("Picture message from ${sender.label}")
+            .setContentText(mms.subject?.takeIf { it.isNotBlank() }?.let { "$it · $detail" } ?: detail)
+            .setWhen(mms.dateMillis)
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(download)
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Download", download)
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
+            .build()
+        post(ConversationIds.pendingMmsTag(mms.threadId), mms.messageId.toInt(), notification)
     }
 
     /**
@@ -110,9 +158,39 @@ class Notifier(private val context: Context) {
         post(TAG_CODE, id, builder.build())
     }
 
+    /**
+     * The thread is on screen: its notifications are read. A bubbled one stays, because cancelling
+     * it would also close the bubble the user may be reading it in.
+     */
     fun cancelThread(threadId: Long) {
-        manager.cancel(TAG_THREAD, threadId.toInt())
+        val active = activeNotifications()
+        val bubbled = active.any {
+            it.tag == TAG_THREAD && it.id == threadId.toInt() &&
+                it.notification.flags and Notification.FLAG_BUBBLE != 0
+        }
+        if (!bubbled) manager.cancel(TAG_THREAD, threadId.toInt())
+        cancelWaitingMms(threadId, active)
     }
+
+    /** A thread was deleted: its notifications, bubble, shortcut and own channel all go. */
+    fun onThreadDeleted(threadId: Long) {
+        manager.cancel(TAG_THREAD, threadId.toInt())
+        cancelWaitingMms(threadId, activeNotifications())
+        conversations.remove(threadId)
+    }
+
+    private fun cancelWaitingMms(threadId: Long, active: List<StatusBarNotification>) {
+        val tag = ConversationIds.pendingMmsTag(threadId)
+        active.filter { it.tag == tag }.forEach { manager.cancel(tag, it.id) }
+    }
+
+    private fun activeNotifications(): List<StatusBarNotification> {
+        val system = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        return runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())
+    }
+
+    private fun largeIconPx(): Int =
+        (LARGE_ICON_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
     fun cancel(tag: String, id: Int) {
         manager.cancel(tag, id)
@@ -124,6 +202,7 @@ class Notifier(private val context: Context) {
         label: String,
         style: NotificationCompat.MessagingStyle,
         alert: Boolean,
+        icon: IconCompat,
     ): Notification {
         val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel("Reply").build()
         val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Reply", quickReply(threadId, address, label))
@@ -136,9 +215,17 @@ class Notifier(private val context: Context) {
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
             .build()
-        return NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val shortcutId = ConversationIds.shortcutId(threadId)
+        // The user turns the bubble on or off per conversation in the system; this only offers it.
+        val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent(threadId), icon)
+            .setDesiredHeight(BUBBLE_HEIGHT_DP)
+            .build()
+        return NotificationCompat.Builder(context, conversations.channelFor(threadId))
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
+            .setShortcutId(shortcutId)
+            .setLocusId(LocusIdCompat(shortcutId))
+            .setBubbleMetadata(bubble)
             .setContentTitle(label)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -153,9 +240,7 @@ class Notifier(private val context: Context) {
     }
 
     private fun existingStyle(threadId: Long): NotificationCompat.MessagingStyle? {
-        val system = context.getSystemService(NotificationManager::class.java) ?: return null
-        val active = runCatching { system.activeNotifications }.getOrNull() ?: return null
-        val match = active.firstOrNull { it.tag == TAG_THREAD && it.id == threadId.toInt() } ?: return null
+        val match = activeNotifications().firstOrNull { it.tag == TAG_THREAD && it.id == threadId.toInt() } ?: return null
         return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(match.notification)
     }
 
@@ -173,6 +258,30 @@ class Notifier(private val context: Context) {
         return PendingIntent.getActivity(
             context,
             threadId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun bubbleIntent(threadId: Long): PendingIntent =
+        // Mutable: the system adds the bubble's own launch state to it.
+        PendingIntent.getActivity(
+            context,
+            threadId.toInt(),
+            conversations.bubbleIntent(threadId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+
+    private fun downloadMms(mms: WaitingMms): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(NotificationActionReceiver.ACTION_DOWNLOAD_MMS)
+            .putExtra(EXTRA_MESSAGE_ID, mms.messageId)
+            .putExtra(EXTRA_THREAD_ID, mms.threadId)
+            .putExtra(EXTRA_TAG, ConversationIds.pendingMmsTag(mms.threadId))
+            .putExtra(EXTRA_ID, mms.messageId.toInt())
+        return PendingIntent.getBroadcast(
+            context,
+            "mms:${mms.messageId}:download".hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -235,6 +344,10 @@ class Notifier(private val context: Context) {
         const val EXTRA_CODE = "com.essage.extra.CODE"
         const val EXTRA_TAG = "com.essage.extra.TAG"
         const val EXTRA_ID = "com.essage.extra.ID"
+        const val EXTRA_MESSAGE_ID = "com.essage.extra.MESSAGE_ID"
+
+        private const val BUBBLE_HEIGHT_DP = 600
+        private const val LARGE_ICON_DP = 64
 
         private const val CODE_TIMEOUT_MS = 15 * 60 * 1000L
     }

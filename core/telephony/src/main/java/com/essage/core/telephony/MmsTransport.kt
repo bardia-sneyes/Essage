@@ -64,8 +64,8 @@ internal class MmsTransport(
 
     // region Incoming
 
-    override fun process(intent: Intent) {
-        val data = intent.getByteArrayExtra(EXTRA_PDU_DATA) ?: return
+    override fun process(intent: Intent): WaitingMms? {
+        val data = intent.getByteArrayExtra(EXTRA_PDU_DATA) ?: return null
         val subscriptionId = intent.getIntExtra(
             SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
             intent.getIntExtra(LEGACY_SUBSCRIPTION_EXTRA, -1),
@@ -74,16 +74,29 @@ internal class MmsTransport(
             MmsPdu.parse(data)
         } catch (e: MmsParseException) {
             Log.w(TAG, "Unreadable WAP push PDU", e)
-            return
+            return null
         }
         when (pdu) {
             is NotificationInd -> {
-                val stored = store.insertNotification(pdu, subscriptionId) ?: return
-                if (options.autoDownloadMms) startDownload(stored)
+                val stored = store.insertNotification(pdu, subscriptionId) ?: return null
+                if (options.autoDownloadMms) {
+                    startDownload(stored)
+                    return null
+                }
+                return WaitingMms(
+                    messageId = stored.rowId,
+                    threadId = stored.threadId,
+                    address = stored.from,
+                    subject = pdu.subject,
+                    sizeBytes = pdu.messageSize,
+                    subscriptionId = stored.subscriptionId,
+                    dateMillis = System.currentTimeMillis(),
+                )
             }
             is DeliveryInd -> store.applyDeliveryReport(pdu)
             else -> Log.i(TAG, "Ignoring WAP push ${pdu::class.simpleName}")
         }
+        return null
     }
 
     override suspend fun download(messageId: Long) {

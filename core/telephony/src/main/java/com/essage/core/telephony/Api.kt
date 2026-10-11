@@ -200,13 +200,28 @@ fun interface IncomingListener {
     suspend fun onIncoming(message: IncomingSms)
 }
 
+/**
+ * An incoming MMS the carrier announced but that was not downloaded, because auto-download is
+ * off. [messageId] is what [MmsSender.download] takes.
+ */
+data class WaitingMms(
+    val messageId: Long,
+    val threadId: Long,
+    val address: String,
+    val subject: String?,
+    val sizeBytes: Long,
+    val subscriptionId: Int,
+    val dateMillis: Long,
+)
+
 interface IncomingMmsProcessor {
     /**
      * Handles a WAP_PUSH_DELIVER broadcast: stores the MMS notification and starts the
      * download (when auto-download is on). The finished message reaches [Telephony.incomingListener].
+     * Returns the stored notification when it waits for the user to download it, else null.
      * Blocking; call from the receiver with goAsync().
      */
-    fun process(intent: Intent)
+    fun process(intent: Intent): WaitingMms?
 }
 
 interface IncomingSmsProcessor {
