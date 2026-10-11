@@ -38,6 +38,12 @@ class EssageData private constructor(context: Context) {
     /** What the user said about each sender's one-time codes. */
     val otpRules: OtpSenderRules get() = otpRulesImpl
 
+    /** Unsent composer text per conversation. */
+    val drafts: Drafts = SqlDrafts(database)
+
+    /** Messages the user starred. */
+    val starred: StarredMessages = SqlStarredMessages(database)
+
     val scheduled: ScheduledMessages = AlarmScheduledMessages(appContext, database, telephony)
 
     val backup: Backup = ProviderBackup(appContext, prefsImpl, blockingImpl, spamImpl, telephony)

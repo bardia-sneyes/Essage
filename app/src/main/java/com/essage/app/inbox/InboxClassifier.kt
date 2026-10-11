@@ -31,8 +31,15 @@ data class InboxItem(
     val category: MessageCategory,
     val isPinned: Boolean = false,
     val isMuted: Boolean = false,
+    /** Unsent composer text of this thread; the row shows it in place of the last message. */
+    val draft: String? = null,
+    /** When [draft] was last edited. */
+    val draftMillis: Long? = null,
 ) {
     val threadId: Long get() = conversation.threadId
+
+    /** Where the row sorts and the time it shows: the latest message, or a newer draft. */
+    val sortMillis: Long get() = maxOf(conversation.dateMillis, draftMillis ?: Long.MIN_VALUE)
     val isSpam: Boolean get() = category == MessageCategory.Spam
     val addresses: List<String> get() = conversation.recipients.map { it.address }
 }
@@ -77,11 +84,12 @@ object InboxClassifier {
     /**
      * Whether [item] belongs under [filter]. "All" hides likely spam unless the user pinned it
      * (a pin is an explicit "this matters"). With [hideCodes] it also leaves out threads whose
-     * latest message is a one-time code (again unless pinned); they still show under Codes.
+     * latest message is a one-time code (again unless pinned or holding a draft); they still show
+     * under Codes.
      */
     fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when (filter.category) {
         null -> (!item.isSpam || item.isPinned) &&
-            !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned)
+            !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned && item.draft == null)
         else -> item.category == filter.category
     }
 

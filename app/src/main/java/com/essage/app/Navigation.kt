@@ -40,6 +40,8 @@ import com.essage.app.settings.BlockedScreen
 import com.essage.app.settings.ScheduledScreen
 import com.essage.app.settings.SettingsScreen
 import com.essage.app.settings.SpamFiltersScreen
+import com.essage.app.starred.StarredScreen
+import com.essage.core.data.StarredMessages
 import com.essage.app.ui.LocalNavAnimatedScope
 import com.essage.app.ui.LocalSharedTransitionScope
 import com.essage.core.designsystem.theme.EssageMotion
@@ -60,6 +62,7 @@ object Routes {
     const val BLOCKED = "settings/blocked"
     const val SCHEDULED = "settings/scheduled"
     const val SPAM_FILTERS = "settings/spam"
+    const val STARRED = "starred"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
@@ -145,6 +148,8 @@ private fun NavHostController.openConversation(conversation: Conversation) {
     navigate(
         Routes.conversation(
             threadId = conversation.threadId,
+            // A fallback for a thread the provider can't describe (a draft to a number never texted).
+            addresses = if (conversation.snippet.isEmpty()) conversation.recipients.map { it.address } else emptyList(),
             title = conversation.title,
             members = conversation.recipients.size,
         ),
@@ -197,6 +202,11 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
             onBack = { nav.popBackStack() },
+            onForward = { text, attachments ->
+                // Always replace what was parked before, like a share from another app.
+                PendingShare.put(attachments)
+                nav.navigate(Routes.newMessage(text.ifEmpty { null }, shared = attachments.isNotEmpty()))
+            },
         )
     }
     screen(
@@ -235,6 +245,22 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
             onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
             onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
+            onOpenStarred = { nav.navigate(Routes.STARRED) },
+        )
+    }
+    screen(Routes.STARRED) {
+        StarredScreen(
+            onBack = { nav.popBackStack() },
+            onOpenMessage = { message ->
+                nav.navigate(
+                    Routes.conversation(
+                        threadId = message.threadId,
+                        addresses = listOf(message.address).filter { it.isNotBlank() },
+                        focus = StarredMessages.keyOf(message.messageId, message.isMms),
+                        title = message.title.ifEmpty { null },
+                    ),
+                )
+            },
         )
     }
     screen(Routes.BLOCKED) {

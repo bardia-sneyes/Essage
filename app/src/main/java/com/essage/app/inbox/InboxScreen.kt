@@ -90,6 +90,7 @@ internal fun inboxViewModel(): InboxViewModel {
             hideCodes = app.settings.settings.map { it.otpHideFromInbox },
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::onThreadDeleted,
+            drafts = app.data.drafts,
         )
     }
 }
@@ -110,7 +111,7 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
             // Leaving the screen cancels it, and a cancelled window commits like an expired one.
             delete = { item ->
                 val threadId = item.threadId
-                viewModel.requestDelete(threadId)
+                viewModel.requestDelete(item)
                 scope.launch {
                     var undone = false
                     try {

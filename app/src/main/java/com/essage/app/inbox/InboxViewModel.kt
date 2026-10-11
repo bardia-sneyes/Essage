@@ -7,12 +7,15 @@ import com.essage.core.data.ConversationItem
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.OtpRuleSet
 import com.essage.core.data.OtpSenderRules
+import com.essage.core.data.Draft
+import com.essage.core.data.Drafts
 import com.essage.core.data.SpamLists
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.MessagesRepository
+import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +25,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -66,6 +69,8 @@ class InboxViewModel(
     private val hideCodes: Flow<Boolean> = flowOf(false),
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
+    /** Unsent drafts, shown on their rows; null shows none. */
+    private val drafts: Drafts? = null,
 ) : ViewModel() {
     private val selectedFilter = MutableStateFlow(InboxFilter.All)
 
@@ -117,11 +122,43 @@ class InboxViewModel(
             emit(Classified(emptyList(), emptyList(), emptyList()))
         }
 
+    /** Contact names of draft recipients, for rows of drafts to numbers never texted. */
+    private val draftLabels = HashMap<String, Recipient>()
+
+    private val draftList = (drafts?.changes() ?: flowOf(emptyList()))
+        .map { list ->
+            list.flatMap { it.addresses }.distinct().forEach { address ->
+                if (address !in draftLabels) {
+                    draftLabels[address] = try {
+                        repository.recipient(address)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Recipient(address, null, null)
+                    }
+                }
+            }
+            list
+        }
+        .catch { e ->
+            Log.w(TAG, "Could not read drafts", e)
+            emit(emptyList<Draft>())
+        }
+
+    private val withDrafts = combine(classified, draftList) { lists, list ->
+        val listed = lists.pinned + lists.inbox + lists.archived
+        val orphans = InboxDrafts.orphans(list, listed) { draftLabels[it] ?: Recipient(it, null, null) }
+        Classified(
+            pinned = InboxDrafts.attach(lists.pinned, list, resort = false),
+            inbox = InboxDrafts.attach(lists.inbox + orphans, list, resort = true),
+            archived = InboxDrafts.attach(lists.archived, list, resort = false),
+        )
+    }
+
     private val hidden = combine(pendingDeletes, deleted, archiving, unarchiving) { pending, gone, toArchive, fromArchive ->
         Hidden(pending + gone, toArchive, fromArchive)
     }
 
-    val state: StateFlow<InboxUiState> = combine(combine(classified, hideCodes.distinctUntilChanged(), ::Pair), selectedFilter, hidden) { (lists, hideOtp), selected, hide ->
+    val state: StateFlow<InboxUiState> = combine(combine(withDrafts, hideCodes.distinctUntilChanged(), ::Pair), selectedFilter, hidden) { (lists, hideOtp), selected, hide ->
         forgetSettled(lists)
         val pinned = lists.pinned.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val inbox = lists.inbox.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
@@ -202,7 +239,17 @@ class InboxViewModel(
         pendingDeletes.update { it + threadId }
     }
 
+    /** Addresses of threads waiting on undo, so their draft goes with them. */
+    private val pendingAddresses = java.util.concurrent.ConcurrentHashMap<Long, List<String>>()
+
+    /** [requestDelete] that also forgets the thread's draft when the delete goes through. */
+    fun requestDelete(item: InboxItem) {
+        pendingAddresses[item.threadId] = item.addresses
+        requestDelete(item.threadId)
+    }
+
     fun undoDelete(threadId: Long) {
+        pendingAddresses.remove(threadId)
         pendingDeletes.update { it - threadId }
     }
 
@@ -213,8 +260,10 @@ class InboxViewModel(
         pendingDeletes.update { it - threadId }
         commitScope.launch {
             try {
+                val addresses = (pendingAddresses.remove(threadId)).orEmpty()
                 repository.deleteThread(threadId)
                 prefs.forget(threadId)
+                drafts?.clear(threadId, addresses)
                 onThreadDeleted(threadId)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

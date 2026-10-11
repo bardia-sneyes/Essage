@@ -87,7 +87,9 @@ class SpamListsTest {
 
         val db = database()
         assertEquals(DataDatabase.VERSION, db.readableDatabase.version)
-        db.readableDatabase.query("otp_sender_rules", null, null, null, null, null, null).use { c -> assertEquals(0, c.count) }
+        for (table in listOf("otp_sender_rules", "message_drafts", "starred_messages")) {
+            db.readableDatabase.query(table, null, null, null, null, null, null).use { c -> assertEquals(0, c.count) }
+        }
         db.readableDatabase.query("blocked_local", arrayOf("address"), null, null, null, null, null).use { c ->
             assertTrue(c.moveToFirst())
             assertEquals("SPAM-CO", c.getString(0))
@@ -102,6 +104,34 @@ class SpamListsTest {
         assertTrue(state.senders.isEmpty())
         assertTrue(state.allowed.isEmpty())
         assertTrue(state.removedDefaults.isEmpty())
+    }
+
+    /** Rolls a fresh database back to [version] by dropping the tables later versions added. */
+    private fun downgradeTo(version: Int) {
+        DataDatabase(context).use { fresh ->
+            val db = fresh.writableDatabase
+            if (version < 4) {
+                db.execSQL("DROP TABLE message_drafts")
+                db.execSQL("DROP TABLE starred_messages")
+            }
+            if (version < 3) db.execSQL("DROP TABLE otp_sender_rules")
+            db.version = version
+        }
+    }
+
+    @Test
+    fun migrationFromVersions2And3AddsTheLaterTables() {
+        for (version in listOf(2, 3)) {
+            context.deleteDatabase(DataDatabase.NAME)
+            downgradeTo(version)
+            DataDatabase(context).use { db ->
+                assertEquals(DataDatabase.VERSION, db.readableDatabase.version)
+                for (table in listOf("otp_sender_rules", "message_drafts", "starred_messages")) {
+                    db.readableDatabase.query(table, null, null, null, null, null, null).use { c -> assertEquals(0, c.count) }
+                }
+                assertEquals(SpamDefaults.WORDS.size, SqlSpamLists(db, System::currentTimeMillis).current().words.size)
+            }
+        }
     }
 
     @Test

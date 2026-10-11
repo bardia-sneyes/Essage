@@ -98,6 +98,57 @@ internal class ProviderMessagesRepository(
         withContext(Dispatchers.IO) { ProviderSearch(resolver).markNewestIncomingUnread(threadId) }
     }
 
+    override suspend fun details(message: Message): MessageDetails? = withContext(Dispatchers.IO) {
+        try {
+            if (message.isMms) mmsDetails(message) else smsDetails(message)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No permission to read message details", e)
+            null
+        }
+    }
+
+    private fun smsDetails(message: Message): MessageDetails? = resolver.queryList(
+        uri = ContentUris.withAppendedId(Sms.CONTENT_URI, message.id),
+        projection = arrayOf(SmsColumns.DATE, SmsColumns.DATE_SENT),
+        selection = null,
+        selectionArgs = null,
+    ) { c ->
+        val date = c.long(SmsColumns.DATE)
+        val sent = c.long(SmsColumns.DATE_SENT).takeIf { it > 0 }
+        if (message.direction == Direction.Incoming) {
+            MessageDetails(sentMillis = sent, receivedMillis = date.takeIf { it > 0 })
+        } else {
+            MessageDetails(sentMillis = sent ?: date.takeIf { it > 0 })
+        }
+    }.firstOrNull()
+
+    private fun mmsDetails(message: Message): MessageDetails? {
+        val row = resolver.queryList(
+            uri = Uri.parse(ProviderUris.mmsMessage(message.id)),
+            projection = arrayOf(MmsColumns.DATE, MmsColumns.DATE_SENT, MmsColumns.MESSAGE_SIZE),
+            selection = null,
+            selectionArgs = null,
+        ) { c ->
+            Triple(c.long(MmsColumns.DATE), c.long(MmsColumns.DATE_SENT), c.long(MmsColumns.MESSAGE_SIZE))
+        }.firstOrNull() ?: return null
+        val (date, sent, size) = row
+        val to = resolver.queryList(
+            uri = Uri.parse(ProviderUris.mmsAddr(message.id)),
+            projection = arrayOf(MmsAddrColumns.ADDRESS, MmsAddrColumns.TYPE),
+            selection = "${MmsAddrColumns.TYPE} IN (?, ?)",
+            selectionArgs = arrayOf(MmsAddrColumns.TYPE_TO.toString(), MmsAddrColumns.TYPE_CC.toString()),
+        ) { c -> c.string(MmsAddrColumns.ADDRESS)?.takeIf { it.isNotBlank() && it != MmsAddrColumns.INSERT_ADDRESS_TOKEN } }
+            .filterNotNull()
+            .distinct()
+        val dateMillis = mmsDateToMillis(date).takeIf { date > 0 }
+        val sentMillis = mmsDateToMillis(sent).takeIf { sent > 0 }
+        return if (message.direction == Direction.Incoming) {
+            MessageDetails(sentMillis = sentMillis, receivedMillis = dateMillis, sizeBytes = size.takeIf { it > 0 }, to = to)
+        } else {
+            MessageDetails(sentMillis = sentMillis ?: dateMillis, sizeBytes = size.takeIf { it > 0 }, to = to)
+        }
+    }
+
     // region Conversations
 
     private class ThreadRow(
