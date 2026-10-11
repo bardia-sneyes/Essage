@@ -64,6 +64,35 @@ internal class SubscriptionSimCards(private val context: Context) : SimCards {
         null
     }?.takeIf { it.isNotBlank() }
 
+    /**
+     * Our own numbers across SIMs, from every source the system offers (the SIM record,
+     * carrier and IMS). Often empty on eSIM and some carriers.
+     */
+    @SuppressLint("MissingPermission", "HardwareIds")
+    @Suppress("DEPRECATION")
+    fun ownNumbers(): List<String> {
+        val fromSims = try {
+            active().mapNotNull { it.number }
+        } catch (e: RuntimeException) {
+            emptyList()
+        }
+        val extra = mutableListOf<String>()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && granted(Manifest.permission.READ_PHONE_NUMBERS)) {
+                val m = manager
+                active().forEach { sim ->
+                    listOf(SubscriptionManager.PHONE_NUMBER_SOURCE_CARRIER, SubscriptionManager.PHONE_NUMBER_SOURCE_IMS)
+                        .forEach { source -> m?.getPhoneNumber(sim.subscriptionId, source)?.let(extra::add) }
+                }
+            } else if (granted(Manifest.permission.READ_PHONE_STATE)) {
+                context.getSystemService(android.telephony.TelephonyManager::class.java)?.line1Number?.let(extra::add)
+            }
+        } catch (e: RuntimeException) {
+            Log.d(TAG, "Own number lookup failed", e)
+        }
+        return (fromSims + extra).filter { it.isNotBlank() }.distinct()
+    }
+
     private fun granted(permission: String) =
         context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 }
@@ -77,3 +106,8 @@ internal fun smsManagerFor(context: Context, subscriptionId: Int): SmsManager =
     } else {
         if (subscriptionId >= 0) SmsManager.getSmsManagerForSubscriptionId(subscriptionId) else SmsManager.getDefault()
     }
+
+/** Loose phone-number equality (formatting, country prefix). */
+@Suppress("DEPRECATION") // areSamePhoneNumber needs API 31 and a country code we don't reliably have
+internal fun samePhoneNumber(context: Context, a: String, b: String): Boolean =
+    android.telephony.PhoneNumberUtils.compare(context, a, b)

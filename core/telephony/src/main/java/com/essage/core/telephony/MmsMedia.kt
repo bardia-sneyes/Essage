@@ -68,7 +68,9 @@ internal object MmsMedia {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
         val fitsDimensions = bounds.outWidth in 1..limits.maxImageWidth && bounds.outHeight in 1..limits.maxImageHeight
-        if (original.size <= budget && (fitsDimensions || contentType == "image/gif")) {
+        // HEIC/WebP etc. are re-encoded: many recipients' MMS clients can't show them.
+        val portable = contentType in setOf("image/jpeg", "image/jpg", "image/png", "image/gif")
+        if (portable && original.size <= budget && (fitsDimensions || contentType == "image/gif")) {
             return original to contentType
         }
         val bitmap = decodeUpright(context, uri, original)

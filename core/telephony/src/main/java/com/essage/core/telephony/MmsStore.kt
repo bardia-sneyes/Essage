@@ -6,7 +6,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Threads
-import android.telephony.PhoneNumberUtils
 import android.util.Log
 import com.essage.core.mms.DeliveryInd
 import com.essage.core.mms.MmsAddresses
@@ -33,15 +32,19 @@ internal data class StoredNotification(
  */
 internal class MmsStore(
     private val context: Context,
-    private val sims: SimCards,
+    private val sims: SubscriptionSimCards,
 ) {
     private val resolver get() = context.contentResolver
 
     // region Incoming
 
     /** Null if this notification was already stored (carriers resend them). */
-    fun insertNotification(ind: NotificationInd, subscriptionId: Int): StoredNotification? {
-        if (findByTransaction(ind.transactionId) != null) {
+    fun insertNotification(ind: NotificationInd, subscriptionId: Int): StoredNotification? =
+        // Carriers send duplicate pushes milliseconds apart; check-then-insert must be atomic.
+        synchronized(notificationLock) { insertNotificationLocked(ind, subscriptionId) }
+
+    private fun insertNotificationLocked(ind: NotificationInd, subscriptionId: Int): StoredNotification? {
+        if (findExisting(ind.transactionId, ind.contentLocation) != null) {
             Log.i(TAG, "Duplicate MMS notification ${ind.transactionId}")
             return null
         }
@@ -229,22 +232,15 @@ internal class MmsStore(
      * except us. Our own number is only known when the SIM exposes it, so a lone "to" is
      * always taken to be us.
      */
-    @Suppress("DEPRECATION") // areSamePhoneNumber needs API 31 and a country code we don't have
     private fun threadParticipants(from: String, recipients: List<String>, subscriptionId: Int): List<String> {
         if (recipients.size <= 1) return listOf(from)
         val own = ownNumbers(subscriptionId)
-        val others = recipients.filterNot { address -> own.any { PhoneNumberUtils.compare(context, it, address) } }
+        val others = recipients.filterNot { address -> own.any { samePhoneNumber(context, it, address) } }
         // Without our number we can't tell which recipient we are; keep the group intact.
         return (listOf(from) + others).distinct()
     }
 
-    private fun ownNumbers(subscriptionId: Int): List<String> = try {
-        sims.active()
-            .sortedByDescending { it.subscriptionId == subscriptionId }
-            .mapNotNull { it.number }
-    } catch (e: RuntimeException) {
-        emptyList()
-    }
+    private fun ownNumbers(@Suppress("UNUSED_PARAMETER") subscriptionId: Int): List<String> = sims.ownNumbers()
 
     private fun insertAddresses(rowId: Long, addresses: List<Pair<String, Int>>) {
         val uri = Uri.parse(ProviderUris.mmsAddr(rowId))
@@ -282,11 +278,12 @@ internal class MmsStore(
         }
     }
 
-    private fun findByTransaction(transactionId: String): Long? = resolver.queryList(
+    /** A row for the same message: same transaction or same server location (kept after download). */
+    private fun findExisting(transactionId: String, contentLocation: String): Long? = resolver.queryList(
         uri = Mms.CONTENT_URI,
         projection = arrayOf(MmsColumns.ID),
-        selection = "${MmsColumns.TRANSACTION_ID} = ?",
-        selectionArgs = arrayOf(transactionId),
+        selection = "${MmsColumns.TRANSACTION_ID} = ? OR ${MmsColumns.CONTENT_LOCATION} = ?",
+        selectionArgs = arrayOf(transactionId, contentLocation),
     ) { it.long(MmsColumns.ID) }.firstOrNull()
 
     private fun firstAddress(rowId: Long, type: Int): String? = resolver.queryList(
@@ -309,6 +306,7 @@ internal class MmsStore(
     // endregion
 
     companion object {
+        private val notificationLock = Any()
         const val MULTIPART_RELATED = "application/vnd.wap.multipart.related"
         private const val UNKNOWN_SENDER = "Unknown"
     }

@@ -79,6 +79,13 @@ internal inline fun <T> ContentResolver.queryList(
 } catch (e: SecurityException) {
     Log.w(TAG, "No permission to query $uri", e)
     emptyList()
+} catch (e: android.database.SQLException) {
+    // OEM providers differ; a missing column must not take the screen down.
+    Log.w(TAG, "Query on $uri failed", e)
+    emptyList()
+} catch (e: IllegalArgumentException) {
+    Log.w(TAG, "Query on $uri rejected", e)
+    emptyList()
 }
 
 internal fun Cursor.string(column: String): String? {

@@ -37,6 +37,17 @@ internal object MmsFiles {
         return uri
     }
 
+    /** Drops the grants and the file once the MMS service is done with it. */
+    fun release(context: Context, file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(context, authority(context), file)
+            context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (e: RuntimeException) {
+            Log.d(TAG, "Revoke failed", e)
+        }
+        file.delete()
+    }
+
     /** Returns the path for a result intent, or null if the file is not ours. */
     fun fileFromPath(context: Context, path: String?): File? {
         val file = File(path ?: return null)

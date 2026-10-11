@@ -24,6 +24,7 @@ import com.essage.core.mms.NotificationInd
 import com.essage.core.mms.NotifyRespInd
 import com.essage.core.mms.Pdu
 import com.essage.core.mms.ResponseStatus
+import com.essage.core.mms.RetrieveStatus
 import com.essage.core.mms.RetrieveConf
 import com.essage.core.mms.SendConf
 import com.essage.core.mms.SendReq
@@ -58,6 +59,7 @@ internal class MmsTransport(
     private val context: Context,
     private val store: MmsStore,
     private val options: TelephonyOptions,
+    private val sims: SubscriptionSimCards,
 ) : IncomingMmsProcessor, MmsSender {
 
     // region Incoming
@@ -96,8 +98,8 @@ internal class MmsTransport(
         val file = MmsFiles.newFile(context, "download")
         val intent = resultIntent(ACTION_DOWNLOADED, notification.rowId, file)
             .putExtra(EXTRA_SUBSCRIPTION, notification.subscriptionId)
-        MmsDownloads.set(context, notification.rowId, true)
         try {
+            MmsDownloads.set(context, notification.rowId, true)
             requireMmsPermission()
             smsManagerFor(context, notification.subscriptionId).downloadMultimediaMessage(
                 context,
@@ -128,11 +130,18 @@ internal class MmsTransport(
                 Log.w(TAG, "Downloaded MMS $rowId is unreadable", e)
                 null
             } ?: return null
+            // An error status means the carrier still holds the message: keep the notification
+            // (so it can be retried) and don't tell the MMSC we have it.
+            val status = conf.retrieveStatus
+            if (status != null && status != RetrieveStatus.OK) {
+                Log.w(TAG, "MMS $rowId retrieve status ${"%02x".format(status)}")
+                return null
+            }
             val message = store.insertRetrieved(conf, notification)
             acknowledge(notification, conf)
             return message
         } finally {
-            file?.delete()
+            file?.let { MmsFiles.release(context, it) }
             MmsDownloads.set(context, rowId, false)
         }
     }
@@ -140,12 +149,11 @@ internal class MmsTransport(
     /** Tells the carrier we have the message so it stops re-sending the notification. */
     private fun acknowledge(notification: StoredNotification, conf: RetrieveConf) {
         val ack: Pdu = if (conf.transactionId != null && conf.transactionId != notification.transactionId) {
-            AcknowledgeInd(transactionId = conf.transactionId!!, reportAllowed = options.deliveryReports)
+            AcknowledgeInd(transactionId = conf.transactionId!!)
         } else {
             NotifyRespInd(
                 transactionId = notification.transactionId,
                 status = MmsStatus.RETRIEVED,
-                reportAllowed = options.deliveryReports,
             )
         }
         try {
@@ -173,7 +181,12 @@ internal class MmsTransport(
         attachments: List<OutgoingAttachment>,
         subscriptionId: Int,
     ): Long = withContext(Dispatchers.IO) {
-        val recipients = addresses.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val own = sims.ownNumbers()
+        val recipients = addresses.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            // Never MMS ourselves, e.g. a group thread that picked up our own number.
+            .filterNot { address -> own.any { samePhoneNumber(context, it, address) } }
         require(recipients.isNotEmpty()) { "No recipients" }
         require(text.isNotBlank() || attachments.isNotEmpty()) { "Nothing to send" }
 
@@ -185,13 +198,17 @@ internal class MmsTransport(
             deliveryReport = options.deliveryReports,
             parts = parts,
         )
+        val pdu = MmsPdu.encode(req)
+        if (pdu.size > MmsLimits.forSubscription(context, subscriptionId).maxMessageBytes) {
+            throw AttachmentTooLargeException("Too large for one MMS; send fewer or smaller attachments")
+        }
         val threadId = Threads.getOrCreateThreadId(context, recipients.toSet())
         val rowId = store.insertOutgoing(req, threadId, subscriptionId)
 
         val file = MmsFiles.newFile(context, "send")
         try {
             requireMmsPermission()
-            file.writeBytes(MmsPdu.encode(req))
+            file.writeBytes(pdu)
             smsManagerFor(context, subscriptionId).sendMultimediaMessage(
                 context,
                 MmsFiles.uriFor(context, file),
@@ -232,7 +249,7 @@ internal class MmsTransport(
 
     /** Result of a send; moves the row to Sent or Failed. */
     fun onSent(rowId: Long, file: File?, resultCode: Int, response: ByteArray?) {
-        file?.delete()
+        file?.let { MmsFiles.release(context, it) }
         val conf = response?.let {
             try {
                 MmsPdu.parse(it) as? SendConf
@@ -309,7 +326,7 @@ class MmsResultReceiver : BroadcastReceiver() {
                     }
                     MmsTransport.ACTION_SENT ->
                         transport.onSent(rowId, file, result, intent.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
-                    MmsTransport.ACTION_ACK_SENT -> file?.delete()
+                    MmsTransport.ACTION_ACK_SENT -> file?.let { MmsFiles.release(context, it) }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Handling $action for MMS $rowId failed", e)
