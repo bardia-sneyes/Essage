@@ -3,6 +3,7 @@ package com.essage.core.designsystem.theme
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 
@@ -25,4 +26,14 @@ object EssageMotion {
 
     /** Theme switches and other full-screen color changes. */
     fun <T> crossfade(): FiniteAnimationSpec<T> = tween(durationMillis = 260)
+
+    /** Screen-to-screen moves and shared elements: softer, so travelling bounds read clearly. */
+    fun <T> transition(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 420f)
+
+    /** Something a finger lets go of: carries the fling's speed, settles without wobble. */
+    fun <T> release(): SpringSpec<T> = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium)
 }
+
+/** [this] normally; an instant jump when the user removed animations ([EssageTheme.reducedMotion]). */
+fun <T> FiniteAnimationSpec<T>.orSnap(reducedMotion: Boolean): FiniteAnimationSpec<T> =
+    if (reducedMotion) snap() else this

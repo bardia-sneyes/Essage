@@ -21,13 +21,19 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** Top bar for pushed screens: back slab, a title and an optional mono subtitle. */
+/**
+ * Top bar for pushed screens: back slab, an optional [leading] mark (a thread's monogram), a title
+ * and an optional mono subtitle. [titleWrapper] wraps the title text, handing it the modifier to
+ * use, so a shared element can land on it.
+ */
 @Composable
 fun BackTopBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    titleWrapper: @Composable (title: @Composable (Modifier) -> Unit) -> Unit = { it(Modifier) },
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
@@ -45,14 +51,17 @@ fun BackTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
+            leading?.invoke()
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = EssageTheme.typography.title.copy(fontSize = 24.sp, lineHeight = 28.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
+                titleWrapper { titleModifier ->
+                    Text(
+                        text = title,
+                        style = EssageTheme.typography.title.copy(fontSize = 24.sp, lineHeight = 28.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = titleModifier.semantics { heading() },
+                    )
+                }
                 if (subtitle != null) {
                     Text(
                         text = subtitle,

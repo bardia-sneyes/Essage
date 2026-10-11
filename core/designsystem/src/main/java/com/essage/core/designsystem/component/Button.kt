@@ -43,6 +43,8 @@ fun EssageButton(
     style: EssageButtonStyle = EssageButtonStyle.Solid,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    /** False when the caller plays a more specific haptic itself (e.g. confirm on send). */
+    pressHaptic: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val stroke = EssageTheme.stroke
@@ -78,7 +80,7 @@ fun EssageButton(
                 enabled = enabled,
                 role = Role.Button,
             ) {
-                haptics.press()
+                if (pressHaptic) haptics.press()
                 onClick()
             }
             .drawBehind {

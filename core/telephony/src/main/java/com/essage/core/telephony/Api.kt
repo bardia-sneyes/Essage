@@ -82,6 +82,13 @@ data class PendingMms(
     val downloading: Boolean,
 )
 
+/** A message whose text matched a search, with the display title of its thread. */
+data class SearchHit(
+    val threadId: Long,
+    val message: Message,
+    val title: String,
+)
+
 interface MessagesRepository {
     /** All threads, newest first. Re-emits whenever the provider changes. */
     fun conversations(): Flow<List<Conversation>>
@@ -102,6 +109,16 @@ interface MessagesRepository {
 
     /** Looks up a single address in contacts. */
     suspend fun recipient(address: String): Recipient
+
+    /**
+     * Messages whose text contains [query], newest first, at most [limit]: SMS bodies and MMS
+     * text parts. Matching is SQLite LIKE (case-insensitive for ASCII letters); `%` and `_` in
+     * [query] match themselves. Runs on IO.
+     */
+    suspend fun search(query: String, limit: Int = 200): List<SearchHit> = emptyList()
+
+    /** Flags the newest incoming message of a thread as unread again. */
+    suspend fun markThreadUnread(threadId: Long) {}
 }
 
 interface SmsSender {

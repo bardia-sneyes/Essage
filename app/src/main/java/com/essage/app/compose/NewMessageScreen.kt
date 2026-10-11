@@ -1,7 +1,6 @@
 package com.essage.app.compose
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,7 +28,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.essageApp
@@ -39,8 +37,8 @@ import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageTextField
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.ListRow
 import com.essage.core.designsystem.component.Monogram
-import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.component.SectionHeader
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
@@ -137,8 +135,10 @@ fun NewMessageScreen(
                 }
             }
             if (state.recents.isNotEmpty()) {
-                item(key = "recents-header") { SectionHeader(index = 1, title = "Recent") }
-                items(state.recents, key = { "recent-" + it.address }) { recipient ->
+                item(key = "recents-header", contentType = "header") {
+                    SectionHeader(index = 1, title = "Recent", trailing = state.recents.size.toString())
+                }
+                items(state.recents, key = { "recent-" + it.address }, contentType = { "pick" }) { recipient ->
                     PickRow(
                         title = recipient.label,
                         subtitle = recipient.address,
@@ -148,8 +148,15 @@ fun NewMessageScreen(
                 }
             }
             if (state.contacts.isNotEmpty()) {
-                item(key = "contacts-header") { SectionHeader(index = 2, title = "Contacts") }
-                items(state.contacts, key = { "contact-" + it.number + it.name }) { contact ->
+                item(key = "contacts-header", contentType = "header") {
+                    SectionHeader(
+                        index = 2,
+                        title = "Contacts",
+                        trailing = state.contacts.size.toString(),
+                        modifier = Modifier.padding(top = spacing.l),
+                    )
+                }
+                items(state.contacts, key = { "contact-" + it.number + it.name }, contentType = { "pick" }) { contact ->
                     PickRow(
                         title = contact.name,
                         subtitle = listOfNotNull(contact.kind?.uppercase(), contact.number).joinToString(" · "),
@@ -179,34 +186,11 @@ private fun PickRow(
     onAdd: () -> Unit,
     accent: Boolean = false,
 ) {
-    val spacing = EssageTheme.spacing
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(vertical = spacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.m),
-        ) {
-            Monogram(name = if (accent) "#" else title, accent = accent)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = EssageTheme.typography.bodyStrong,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = EssageTheme.typography.caption,
-                    color = EssageTheme.colors.contentMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            GlyphButton(type = GlyphType.Plus, label = "Add $title to the group", onClick = onAdd)
-        }
-        Rule(thickness = EssageTheme.stroke.hairline, color = EssageTheme.colors.lineSubtle)
-    }
+    ListRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick,
+        leading = { Monogram(name = if (accent) "#" else title, accent = accent) },
+        trailing = { GlyphButton(type = GlyphType.Plus, label = "Add $title to the group", onClick = onAdd) },
+    )
 }

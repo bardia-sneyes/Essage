@@ -25,11 +25,14 @@ sealed interface ConversationEntry {
         /** In a group, the sender's name above the first incoming bubble of each run. */
         val sender: String? = null,
     ) : ConversationEntry {
-        override val key: String get() = (if (message.isMms) "mms-" else "sms-") + message.id
+        override val key: String get() = ConversationEntries.keyOf(message)
     }
 }
 
 object ConversationEntries {
+    /** Stable list key of a message; SMS and MMS ids overlap, so the kind is part of it. */
+    fun keyOf(message: Message): String = (if (message.isMms) "mms-" else "sms-") + message.id
+
     /** Messages within this gap and from the same side share one time/status line. */
     const val GROUP_GAP_MS = 5 * 60 * 1000L
 

@@ -50,29 +50,46 @@ fun EssageTopBar(
     }
 }
 
-/** Numbered section header, e.g. "01 / TYPE", over a thin rule. */
+/**
+ * Section header, e.g. "01 / TYPE", over a thin rule. [index] null drops the number;
+ * [trailing] is a mono note flush right, such as a count.
+ */
 @Composable
 fun SectionHeader(
-    index: Int,
+    index: Int?,
     title: String,
     modifier: Modifier = Modifier,
+    trailing: String? = null,
 ) {
     val spacing = EssageTheme.spacing
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(vertical = spacing.s),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = spacing.s),
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
+            if (index != null) {
+                Text(
+                    text = index.toString().padStart(2, '0'),
+                    style = EssageTheme.typography.label,
+                    color = EssageTheme.colors.accentText,
+                )
+            }
             Text(
-                text = index.toString().padStart(2, '0'),
+                text = if (index != null) "/ ${title.uppercase()}" else title.uppercase(),
                 style = EssageTheme.typography.label,
-                color = EssageTheme.colors.accentText,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
             )
-            Text(
-                text = "/ ${title.uppercase()}",
-                style = EssageTheme.typography.label,
-                modifier = Modifier.semantics { heading() },
-            )
+            if (trailing != null) {
+                Text(
+                    text = trailing.uppercase(),
+                    style = EssageTheme.typography.caption,
+                    color = EssageTheme.colors.contentMuted,
+                )
+            }
         }
         Rule(thickness = EssageTheme.stroke.hairline)
     }

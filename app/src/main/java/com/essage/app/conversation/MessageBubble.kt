@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -24,10 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.essage.app.search.SearchText
 import com.essage.app.util.TimeFormat
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Direction
@@ -45,6 +51,10 @@ internal fun MessageBubble(
     /** "SIM 1" etc. by subscription id; empty on single-SIM phones. */
     simMarkers: Map<Int, String>,
     now: Long,
+    /** Briefly outlined in the accent: the message a search hit pointed at. */
+    flash: Boolean,
+    /** Search text to mark inside the body. */
+    highlight: String?,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
     onCopyCode: (String) -> Unit,
@@ -60,13 +70,26 @@ internal fun MessageBubble(
     val align = if (outgoing) Alignment.End else Alignment.Start
     val code = entry.code
 
-    val highlight = SpanStyle(
+    val codeStyle = SpanStyle(
         background = colors.accent,
         color = colors.onAccent,
         fontFamily = type.mono.fontFamily,
         fontWeight = FontWeight.Bold,
     )
-    val body = remember(message.body, code, highlight) { annotate(message.body, code, highlight) }
+    val match = SpanStyle(background = colors.accent, color = colors.onAccent, fontWeight = FontWeight.Bold)
+    val body = remember(message.body, code, codeStyle, highlight, match) {
+        annotate(message.body, code, codeStyle, highlight, match)
+    }
+    val reduced = EssageTheme.reducedMotion
+    val frame by animateColorAsState(
+        targetValue = when {
+            flash -> colors.accent
+            failed -> colors.danger
+            else -> colors.line
+        },
+        animationSpec = EssageMotion.standard<Color>().orSnap(reduced),
+        label = "bubbleFrame",
+    )
 
     Column(
         Modifier
@@ -119,7 +142,8 @@ internal fun MessageBubble(
                         onLongClick = onLongPress,
                     ),
                     fill = if (outgoing) colors.content else colors.surface,
-                    border = if (failed) colors.danger else colors.line,
+                    border = frame,
+                    borderWidth = if (flash) EssageTheme.stroke.heavy else EssageTheme.stroke.regular,
                     contentPadding = PaddingValues(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
                 ) {
                     Column {
@@ -172,8 +196,17 @@ internal fun MessageBubble(
 private val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+""")
 private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
 
-private fun annotate(text: String, code: OtpMatch?, highlight: SpanStyle): AnnotatedString = buildAnnotatedString {
+private fun annotate(
+    text: String,
+    code: OtpMatch?,
+    codeStyle: SpanStyle,
+    search: String?,
+    searchStyle: SpanStyle,
+): AnnotatedString = buildAnnotatedString {
     append(text)
+    if (search != null) {
+        SearchText.ranges(text, search).forEach { addStyle(searchStyle, it.first, it.last + 1) }
+    }
     urlPattern.findAll(text).forEach { match ->
         val raw = match.value.trimEnd { it in TRAILING_PUNCTUATION }
         if (raw.isEmpty()) return@forEach
@@ -189,7 +222,7 @@ private fun annotate(text: String, code: OtpMatch?, highlight: SpanStyle): Annot
         )
     }
     if (code != null && code.start >= 0 && code.end <= text.length && code.start < code.end) {
-        addStyle(highlight, code.start, code.end)
+        addStyle(codeStyle, code.start, code.end)
     }
 }
 

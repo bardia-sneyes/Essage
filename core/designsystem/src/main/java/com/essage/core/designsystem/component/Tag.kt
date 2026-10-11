@@ -66,3 +66,21 @@ fun Tag(
             .padding(horizontal = EssageTheme.spacing.m, vertical = EssageTheme.spacing.s),
     )
 }
+
+/** A solid count slab, e.g. unread messages. Caps at 99+. */
+@Composable
+fun Counter(
+    count: Int,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    val colors = EssageTheme.colors
+    Text(
+        text = if (count > 99) "99+" else count.toString(),
+        style = EssageTheme.typography.label,
+        color = if (accent) colors.onAccent else colors.background,
+        modifier = modifier
+            .background(if (accent) colors.accent else colors.content)
+            .padding(horizontal = EssageTheme.spacing.s, vertical = EssageTheme.spacing.xxs),
+    )
+}

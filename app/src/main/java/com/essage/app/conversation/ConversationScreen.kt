@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,10 +37,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +59,9 @@ import com.essage.app.PendingShare
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
 import com.essage.app.ui.EssageDialog
+import com.essage.app.ui.SharedKeys
+import com.essage.app.ui.SharedBounds
+import com.essage.app.ui.SharedElement
 import com.essage.app.util.SharedFiles
 import com.essage.app.util.SmsCounter
 import com.essage.app.util.TimeFormat
@@ -61,17 +69,26 @@ import com.essage.app.util.copyPlain
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.EssageSnackbarHost
+import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.EssageTextField
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.GroupMonogram
+import com.essage.core.designsystem.component.LoadingBar
+import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Rule
+import com.essage.core.designsystem.component.SnackbarTone
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.OutgoingAttachment
 import com.essage.core.telephony.SimCard
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -83,6 +100,12 @@ fun ConversationScreen(
     /** Take the pictures parked in [PendingShare] into the composer. */
     withShared: Boolean,
     onBack: () -> Unit,
+    /** Key of a message to scroll to and flash once, e.g. a search hit. */
+    focusKey: String? = null,
+    /** Text to highlight inside the bubbles (the search that led here). */
+    searchQuery: String? = null,
+    titleHint: String? = null,
+    membersHint: Int = 0,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -90,6 +113,7 @@ fun ConversationScreen(
         ConversationViewModel(
             threadId = threadId,
             fallbackAddresses = addresses,
+            titleHint = titleHint,
             initialDraft = initialDraft,
             initialAttachments = if (withShared) PendingShare.take() else emptyList(),
             telephony = app.telephony,
@@ -104,6 +128,8 @@ fun ConversationScreen(
     val simMarkers = remember(sims) { SimChoice.markers(sims) }
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
+    val reduced = EssageTheme.reducedMotion
+    val snackbar = remember { EssageSnackbarHostState() }
     var selected by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     // Pending MMS expiry is judged against this; refreshed whenever the list changes.
@@ -152,26 +178,71 @@ fun ConversationScreen(
         }
     }
 
+    LaunchedEffect(error) {
+        val message = error ?: return@LaunchedEffect
+        try {
+            snackbar.show(message, durationMillis = EssageSnackbarHostState.LONG_MILLIS, tone = SnackbarTone.Danger)
+        } finally {
+            // A newer error re-keys this effect; only clear the one that was shown.
+            if (viewModel.error.value == message) viewModel.clearError()
+        }
+    }
+
     val listState = rememberLazyListState()
     val newestKey = entries?.firstOrNull()?.key
+    var focusPending by rememberSaveable { mutableStateOf(focusKey != null) }
+    var flashKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(newestKey) {
+        val list = entries ?: return@LaunchedEffect
+        if (focusPending) {
+            focusPending = false
+            val index = list.indexOfFirst { it.key == focusKey }
+            if (index >= 0) {
+                // Bottom-anchored list: land a couple of rows above the bottom edge, not on it.
+                listState.scrollToItem((index - 2).coerceAtLeast(0))
+                flashKey = focusKey
+                return@LaunchedEffect
+            }
+        }
         // Stay pinned to the newest message unless the user scrolled back through history.
-        if (newestKey != null && listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
+        // An instant jump: the new bubble animates itself in from the composer.
+        if (newestKey != null && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
     }
+    LaunchedEffect(flashKey) {
+        if (flashKey != null) {
+            delay(FLASH_MILLIS)
+            flashKey = null
+        }
+    }
+    // Keys on screen when the thread first loaded; anything newer gets an entrance.
+    val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
+    val entered = remember { HashSet<String>() }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(EssageTheme.colors.background),
     ) {
+        val members = if (header.addresses.isNotEmpty()) header.addresses.size else membersHint
         BackTopBar(
             title = header.title.ifEmpty { "Conversation" },
             subtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title },
             onBack = onBack,
+            leading = {
+                SharedElement(SharedKeys.monogram(threadId)) { shared ->
+                    if (members > 1) {
+                        GroupMonogram(count = members, modifier = shared)
+                    } else {
+                        Monogram(name = header.title, modifier = shared)
+                    }
+                }
+            },
+            titleWrapper = { title -> SharedBounds(SharedKeys.title(threadId)) { shared -> title(shared) } },
         )
 
         Box(Modifier.weight(1f)) {
             val list = entries
+            if (list == null) LoadingBar(Modifier.align(Alignment.TopStart))
             if (list != null && list.isEmpty()) {
                 Text(
                     text = "NO MESSAGES YET",
@@ -192,21 +263,39 @@ fun ConversationScreen(
                     key = { it.key },
                     contentType = { if (it is ConversationEntry.Day) "day" else "bubble" },
                 ) { entry ->
-                    Box(Modifier.animateItem()) {
+                    val placement = Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = if (reduced) null else EssageMotion.standard(),
+                        fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
+                    )
+                    val isNew = initialKeys != null && entry.key !in initialKeys
+                    val entrance = remember(entry.key) {
+                        Animatable(if (isNew && !reduced && entered.add(entry.key)) 0f else 1f)
+                    }
+                    LaunchedEffect(entrance) {
+                        if (entrance.value < 1f) entrance.animateTo(1f, EssageMotion.expressive())
+                    }
+                    Box(placement.bubbleEntrance(entry, entrance)) {
                         when (entry) {
                             is ConversationEntry.Day -> DaySeparator(entry.millis)
                             is ConversationEntry.Bubble -> MessageBubble(
                                 entry = entry,
                                 simMarkers = simMarkers,
                                 now = now,
+                                flash = entry.key == flashKey,
+                                highlight = searchQuery,
                                 onLongPress = {
-                                    haptics.press()
+                                    haptics.longPress()
                                     selected = entry.message
                                 },
                                 onRetry = { viewModel.retry(entry.message) },
                                 onCopyCode = { code ->
                                     copySensitive(context, code)
                                     haptics.confirm()
+                                    // Android 13+ confirms copies itself; older versions get ours.
+                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                        scope.launch { snackbar.show("Code $code copied") }
+                                    }
                                 },
                                 onOpenAttachment = { attachment ->
                                     if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
@@ -219,21 +308,7 @@ fun ConversationScreen(
             }
         }
 
-        AnimatedVisibility(visible = error != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(EssageTheme.colors.danger)
-                    .clickable { viewModel.clearError() }
-                    .padding(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.s),
-            ) {
-                Text(
-                    text = (error ?: "").uppercase(),
-                    style = EssageTheme.typography.label,
-                    color = EssageTheme.colors.onDanger,
-                )
-            }
-        }
+        EssageSnackbarHost(snackbar)
 
         Rule()
         Composer(
@@ -249,7 +324,10 @@ fun ConversationScreen(
             subscriptionId = subscriptionId,
             onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
             canSend = header.addresses.isNotEmpty(),
-            onSend = viewModel::send,
+            onSend = {
+                haptics.confirm()
+                viewModel.send()
+            },
         )
     }
 
@@ -411,6 +489,8 @@ private fun Composer(
                 onClick = onSend,
                 style = EssageButtonStyle.Accent,
                 enabled = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
+                // The screen plays a confirm haptic for a send instead of the generic press.
+                pressHaptic = false,
             )
         }
     }
@@ -446,6 +526,31 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private const val FLASH_MILLIS = 2_400L
+
+/**
+ * A new bubble's entrance, driven by [progress] 0 -> 1 on a spring. Outgoing bubbles rise out of
+ * the composer below them; incoming ones slide in from their own edge. Read in the draw phase.
+ */
+private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatable<Float, AnimationVector1D>): Modifier {
+    if (entry !is ConversationEntry.Bubble) return this
+    val outgoing = entry.message.direction == Direction.Outgoing
+    return this.graphicsLayer {
+        val p = progress.value
+        val remaining = 1f - p
+        alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
+        if (outgoing) {
+            transformOrigin = TransformOrigin(1f, 1f)
+            translationY = remaining * 72.dp.toPx()
+            val scale = 0.9f + 0.1f * p
+            scaleX = scale
+            scaleY = scale
+        } else {
+            translationX = -remaining * 32.dp.toPx()
+        }
     }
 }
 

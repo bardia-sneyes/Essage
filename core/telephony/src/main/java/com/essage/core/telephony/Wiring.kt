@@ -8,7 +8,8 @@ internal fun createTelephony(context: Context): Telephony {
     val options = TelephonyOptions()
     val sims = SubscriptionSimCards(context)
     val transport = MmsTransport(context, MmsStore(context, sims), options)
-    MmsFiles.prune(context)
+    // Leftover PDU files from results that never came back; off the main thread.
+    Thread({ MmsFiles.prune(context) }, "mms-prune").start()
     return Telephony(
         repository = ProviderMessagesRepository(context, contacts),
         sender = SmsManagerSender(context, options),

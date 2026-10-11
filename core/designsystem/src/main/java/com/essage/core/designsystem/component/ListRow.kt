@@ -1,0 +1,99 @@
+package com.essage.core.designsystem.component
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import com.essage.core.designsystem.theme.EssageTheme
+
+/**
+ * The one list row of the system: optional leading slot, a title, an optional mono subtitle and
+ * an optional trailing slot, over a subtle hairline. Rows without [onClick] are not focusable.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    strong: Boolean = true,
+    divider: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(vertical = EssageTheme.spacing.m),
+) {
+    val spacing = EssageTheme.spacing
+    val clickable = if (onClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier
+    }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(clickable)
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.m),
+        ) {
+            leading?.invoke()
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = if (strong) EssageTheme.typography.bodyStrong else EssageTheme.typography.body,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = EssageTheme.typography.caption,
+                        color = EssageTheme.colors.contentMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            trailing?.invoke()
+        }
+        if (divider) HairlineRule()
+    }
+}
+
+/** A [ListRow] whose trailing slot is a switch; the whole row toggles. */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    divider: Boolean = false,
+) {
+    ListRow(
+        title = title,
+        subtitle = detail,
+        modifier = modifier,
+        divider = divider,
+        contentPadding = PaddingValues(),
+        trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+    )
+}
+
+/** Thin, quiet divider between rows of a list. Section breaks use a full [Rule]. */
+@Composable
+fun HairlineRule(modifier: Modifier = Modifier) {
+    Rule(modifier, thickness = EssageTheme.stroke.hairline, color = EssageTheme.colors.lineSubtle)
+}

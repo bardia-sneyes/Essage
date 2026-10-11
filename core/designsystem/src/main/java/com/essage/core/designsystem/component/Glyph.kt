@@ -10,6 +10,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -23,7 +24,10 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
 /** The handful of icons Essage needs, drawn as hard strokes on a 24-unit grid. */
-enum class GlyphType { Plus, Back, Send, Settings, Close, Check, Image, Share }
+enum class GlyphType {
+    Plus, Back, Send, Settings, Close, Check, Image, Share,
+    Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
+}
 
 @Composable
 fun Glyph(
@@ -91,11 +95,87 @@ fun Glyph(
                 line(4f, 20f, 20f, 20f)
                 line(20f, 20f, 20f, 13f)
             }
+            GlyphType.Search -> {
+                // A square lens: hard edges even here.
+                line(4f, 4f, 15f, 4f)
+                line(15f, 4f, 15f, 15f)
+                line(15f, 15f, 4f, 15f)
+                line(4f, 15f, 4f, 4f)
+                line(15f, 15f, 20f, 20f)
+            }
+            GlyphType.Trash -> {
+                line(4f, 6f, 20f, 6f)
+                line(9f, 3f, 15f, 3f)
+                line(6f, 6f, 7f, 21f)
+                line(7f, 21f, 17f, 21f)
+                line(17f, 21f, 18f, 6f)
+                line(10f, 10f, 10f, 17f)
+                line(14f, 10f, 14f, 17f)
+            }
+            GlyphType.Read -> {
+                // An envelope with its flap folded open.
+                line(4f, 10f, 12f, 4f)
+                line(12f, 4f, 20f, 10f)
+                line(4f, 10f, 4f, 20f)
+                line(4f, 20f, 20f, 20f)
+                line(20f, 20f, 20f, 10f)
+                line(4f, 10f, 12f, 15f)
+                line(12f, 15f, 20f, 10f)
+            }
+            GlyphType.Unread -> {
+                // A closed envelope with a square dot: something waits.
+                line(3f, 7f, 17f, 7f)
+                line(3f, 7f, 3f, 19f)
+                line(3f, 19f, 21f, 19f)
+                line(21f, 19f, 21f, 12f)
+                line(3f, 7f, 12f, 13f)
+                line(12f, 13f, 16f, 10.5f)
+                knob(20f, 6f)
+            }
+            GlyphType.Copy -> {
+                line(9f, 9f, 20f, 9f)
+                line(20f, 9f, 20f, 20f)
+                line(20f, 20f, 9f, 20f)
+                line(9f, 20f, 9f, 9f)
+                line(4f, 15f, 4f, 4f)
+                line(4f, 4f, 15f, 4f)
+            }
+            GlyphType.Undo -> {
+                line(5f, 9f, 16f, 9f)
+                line(16f, 9f, 19f, 12f)
+                line(19f, 12f, 19f, 16f)
+                line(19f, 16f, 16f, 19f)
+                line(16f, 19f, 9f, 19f)
+                line(9f, 4f, 4f, 9f)
+                line(4f, 9f, 9f, 14f)
+            }
+            GlyphType.Pin -> {
+                line(8f, 4f, 16f, 4f)
+                line(9f, 4f, 9f, 11f)
+                line(15f, 4f, 15f, 11f)
+                line(5f, 14f, 19f, 14f)
+                line(9f, 11f, 5f, 14f)
+                line(15f, 11f, 19f, 14f)
+                line(12f, 14f, 12f, 21f)
+            }
+            GlyphType.Archive -> {
+                line(3f, 4f, 21f, 4f)
+                line(21f, 4f, 21f, 9f)
+                line(21f, 9f, 3f, 9f)
+                line(3f, 9f, 3f, 4f)
+                line(5f, 9f, 5f, 20f)
+                line(5f, 20f, 19f, 20f)
+                line(19f, 20f, 19f, 9f)
+                line(10f, 13f, 14f, 13f)
+            }
         }
     }
 }
 
-/** A square, bordered 44dp hit target holding one [Glyph]. */
+/**
+ * A square 44dp hit target holding one [Glyph]: the icon button of the system.
+ * [bordered] false drops the frame, for glyphs sitting inside another bordered element.
+ */
 @Composable
 fun GlyphButton(
     type: GlyphType,
@@ -103,15 +183,19 @@ fun GlyphButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     accent: Boolean = false,
+    bordered: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val haptics = rememberEssageHaptics()
+    val frame = if (bordered) Modifier.border(EssageTheme.stroke.regular, colors.line) else Modifier
     Box(
         modifier = modifier
             .size(44.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .background(if (accent) colors.accent else Color.Transparent)
-            .border(EssageTheme.stroke.regular, colors.line)
-            .clickable(role = Role.Button) {
+            .then(frame)
+            .clickable(role = Role.Button, enabled = enabled) {
                 haptics.press()
                 onClick()
             }

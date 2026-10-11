@@ -2,17 +2,27 @@ package com.essage.app
 
 import android.net.Uri
 import android.util.Log
+import androidx.activity.BackEventCompat
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -23,31 +33,49 @@ import com.essage.app.catalog.CatalogScreen
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
 import com.essage.app.inbox.InboxScreen
+import com.essage.app.search.SearchScreen
 import com.essage.app.settings.SettingsScreen
+import com.essage.app.ui.LocalNavAnimatedScope
+import com.essage.app.ui.LocalSharedTransitionScope
 import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageTheme
 
 object Routes {
     const val INBOX = "inbox"
-    const val CONVERSATION = "conversation/{threadId}?address={address}&draft={draft}&shared={shared}"
+    const val CONVERSATION =
+        "conversation/{threadId}?address={address}&draft={draft}&shared={shared}&focus={focus}&q={q}" +
+            "&title={title}&members={members}"
     const val NEW_MESSAGE = "new?draft={draft}&shared={shared}"
     const val SETTINGS = "settings"
     const val CATALOG = "catalog"
+    const val SEARCH = "search"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
      * [shared] moves the pictures parked in [PendingShare] into the composer.
+     * [focus] is a message key to scroll to and flash; [searchQuery] is highlighted in the bubbles.
+     * [title] and [members] are what the caller already shows, so the header (and the shared
+     * element flying into it) is right on the first frame instead of after the thread loads.
      */
     fun conversation(
         threadId: Long,
         addresses: List<String> = emptyList(),
         draft: String? = null,
         shared: Boolean = false,
+        focus: String? = null,
+        searchQuery: String? = null,
+        title: String? = null,
+        members: Int = 0,
     ): String = buildString {
         append("conversation/").append(threadId)
         val query = listOfNotNull(
             addresses.takeIf { it.isNotEmpty() }?.let { "address=" + Uri.encode(it.joinToString(ADDRESS_SEPARATOR)) },
             draft?.let { "draft=" + Uri.encode(it) },
             "shared=true".takeIf { shared },
+            focus?.let { "focus=" + Uri.encode(it) },
+            searchQuery?.let { "q=" + Uri.encode(it) },
+            title?.let { "title=" + Uri.encode(it) },
+            "members=$members".takeIf { members > 0 },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
@@ -68,6 +96,7 @@ object Routes {
     private const val ADDRESS_SEPARATOR = ","
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun EssageNavHost(
     app: EssageApp,
@@ -75,6 +104,7 @@ fun EssageNavHost(
     onLaunchHandled: () -> Unit,
 ) {
     val nav = rememberNavController()
+    val reduced = EssageTheme.reducedMotion
 
     LaunchedEffect(launch) {
         if (launch == null) return@LaunchedEffect
@@ -82,91 +112,136 @@ fun EssageNavHost(
         onLaunchHandled()
     }
 
-    NavHost(
-        navController = nav,
-        startDestination = Routes.INBOX,
-        enterTransition = { slideIn(AnimatedContentTransitionScope.SlideDirection.Start) },
-        exitTransition = { slideOut(AnimatedContentTransitionScope.SlideDirection.Start) },
-        popEnterTransition = { slideIn(AnimatedContentTransitionScope.SlideDirection.End) },
-        popExitTransition = { slideOut(AnimatedContentTransitionScope.SlideDirection.End) },
-    ) {
-        composable(Routes.INBOX) {
-            InboxScreen(
-                onOpenConversation = { nav.navigate(Routes.conversation(it)) },
-                onNewMessage = { nav.navigate(Routes.newMessage()) },
-                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-            )
-        }
-        composable(
-            route = Routes.CONVERSATION,
-            arguments = listOf(
-                navArgument("threadId") { type = NavType.LongType },
-                navArgument("address") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument("draft") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument("shared") {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-            ),
-        ) { entry ->
-            val args = entry.arguments
-            ConversationScreen(
-                threadId = args?.getLong("threadId") ?: -1L,
-                addresses = Routes.addresses(args?.getString("address")),
-                initialDraft = args?.getString("draft"),
-                withShared = args?.getBoolean("shared") ?: false,
-                onBack = { nav.popBackStack() },
-            )
-        }
-        composable(
-            route = Routes.NEW_MESSAGE,
-            arguments = listOf(
-                navArgument("draft") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
-                navArgument("shared") {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-            ),
-        ) { entry ->
-            val draft = entry.arguments?.getString("draft")
-            val shared = entry.arguments?.getBoolean("shared") ?: false
-            NewMessageScreen(
-                onBack = { nav.popBackStack() },
-                onOpenConversation = { threadId, addresses ->
-                    nav.navigate(Routes.conversation(threadId, addresses, draft, shared)) {
-                        popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
-                    }
-                },
-            )
-        }
-        composable(Routes.SETTINGS) {
-            SettingsScreen(
-                onBack = { nav.popBackStack() },
-                onOpenCatalog = { nav.navigate(Routes.CATALOG) },
-            )
-        }
-        composable(Routes.CATALOG) {
-            val settings by app.settings.settings.collectAsStateWithLifecycle()
-            CatalogScreen(
-                themeMode = settings.themeMode,
-                onThemeModeChange = { mode -> app.settings.update { it.copy(themeMode = mode) } },
-                dynamicColor = settings.dynamicColor,
-                onDynamicColorChange = { on -> app.settings.update { it.copy(dynamicColor = on) } },
-            )
+    SharedTransitionLayout {
+        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+            NavHost(
+                navController = nav,
+                startDestination = Routes.INBOX,
+                enterTransition = { if (reduced) EnterTransition.None else slideIn(AnimatedContentTransitionScope.SlideDirection.Start) },
+                exitTransition = { if (reduced) ExitTransition.None else slideOut(AnimatedContentTransitionScope.SlideDirection.Start) },
+                popEnterTransition = { if (reduced) EnterTransition.None else slideIn(AnimatedContentTransitionScope.SlideDirection.End) },
+                popExitTransition = { if (reduced) ExitTransition.None else slideOut(AnimatedContentTransitionScope.SlideDirection.End) },
+                predictivePopEnterTransition = { _ -> if (reduced) EnterTransition.None else predictiveEnter() },
+                predictivePopExitTransition = { edge -> if (reduced) ExitTransition.None else predictiveExit(edge) },
+            ) {
+                destinations(app, nav)
+            }
         }
     }
+}
+
+private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController) {
+    screen(Routes.INBOX) {
+        InboxScreen(
+            onOpenConversation = { conversation ->
+                nav.navigate(
+                    Routes.conversation(
+                        threadId = conversation.threadId,
+                        title = conversation.title,
+                        members = conversation.recipients.size,
+                    ),
+                )
+            },
+            onNewMessage = { nav.navigate(Routes.newMessage()) },
+            onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+            onOpenSearch = { nav.navigate(Routes.SEARCH) },
+        )
+    }
+    screen(
+        route = Routes.CONVERSATION,
+        arguments = listOf(
+            navArgument("threadId") { type = NavType.LongType },
+            optionalString("address"),
+            optionalString("draft"),
+            navArgument("shared") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
+            optionalString("focus"),
+            optionalString("q"),
+            optionalString("title"),
+            navArgument("members") {
+                type = NavType.IntType
+                defaultValue = 0
+            },
+        ),
+    ) { entry ->
+        val args = entry.arguments
+        ConversationScreen(
+            threadId = args?.getLong("threadId") ?: -1L,
+            addresses = Routes.addresses(args?.getString("address")),
+            initialDraft = args?.getString("draft"),
+            withShared = args?.getBoolean("shared") ?: false,
+            focusKey = args?.getString("focus"),
+            searchQuery = args?.getString("q"),
+            titleHint = args?.getString("title"),
+            membersHint = args?.getInt("members") ?: 0,
+            onBack = { nav.popBackStack() },
+        )
+    }
+    screen(
+        route = Routes.NEW_MESSAGE,
+        arguments = listOf(
+            optionalString("draft"),
+            navArgument("shared") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
+        ),
+    ) { entry ->
+        val draft = entry.arguments?.getString("draft")
+        val shared = entry.arguments?.getBoolean("shared") ?: false
+        NewMessageScreen(
+            onBack = { nav.popBackStack() },
+            onOpenConversation = { threadId, addresses ->
+                nav.navigate(Routes.conversation(threadId, addresses, draft, shared)) {
+                    popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
+                }
+            },
+        )
+    }
+    screen(Routes.SEARCH) {
+        SearchScreen(
+            onBack = { nav.popBackStack() },
+            onOpenConversation = { threadId, title, focus, query ->
+                nav.navigate(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title))
+            },
+        )
+    }
+    screen(Routes.SETTINGS) {
+        SettingsScreen(
+            onBack = { nav.popBackStack() },
+            onOpenCatalog = { nav.navigate(Routes.CATALOG) },
+        )
+    }
+    screen(Routes.CATALOG) {
+        val settings by app.settings.settings.collectAsStateWithLifecycle()
+        CatalogScreen(
+            themeMode = settings.themeMode,
+            onThemeModeChange = { mode -> app.settings.update { it.copy(themeMode = mode) } },
+            dynamicColor = settings.dynamicColor,
+            onDynamicColorChange = { on -> app.settings.update { it.copy(dynamicColor = on) } },
+        )
+    }
+}
+
+/** A destination that exposes its AnimatedContent scope to shared elements inside it. */
+private fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable(route = route, arguments = arguments) { entry ->
+        CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+            content(entry)
+        }
+    }
+}
+
+private fun optionalString(name: String): NamedNavArgument = navArgument(name) {
+    type = NavType.StringType
+    nullable = true
+    defaultValue = null
 }
 
 private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch: LaunchRequest) {
@@ -194,6 +269,19 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
             }
         }
     }
+}
+
+// Predictive back: while the finger drags, the top screen shrinks and drifts away from the edge it
+// was grabbed at, and the screen below slides in from a short parallax offset. The system seeks
+// these by gesture progress, then finishes them on release or springs them back on cancel.
+private fun predictiveEnter(): EnterTransition =
+    slideInHorizontally(EssageMotion.transition()) { -it / 6 } + fadeIn(EssageMotion.snappy())
+
+private fun predictiveExit(swipeEdge: Int): ExitTransition {
+    val towardRight = swipeEdge == BackEventCompat.EDGE_LEFT
+    return scaleOut(EssageMotion.transition(), targetScale = 0.9f) +
+        slideOutHorizontally(EssageMotion.transition()) { if (towardRight) it / 5 else -it / 5 } +
+        fadeOut(EssageMotion.transition())
 }
 
 // Hard horizontal slide on a spring, with a quick fade so the outgoing screen never lingers.

@@ -4,13 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,9 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.conversation.SimChoice
@@ -41,11 +38,11 @@ import com.essage.app.otp.OtpOverlay
 import com.essage.app.ui.BackTopBar
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
-import com.essage.core.designsystem.component.EssageSwitch
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.Rule
+import com.essage.core.designsystem.component.ListRow
 import com.essage.core.designsystem.component.SectionHeader
+import com.essage.core.designsystem.component.SwitchRow
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
@@ -242,44 +239,12 @@ private fun Section(index: Int, title: String, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun SwitchRow(
-    title: String,
-    detail: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = EssageTheme.typography.bodyStrong)
-            Text(detail, style = EssageTheme.typography.caption, color = EssageTheme.colors.contentMuted)
-        }
-        EssageSwitch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
 private fun LinkRow(title: String, onClick: () -> Unit) {
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(vertical = EssageTheme.spacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = EssageTheme.typography.bodyStrong, modifier = Modifier.weight(1f))
-            Glyph(GlyphType.Send)
-        }
-        Rule(thickness = EssageTheme.stroke.hairline, color = EssageTheme.colors.lineSubtle)
-    }
+    ListRow(title = title, onClick = onClick, trailing = { Glyph(GlyphType.Send) })
 }
 
 private fun openOverlaySettings(context: Context) {
-    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {

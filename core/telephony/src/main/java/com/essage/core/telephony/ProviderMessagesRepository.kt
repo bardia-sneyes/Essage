@@ -86,6 +86,18 @@ internal class ProviderMessagesRepository(
         contacts.lookup(address)
     }
 
+    override suspend fun search(query: String, limit: Int): List<SearchHit> = withContext(Dispatchers.IO) {
+        if (query.isBlank() || limit <= 0) return@withContext emptyList()
+        val messages = ProviderSearch(resolver).search(query, limit)
+        if (messages.isEmpty()) return@withContext emptyList()
+        val titles = queryConversations(threadId = null).associate { it.threadId to it.title }
+        messages.map { SearchHit(it.threadId, it, titles[it.threadId] ?: it.address) }
+    }
+
+    override suspend fun markThreadUnread(threadId: Long) {
+        withContext(Dispatchers.IO) { ProviderSearch(resolver).markNewestIncomingUnread(threadId) }
+    }
+
     // region Conversations
 
     private class ThreadRow(

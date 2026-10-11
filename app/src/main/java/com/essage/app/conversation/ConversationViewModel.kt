@@ -47,6 +47,8 @@ data class ConversationHeader(
 class ConversationViewModel(
     private val threadId: Long,
     private val fallbackAddresses: List<String>,
+    /** The title the previous screen showed, used until the thread's own header loads. */
+    titleHint: String?,
     initialDraft: String?,
     initialAttachments: List<OutgoingAttachment>,
     private val telephony: Telephony,
@@ -56,7 +58,7 @@ class ConversationViewModel(
 
     private val _header = MutableStateFlow(
         ConversationHeader(
-            title = fallbackAddresses.joinToString(", "),
+            title = titleHint ?: fallbackAddresses.joinToString(", "),
             subtitle = fallbackAddresses.joinToString(", "),
             addresses = fallbackAddresses,
         ),

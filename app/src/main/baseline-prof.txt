@@ -1,0 +1,18 @@
+# Hand-written Baseline Profile (no device needed to produce it).
+# AndroidX/Compose ship their own profiles; this adds Essage's code so the startup path and the
+# inbox (UI, provider queries, classification, design system) are AOT-compiled at install time
+# instead of running interpreted/JIT on the first launches. profileinstaller (a Compose
+# dependency) installs it for sideloaded and CI builds too.
+# Regenerate from a real trace with a Macrobenchmark module once a device is in CI.
+
+Lcom/essage/app/**;
+HSPLcom/essage/app/**;->**(**)**
+
+Lcom/essage/core/designsystem/**;
+HSPLcom/essage/core/designsystem/**;->**(**)**
+
+Lcom/essage/core/telephony/**;
+HSPLcom/essage/core/telephony/**;->**(**)**
+
+Lcom/essage/core/otp/**;
+HSPLcom/essage/core/otp/**;->**(**)**

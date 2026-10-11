@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
-import com.essage.core.designsystem.component.Rule
+import com.essage.core.designsystem.component.SectionHeader
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 
@@ -64,11 +63,7 @@ fun OnboardingScreen(
             .navigationBarsPadding()
             .padding(spacing.l),
     ) {
-        Row(Modifier.rise(0), horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-            Text("00", style = type.label, color = colors.accentText)
-            Text("/ SETUP", style = type.label)
-        }
-        Rule(Modifier.padding(top = spacing.s), thickness = EssageTheme.stroke.hairline)
+        SectionHeader(index = 0, title = "Setup", trailing = "1 step", modifier = Modifier.rise(0))
 
         Spacer(Modifier.weight(1f))
 
