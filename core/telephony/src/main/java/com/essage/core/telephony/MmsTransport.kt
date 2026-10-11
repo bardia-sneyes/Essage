@@ -238,7 +238,8 @@ internal class MmsTransport(
                 throw AttachmentTooLargeException("This file is too large to send by MMS")
             }
             val name = attachment.name ?: MmsMedia.displayName(context, attachment.uri) ?: "attachment$index"
-            MmsPart(contentType = type, data = data, name = name, fileName = name)
+            // The encoder only writes Content-Disposition for parts with a file name.
+            MmsPart(contentType = type, data = data, name = name, fileName = name.takeIf { limits.contentDisposition })
         }
         val textPart = textBytes.takeIf { text.isNotBlank() }?.let {
             MmsPart(contentType = MmsPartColumns.TEXT_PLAIN, data = it, charset = MmsTokens.UTF_8)

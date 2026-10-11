@@ -17,7 +17,13 @@ import kotlin.math.roundToInt
 class AttachmentTooLargeException(message: String) : IOException(message)
 
 /** Carrier MMS limits, from the carrier config with conservative fallbacks. */
-internal data class MmsLimits(val maxMessageBytes: Int, val maxImageWidth: Int, val maxImageHeight: Int) {
+internal data class MmsLimits(
+    val maxMessageBytes: Int,
+    val maxImageWidth: Int,
+    val maxImageHeight: Int,
+    /** Some MMSCs reject parts carrying a Content-Disposition header. */
+    val contentDisposition: Boolean = true,
+) {
     companion object {
         fun forSubscription(context: Context, subscriptionId: Int): MmsLimits {
             val config: Bundle? = try {
@@ -30,6 +36,7 @@ internal data class MmsLimits(val maxMessageBytes: Int, val maxImageWidth: Int, 
                 maxMessageBytes = int(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300 * 1024),
                 maxImageWidth = int(SmsManager.MMS_CONFIG_MAX_IMAGE_WIDTH, 1600),
                 maxImageHeight = int(SmsManager.MMS_CONFIG_MAX_IMAGE_HEIGHT, 1600),
+                contentDisposition = config?.getBoolean(SmsManager.MMS_CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION, true) ?: true,
             )
         }
     }
