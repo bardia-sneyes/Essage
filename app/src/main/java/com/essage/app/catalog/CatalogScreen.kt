@@ -1,6 +1,5 @@
 package com.essage.app.catalog
 
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -92,8 +91,6 @@ import kotlin.random.Random
 fun CatalogScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    dynamicColor: Boolean,
-    onDynamicColorChange: (Boolean) -> Unit,
 ) {
     val snackbar = remember { EssageSnackbarHostState() }
     val sections: List<Pair<String, @Composable () -> Unit>> = listOf(
@@ -103,7 +100,7 @@ fun CatalogScreen(
         "Code" to { CodeDemo() },
         "Buttons" to { ButtonSamples() },
         "Tags" to { TagSamples() },
-        "Input" to { InputSamples(dynamicColor = dynamicColor, onDynamicColorChange = onDynamicColorChange) },
+        "Input" to { InputSamples() },
         "Glyphs" to { GlyphSamples() },
         "Rows" to { RowSamples() },
         "Swipe" to { SwipeDemo(snackbar) },
@@ -372,7 +369,7 @@ private fun TagSamples() {
 }
 
 @Composable
-private fun InputSamples(dynamicColor: Boolean, onDynamicColorChange: (Boolean) -> Unit) {
+private fun InputSamples() {
     var draft by rememberSaveable { mutableStateOf("") }
     var autoCopy by rememberSaveable { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
@@ -383,9 +380,6 @@ private fun InputSamples(dynamicColor: Boolean, onDynamicColorChange: (Boolean) 
             modifier = Modifier.fillMaxWidth(),
         )
         SwitchRow(title = "Auto-copy codes", checked = autoCopy, onCheckedChange = { autoCopy = it })
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            SwitchRow(title = "Wallpaper accent", checked = dynamicColor, onCheckedChange = onDynamicColorChange)
-        }
     }
 }
 

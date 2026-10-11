@@ -1,12 +1,7 @@
 package com.essage.core.designsystem.theme
 
-import android.content.Context
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
@@ -178,28 +173,6 @@ val LightEssageColors = EssageColors(
     scrim = Color(0x66000000),
     shadow = Color(0xFF000000),
 )
-
-/**
- * Material You variant, opt-in only ("Wallpaper accent"): the neutral structure stays, the
- * accent and the brand sheen come from the wallpaper.
- */
-@RequiresApi(Build.VERSION_CODES.S)
-fun dynamicEssageColors(context: Context, dark: Boolean): EssageColors {
-    val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    val base = if (dark) DarkEssageColors else LightEssageColors
-    val light = dynamicLightColorScheme(context)
-    return base.copy(
-        accent = light.primary,
-        onAccent = light.onPrimary,
-        accentText = scheme.primary,
-        brandStart = light.primary,
-        brandMid = lerp(light.primary, light.tertiary, 0.5f),
-        brandEnd = light.tertiary,
-        glowStart = scheme.primary,
-        glowMid = scheme.secondary,
-        glowEnd = scheme.tertiary,
-    )
-}
 
 /** Maps our roles onto Material 3 so stock M3 components blend in. */
 internal fun EssageColors.toMaterialColorScheme(): ColorScheme {

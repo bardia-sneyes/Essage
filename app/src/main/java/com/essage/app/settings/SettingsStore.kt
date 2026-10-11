@@ -22,10 +22,24 @@ enum class CodeAutoDelete(val millis: Long) {
     TwentyFourHours(24 * 60 * 60_000L),
 }
 
+/** Essage's own text size, applied on top of the system font size (see EssageTheme.textScale). */
+enum class TextSize(val scale: Float) {
+    Small(0.9f),
+    Default(1.0f),
+    Large(1.15f),
+    Larger(1.3f),
+    Largest(1.5f),
+    ;
+
+    companion object {
+        /** The step saved under [name]; the default for anything unknown. */
+        fun fromName(name: String?): TextSize = entries.firstOrNull { it.name == name } ?: Default
+    }
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
-    /** Take the accent from the wallpaper (Android 12+). */
-    val dynamicColor: Boolean = false,
+    val textSize: TextSize = TextSize.Default,
     val otpAutoCopy: Boolean = false,
     val otpOverlay: Boolean = true,
     val otpHideOnLockScreen: Boolean = true,
@@ -65,7 +79,8 @@ class SettingsStore(context: Context) {
         }
         prefs.edit {
             putString(KEY_THEME, next.themeMode.name)
-            putBoolean(KEY_DYNAMIC, next.dynamicColor)
+            putString(KEY_TEXT_SIZE, next.textSize.name)
+            remove(LEGACY_DYNAMIC) // the wallpaper accent option is gone for good
             putBoolean(KEY_AUTO_COPY, next.otpAutoCopy)
             putBoolean(KEY_OVERLAY, next.otpOverlay)
             putBoolean(KEY_HIDE_LOCK, next.otpHideOnLockScreen)
@@ -87,7 +102,7 @@ class SettingsStore(context: Context) {
             ?: defaults.themeMode
         return AppSettings(
             themeMode = theme,
-            dynamicColor = prefs.getBoolean(KEY_DYNAMIC, defaults.dynamicColor),
+            textSize = TextSize.fromName(prefs.getString(KEY_TEXT_SIZE, null)),
             otpAutoCopy = prefs.getBoolean(KEY_AUTO_COPY, defaults.otpAutoCopy),
             otpOverlay = prefs.getBoolean(KEY_OVERLAY, defaults.otpOverlay),
             otpHideOnLockScreen = prefs.getBoolean(KEY_HIDE_LOCK, defaults.otpHideOnLockScreen),
@@ -108,7 +123,10 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_THEME = "theme_mode"
-        const val KEY_DYNAMIC = "dynamic_color"
+        const val KEY_TEXT_SIZE = "text_size"
+
+        /** Written by older versions; never read, removed on the next save. */
+        const val LEGACY_DYNAMIC = "dynamic_color"
         const val KEY_AUTO_COPY = "otp_auto_copy"
         const val KEY_OVERLAY = "otp_overlay"
         const val KEY_HIDE_LOCK = "otp_hide_lock_screen"

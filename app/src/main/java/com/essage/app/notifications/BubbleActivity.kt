@@ -47,7 +47,7 @@ class BubbleActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            EssageTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+            EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
                 Box(Modifier.fillMaxSize().background(EssageTheme.colors.background)) {
                     BubbleConversation(threadId = threadId, onBack = ::finish)
                 }

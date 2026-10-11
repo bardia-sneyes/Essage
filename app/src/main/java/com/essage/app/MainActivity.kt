@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
 
-            EssageTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+            EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
                 EssageRoot(
                     app = app,
                     launch = pendingLaunch,

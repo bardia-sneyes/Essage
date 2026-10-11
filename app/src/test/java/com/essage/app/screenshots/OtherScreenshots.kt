@@ -11,6 +11,7 @@ import com.essage.app.search.SearchContent
 import com.essage.app.search.SearchGroup
 import com.essage.app.search.SearchUiState
 import com.essage.app.settings.AppSettings
+import com.essage.app.settings.TextSize
 import com.essage.app.settings.BackupKind
 import com.essage.app.settings.BackupSectionContent
 import com.essage.app.settings.BackupState
@@ -120,9 +121,15 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         )
     }
 
-    private fun settings(name: String, backup: BackupState, fontScale: Float = 1f, spamFilters: Boolean = false) = snap(name, fontScale = fontScale) {
+    private fun settings(
+        name: String,
+        backup: BackupState,
+        fontScale: Float = 1f,
+        spamFilters: Boolean = false,
+        textSize: TextSize = TextSize.Default,
+    ) = snap(name, fontScale = fontScale, textScale = textSize.scale) {
         SettingsContent(
-            settings = AppSettings(themeMode = ThemeMode.Dark, otpOverlay = true, deliveryReports = true, preferredSubscriptionId = 2),
+            settings = AppSettings(themeMode = ThemeMode.Dark, textSize = textSize, otpOverlay = true, deliveryReports = true, preferredSubscriptionId = 2),
             canOverlay = false,
             isDefault = true,
             sims = Fakes.twoSims,
@@ -149,6 +156,15 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             onOpenSpamFilters = if (spamFilters) ({}) else null,
         )
     }
+
+    /** The Appearance section (theme and text size, with the live preview) at the largest text size. */
+    @Test
+    fun settingsAppearanceLargest() = settings("settings-appearance-largest", BackupState.Idle, textSize = TextSize.Largest)
+
+    /** The same, on a phone whose own font size is already large. */
+    @Test
+    fun settingsAppearanceLargestBigSystem() =
+        settings("settings-appearance-largest-system130", BackupState.Idle, fontScale = 1.3f, textSize = TextSize.Largest)
 
     @Test
     fun settingsTop() = settings("settings", BackupState.Idle)
@@ -220,12 +236,12 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     @Test
     fun catalog() = snap("catalog") {
-        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {}, dynamicColor = false, onDynamicColorChange = {})
+        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {})
     }
 
     @Test
     @Config(qualifiers = "w412dp-h3200dp-xxhdpi")
     fun catalogAll() = snap("catalog-all") {
-        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {}, dynamicColor = false, onDynamicColorChange = {})
+        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {})
     }
 }

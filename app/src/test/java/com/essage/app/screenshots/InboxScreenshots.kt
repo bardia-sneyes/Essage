@@ -23,8 +23,8 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 
 class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
-    private fun inbox(name: String, state: InboxUiState, rtl: Boolean = false, fontScale: Float = 1f) =
-        snap(name, rtl = rtl, fontScale = fontScale) {
+    private fun inbox(name: String, state: InboxUiState, rtl: Boolean = false, fontScale: Float = 1f, textScale: Float = 1f) =
+        snap(name, rtl = rtl, fontScale = fontScale, textScale = textScale) {
             InboxContent(
                 state = state,
                 snackbar = remember { EssageSnackbarHostState() },
@@ -54,6 +54,10 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     @Test
     fun fontScale() = inbox("inbox-fontscale-150", Fakes.inboxPopulated, fontScale = 1.5f)
+
+    /** Essage's "Largest" text size (1.5) on top of a large system font size (1.3). */
+    @Test
+    fun largestText() = inbox("inbox-largest-text", Fakes.inboxPopulated, fontScale = 1.3f, textScale = 1.5f)
 
     @Test
     fun archived() = snap("archived") {

@@ -96,7 +96,7 @@ private class OverlayWindow(
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
-            EssageTheme(darkTheme = dark, dynamicColor = settings.dynamicColor) {
+            EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
                 OtpCard(
                     sender = sender,
                     code = code,

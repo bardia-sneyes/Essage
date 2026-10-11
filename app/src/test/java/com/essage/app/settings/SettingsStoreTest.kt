@@ -1,0 +1,62 @@
+package com.essage.app.settings
+
+import android.app.Application
+import android.content.Context
+import org.robolectric.RuntimeEnvironment
+import com.essage.core.designsystem.theme.ThemeMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class SettingsStoreTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    @Test
+    fun defaults() {
+        val settings = SettingsStore(context).current
+        assertEquals(ThemeMode.System, settings.themeMode)
+        assertEquals(TextSize.Default, settings.textSize)
+    }
+
+    @Test
+    fun themeAndTextSizeSurviveANewStore() {
+        SettingsStore(context).update { it.copy(themeMode = ThemeMode.Dark, textSize = TextSize.Largest) }
+        val reread = SettingsStore(context).current
+        assertEquals(ThemeMode.Dark, reread.themeMode)
+        assertEquals(TextSize.Largest, reread.textSize)
+    }
+
+    @Test
+    fun anUnknownSavedSizeFallsBackToDefault() {
+        prefs.edit().putString("text_size", "Gigantic").commit()
+        assertEquals(TextSize.Default, SettingsStore(context).current.textSize)
+    }
+
+    @Test
+    fun theOldWallpaperAccentKeyIsIgnoredAndDropped() {
+        prefs.edit().putBoolean("dynamic_color", true).commit()
+        val store = SettingsStore(context)
+        assertEquals(TextSize.Default, store.current.textSize)
+        store.update { it.copy(textSize = TextSize.Large) }
+        assertFalse(prefs.contains("dynamic_color"))
+    }
+
+    @Test
+    fun stepsScaleAsSpecified() {
+        assertEquals(listOf(0.9f, 1.0f, 1.15f, 1.3f, 1.5f), TextSize.entries.map { it.scale })
+        assertTrue(TextSize.entries.zipWithNext().all { (a, b) -> a.scale < b.scale })
+    }
+
+    @Test
+    fun stepsAreFoundByName() {
+        TextSize.entries.forEach { assertEquals(it, TextSize.fromName(it.name)) }
+        assertEquals(TextSize.Default, TextSize.fromName(null))
+    }
+}

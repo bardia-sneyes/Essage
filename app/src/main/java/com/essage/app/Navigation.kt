@@ -291,8 +291,6 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         CatalogScreen(
             themeMode = settings.themeMode,
             onThemeModeChange = { mode -> app.settings.update { it.copy(themeMode = mode) } },
-            dynamicColor = settings.dynamicColor,
-            onDynamicColorChange = { on -> app.settings.update { it.copy(dynamicColor = on) } },
         )
     }
 }
