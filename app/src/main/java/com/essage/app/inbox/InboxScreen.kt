@@ -136,118 +136,19 @@ fun InboxScreen(
     val actions = rememberThreadActions(viewModel, snackbar)
     var menuFor by remember { mutableStateOf<InboxItem?>(null) }
     var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
-    val reduced = EssageTheme.reducedMotion
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            EssageTopBar(title = "Essage") {
-                SharedBounds(SharedKeys.SEARCH) { shared ->
-                    GlyphButton(type = GlyphType.Search, label = "Search", onClick = onOpenSearch, modifier = shared)
-                }
-                GlyphButton(type = GlyphType.Plus, label = "New message", onClick = onNewMessage, accent = true)
-                GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
-            }
-            if (state.filters.size > 1) {
-                FilterRow(filters = state.filters, selected = state.filter, onSelect = viewModel::setFilter)
-            }
-            Rule(thickness = EssageTheme.stroke.hairline)
-
-            if (state.loading) {
-                SkeletonRows(Modifier.weight(1f))
-            } else {
-                val navBars = WindowInsets.navigationBars.asPaddingValues()
-                val showArchiveEntry = state.filter == InboxFilter.All && state.archived.isNotEmpty()
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = navBars.calculateBottomPadding() + EssageTheme.spacing.xxxl),
-                ) {
-                    val rowStart: (InboxItem) -> SwipeAction = { item ->
-                        SwipeAction(
-                            label = "Archive",
-                            glyph = GlyphType.Archive,
-                            tone = SwipeTone.Accent,
-                            dismisses = true,
-                            onSwipe = { actions.archive(item) },
-                        )
-                    }
-                    val rowEnd: (InboxItem) -> SwipeAction = { item ->
-                        SwipeAction(
-                            label = "Delete",
-                            glyph = GlyphType.Trash,
-                            tone = SwipeTone.Danger,
-                            dismisses = true,
-                            onSwipe = { actions.delete(item) },
-                        )
-                    }
-                    if (state.pinned.isNotEmpty()) {
-                        listLabel("label-pinned", "Pinned")
-                        threadRows(
-                            items = state.pinned,
-                            now = state.now,
-                            reduced = reduced,
-                            onOpen = { onOpenConversation(it.conversation) },
-                            onLongPress = { menuFor = it },
-                            startAction = rowStart,
-                            endAction = rowEnd,
-                        )
-                        if (state.items.isNotEmpty()) listLabel("label-inbox", "Inbox")
-                    }
-                    if (state.pinned.isEmpty() && state.items.isEmpty()) {
-                        item(key = "empty", contentType = "empty") {
-                            EmptyState(
-                                title = if (state.filter == InboxFilter.All) "Nothing here." else "No ${state.filter.label} threads.",
-                                detail = "Texts you send and receive land here",
-                                action = if (state.filter == InboxFilter.All) {
-                                    { EssageButton(text = "New message", onClick = onNewMessage, style = EssageButtonStyle.Accent) }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                    }
-                    threadRows(
-                        items = state.items,
-                        now = state.now,
-                        reduced = reduced,
-                        onOpen = { onOpenConversation(it.conversation) },
-                        onLongPress = { menuFor = it },
-                        startAction = rowStart,
-                        endAction = rowEnd,
-                    )
-                    if (showArchiveEntry) {
-                        item(key = "archived-entry", contentType = "archived") {
-                            ListRow(
-                                title = "Archived",
-                                subtitle = "${state.archived.size} " + if (state.archived.size == 1) "THREAD" else "THREADS",
-                                leading = { Glyph(GlyphType.Archive) },
-                                trailing = {
-                                    val unread = state.archived.sumOf { it.conversation.unreadCount }
-                                    if (unread > 0) Counter(unread)
-                                },
-                                onClick = onOpenArchived,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .padding(horizontal = EssageTheme.spacing.l),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(EssageTheme.spacing.l),
-        )
-    }
+    InboxContent(
+        state = state,
+        snackbar = snackbar,
+        onOpenConversation = onOpenConversation,
+        onNewMessage = onNewMessage,
+        onOpenSettings = onOpenSettings,
+        onOpenSearch = onOpenSearch,
+        onOpenArchived = onOpenArchived,
+        onSelectFilter = viewModel::setFilter,
+        onLongPress = { menuFor = it },
+        onArchive = actions.archive,
+        onDelete = actions.delete,
+    )
 
     menuFor?.let { item ->
         ThreadActionsDialog(
@@ -281,6 +182,135 @@ fun InboxScreen(
                 actions.delete(item)
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+/** The inbox as drawn from [state]; long-press menus and undo live in [InboxScreen]. */
+@Composable
+internal fun InboxContent(
+    state: InboxUiState,
+    snackbar: EssageSnackbarHostState,
+    onOpenConversation: (Conversation) -> Unit,
+    onNewMessage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onSelectFilter: (InboxFilter) -> Unit,
+    onLongPress: (InboxItem) -> Unit,
+    onArchive: (InboxItem) -> Unit,
+    onDelete: (InboxItem) -> Unit,
+) {
+    val reduced = EssageTheme.reducedMotion
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(EssageTheme.colors.background),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            EssageTopBar(title = "Essage") {
+                SharedBounds(SharedKeys.SEARCH) { shared ->
+                    GlyphButton(type = GlyphType.Search, label = "Search", onClick = onOpenSearch, modifier = shared)
+                }
+                GlyphButton(type = GlyphType.Plus, label = "New message", onClick = onNewMessage, accent = true)
+                GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
+            }
+            if (state.filters.size > 1) {
+                FilterRow(filters = state.filters, selected = state.filter, onSelect = onSelectFilter)
+            }
+            Rule(thickness = EssageTheme.stroke.hairline)
+
+            if (state.loading) {
+                SkeletonRows(Modifier.weight(1f))
+            } else {
+                val navBars = WindowInsets.navigationBars.asPaddingValues()
+                val showArchiveEntry = state.filter == InboxFilter.All && state.archived.isNotEmpty()
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = navBars.calculateBottomPadding() + EssageTheme.spacing.xxxl),
+                ) {
+                    val rowStart: (InboxItem) -> SwipeAction = { item ->
+                        SwipeAction(
+                            label = "Archive",
+                            glyph = GlyphType.Archive,
+                            tone = SwipeTone.Accent,
+                            dismisses = true,
+                            onSwipe = { onArchive(item) },
+                        )
+                    }
+                    val rowEnd: (InboxItem) -> SwipeAction = { item ->
+                        SwipeAction(
+                            label = "Delete",
+                            glyph = GlyphType.Trash,
+                            tone = SwipeTone.Danger,
+                            dismisses = true,
+                            onSwipe = { onDelete(item) },
+                        )
+                    }
+                    if (state.pinned.isNotEmpty()) {
+                        listLabel("label-pinned", "Pinned")
+                        threadRows(
+                            items = state.pinned,
+                            now = state.now,
+                            reduced = reduced,
+                            onOpen = { onOpenConversation(it.conversation) },
+                            onLongPress = onLongPress,
+                            startAction = rowStart,
+                            endAction = rowEnd,
+                        )
+                        if (state.items.isNotEmpty()) listLabel("label-inbox", "Inbox")
+                    }
+                    if (state.pinned.isEmpty() && state.items.isEmpty()) {
+                        item(key = "empty", contentType = "empty") {
+                            EmptyState(
+                                title = if (state.filter == InboxFilter.All) "Nothing here." else "No ${state.filter.label} threads.",
+                                detail = "Texts you send and receive land here",
+                                action = if (state.filter == InboxFilter.All) {
+                                    { EssageButton(text = "New message", onClick = onNewMessage, style = EssageButtonStyle.Accent) }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                    threadRows(
+                        items = state.items,
+                        now = state.now,
+                        reduced = reduced,
+                        onOpen = { onOpenConversation(it.conversation) },
+                        onLongPress = onLongPress,
+                        startAction = rowStart,
+                        endAction = rowEnd,
+                    )
+                    if (showArchiveEntry) {
+                        item(key = "archived-entry", contentType = "archived") {
+                            ListRow(
+                                title = "Archived",
+                                subtitle = "${state.archived.size} " + if (state.archived.size == 1) "THREAD" else "THREADS",
+                                leading = { Glyph(GlyphType.Archive) },
+                                trailing = {
+                                    val unread = state.archived.sumOf { it.conversation.unreadCount }
+                                    if (unread > 0) Counter(unread)
+                                },
+                                onClick = onOpenArchived,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(horizontal = EssageTheme.spacing.l),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        EssageSnackbarHost(
+            state = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(EssageTheme.spacing.l),
         )
     }
 }

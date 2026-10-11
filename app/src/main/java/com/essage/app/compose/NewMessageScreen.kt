@@ -59,11 +59,34 @@ fun NewMessageScreen(
         NewMessageViewModel(app.telephony.repository, ContactSearch(app))
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    NewMessageContent(
+        state = state,
+        onBack = onBack,
+        onQueryChange = viewModel::setQuery,
+        onChoose = { address, label -> viewModel.choose(address, label, onOpenConversation) },
+        onAdd = viewModel::add,
+        onRemove = viewModel::remove,
+        onOpenPicked = { viewModel.openPicked(onOpenConversation) },
+    )
+}
+
+/** The To line, picked recipients and the recent / contact lists, drawn from [state]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NewMessageContent(
+    state: NewMessageState,
+    onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onChoose: (address: String, label: String) -> Unit,
+    onAdd: (address: String, label: String) -> Unit,
+    onRemove: (address: String) -> Unit,
+    onOpenPicked: () -> Unit,
+) {
     val spacing = EssageTheme.spacing
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    val choose: (String, String) -> Unit = { address, label -> viewModel.choose(address, label, onOpenConversation) }
+    val choose: (String, String) -> Unit = onChoose
 
     Column(
         Modifier
@@ -80,7 +103,7 @@ fun NewMessageScreen(
             Text("TO", style = EssageTheme.typography.label, color = EssageTheme.colors.accentText)
             EssageTextField(
                 value = state.query,
-                onValueChange = viewModel::setQuery,
+                onValueChange = onQueryChange,
                 placeholder = if (state.picked.isEmpty()) "Name or number" else "Add someone",
                 modifier = Modifier
                     .weight(1f)
@@ -99,14 +122,14 @@ fun NewMessageScreen(
                     Tag(
                         text = recipient.label + " ×",
                         selected = true,
-                        onClick = { viewModel.remove(recipient.address) },
+                        onClick = { onRemove(recipient.address) },
                         modifier = Modifier.semantics { contentDescription = "Remove ${recipient.label}" },
                     )
                 }
             }
             EssageButton(
                 text = if (state.picked.size > 1) "Start group · ${state.picked.size}" else "Open thread",
-                onClick = { viewModel.openPicked(onOpenConversation) },
+                onClick = onOpenPicked,
                 style = EssageButtonStyle.Accent,
                 enabled = !state.opening,
                 modifier = Modifier.padding(horizontal = spacing.l, vertical = spacing.s),
@@ -130,7 +153,7 @@ fun NewMessageScreen(
                         subtitle = "NEW NUMBER",
                         accent = true,
                         onClick = { choose(number, number) },
-                        onAdd = { viewModel.add(number, number) },
+                        onAdd = { onAdd(number, number) },
                     )
                 }
             }
@@ -143,7 +166,7 @@ fun NewMessageScreen(
                         title = recipient.label,
                         subtitle = recipient.address,
                         onClick = { choose(recipient.address, recipient.label) },
-                        onAdd = { viewModel.add(recipient.address, recipient.label) },
+                        onAdd = { onAdd(recipient.address, recipient.label) },
                     )
                 }
             }
@@ -161,7 +184,7 @@ fun NewMessageScreen(
                         title = contact.name,
                         subtitle = listOfNotNull(contact.kind?.uppercase(), contact.number).joinToString(" · "),
                         onClick = { choose(contact.number, contact.name) },
-                        onAdd = { viewModel.add(contact.number, contact.name) },
+                        onAdd = { onAdd(contact.number, contact.name) },
                     )
                 }
             } else if (!state.contactsAllowed) {

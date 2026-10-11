@@ -102,6 +102,8 @@ fun EssageButton(
                 }
             }
             .padding(end = stroke.shadowOffset, bottom = stroke.shadowOffset),
+        // A caller-given width (fillMaxWidth) stretches the face too, not only the shadow.
+        propagateMinConstraints = true,
     ) {
         Row(
             modifier = Modifier
@@ -112,7 +114,7 @@ fun EssageButton(
                 .background(face)
                 .border(stroke.regular, colors.line)
                 .padding(horizontal = spacing.xl, vertical = spacing.l),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading?.invoke()

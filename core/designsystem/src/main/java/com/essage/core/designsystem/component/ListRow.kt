@@ -32,6 +32,7 @@ fun ListRow(
     strong: Boolean = true,
     divider: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(vertical = EssageTheme.spacing.m),
+    subtitleMaxLines: Int = 2,
 ) {
     val spacing = EssageTheme.spacing
     val clickable = if (onClick != null) {
@@ -61,7 +62,7 @@ fun ListRow(
                         text = subtitle,
                         style = EssageTheme.typography.caption,
                         color = EssageTheme.colors.contentMuted,
-                        maxLines = 2,
+                        maxLines = subtitleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -88,6 +89,8 @@ fun SwitchRow(
         modifier = modifier,
         divider = divider,
         contentPadding = PaddingValues(),
+        // What a setting does must stay readable in full, even with large system text.
+        subtitleMaxLines = Int.MAX_VALUE,
         trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
     )
 }

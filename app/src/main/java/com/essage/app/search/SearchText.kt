@@ -54,8 +54,9 @@ object SearchText {
             val space = flat.indexOf(' ', start)
             if (space in start until (first?.first ?: start) && space - start < 12) start = space + 1
         }
+        // No backfilling toward the start when the match is near the end: the row shows only a few
+        // lines, and an earlier start pushes the match past them (behind the ellipsis).
         val end = (start + maxChars).coerceAtMost(flat.length)
-        start = (end - maxChars).coerceAtLeast(0).coerceAtMost(start)
 
         val prefix = if (start > 0) ELLIPSIS else ""
         val suffix = if (end < flat.length) ELLIPSIS else ""

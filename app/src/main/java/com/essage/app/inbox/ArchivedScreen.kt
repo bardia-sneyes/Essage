@@ -46,67 +46,15 @@ fun ArchivedScreen(
     val actions = rememberThreadActions(viewModel, snackbar)
     var menuFor by remember { mutableStateOf<InboxItem?>(null) }
     var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
-    val reduced = EssageTheme.reducedMotion
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar(title = "Archived", onBack = onBack)
-            when {
-                state.loading -> SkeletonRows(Modifier.weight(1f))
-                state.archived.isEmpty() -> EmptyState(
-                    title = "Nothing archived.",
-                    detail = "Swipe a thread in the inbox to tuck it away here",
-                    modifier = Modifier.weight(1f),
-                )
-                else -> {
-                    val navBars = WindowInsets.navigationBars.asPaddingValues()
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = navBars.calculateBottomPadding() + EssageTheme.spacing.xxxl),
-                    ) {
-                        threadRows(
-                            items = state.archived,
-                            now = state.now,
-                            reduced = reduced,
-                            onOpen = { onOpenConversation(it.conversation) },
-                            onLongPress = { menuFor = it },
-                            startAction = { item ->
-                                SwipeAction(
-                                    label = "Unarchive",
-                                    glyph = GlyphType.Archive,
-                                    tone = SwipeTone.Accent,
-                                    dismisses = true,
-                                    onSwipe = { actions.unarchive(item) },
-                                )
-                            },
-                            endAction = { item ->
-                                SwipeAction(
-                                    label = "Delete",
-                                    glyph = GlyphType.Trash,
-                                    tone = SwipeTone.Danger,
-                                    dismisses = true,
-                                    onSwipe = { actions.delete(item) },
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-        }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(EssageTheme.spacing.l),
-        )
-    }
+    ArchivedContent(
+        state = state,
+        snackbar = snackbar,
+        onBack = onBack,
+        onOpenConversation = onOpenConversation,
+        onLongPress = { menuFor = it },
+        onUnarchive = actions.unarchive,
+        onDelete = actions.delete,
+    )
 
     menuFor?.let { item ->
         ThreadActionsDialog(
@@ -137,6 +85,80 @@ fun ArchivedScreen(
                 actions.delete(item)
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+/** The archive as drawn from [state]; menus and undo live in [ArchivedScreen]. */
+@Composable
+internal fun ArchivedContent(
+    state: InboxUiState,
+    snackbar: EssageSnackbarHostState,
+    onBack: () -> Unit,
+    onOpenConversation: (Conversation) -> Unit,
+    onLongPress: (InboxItem) -> Unit,
+    onUnarchive: (InboxItem) -> Unit,
+    onDelete: (InboxItem) -> Unit,
+) {
+    val reduced = EssageTheme.reducedMotion
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(EssageTheme.colors.background),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            BackTopBar(title = "Archived", onBack = onBack)
+            when {
+                state.loading -> SkeletonRows(Modifier.weight(1f))
+                state.archived.isEmpty() -> EmptyState(
+                    title = "Nothing archived.",
+                    detail = "Swipe a thread in the inbox to tuck it away here",
+                    modifier = Modifier.weight(1f),
+                )
+                else -> {
+                    val navBars = WindowInsets.navigationBars.asPaddingValues()
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = navBars.calculateBottomPadding() + EssageTheme.spacing.xxxl),
+                    ) {
+                        threadRows(
+                            items = state.archived,
+                            now = state.now,
+                            reduced = reduced,
+                            onOpen = { onOpenConversation(it.conversation) },
+                            onLongPress = onLongPress,
+                            startAction = { item ->
+                                SwipeAction(
+                                    label = "Unarchive",
+                                    glyph = GlyphType.Archive,
+                                    tone = SwipeTone.Accent,
+                                    dismisses = true,
+                                    onSwipe = { onUnarchive(item) },
+                                )
+                            },
+                            endAction = { item ->
+                                SwipeAction(
+                                    label = "Delete",
+                                    glyph = GlyphType.Trash,
+                                    tone = SwipeTone.Danger,
+                                    dismisses = true,
+                                    onSwipe = { onDelete(item) },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        EssageSnackbarHost(
+            state = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(EssageTheme.spacing.l),
         )
     }
 }

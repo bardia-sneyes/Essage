@@ -86,8 +86,6 @@ fun ScheduledScreen(
     val snackbar = remember { EssageSnackbarHostState() }
     var selected by remember { mutableStateOf<ScheduledMessage?>(null) }
     var moving by remember { mutableStateOf<ScheduledMessage?>(null) }
-    val spacing = EssageTheme.spacing
-    val navBars = WindowInsets.navigationBars.asPaddingValues()
     val now = remember(messages) { System.currentTimeMillis() }
 
     fun run(failure: String, action: suspend () -> Boolean) {
@@ -103,66 +101,25 @@ fun ScheduledScreen(
         }
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            BackTopBar(title = "Scheduled", onBack = onBack)
-            val list = messages
-            if (list != null && list.isNotEmpty() && !canExact) {
-                ExactAlarmNotice(
-                    onAllow = {
-                        val intent = scheduler.exactAlarmSettingsIntent() ?: return@ExactAlarmNotice
-                        try {
-                            context.startActivity(intent)
-                        } catch (e: ActivityNotFoundException) {
-                            Log.w("Scheduled", "No exact alarm settings", e)
-                        }
-                    },
-                    modifier = Modifier.padding(top = spacing.s),
-                )
-            }
-            if (list != null && list.isEmpty()) {
-                EmptyState(
-                    title = "Nothing scheduled.",
-                    detail = "Long-press Send in a conversation to send later",
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(
-                        start = spacing.l,
-                        end = spacing.l,
-                        top = spacing.s,
-                        bottom = spacing.xxxl + navBars.calculateBottomPadding(),
-                    ),
-                ) {
-                    items(list.orEmpty(), key = { it.id }) { message ->
-                        val to = message.addresses.joinToString(", ") { labels[it] ?: it }
-                        ListRow(
-                            title = to,
-                            subtitle = scheduledStatus(message, now) + "\n" + message.text.ifEmpty { "Attachment" },
-                            leading = { Glyph(GlyphType.Clock) },
-                            onClick = { selected = message },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateItem(),
-                        )
-                    }
+    ScheduledContent(
+        messages = messages,
+        labels = labels,
+        canExact = canExact,
+        now = now,
+        snackbar = snackbar,
+        onBack = onBack,
+        onAllowExact = {
+            val intent = scheduler.exactAlarmSettingsIntent()
+            if (intent != null) {
+                try {
+                    context.startActivity(intent)
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("Scheduled", "No exact alarm settings", e)
                 }
             }
-        }
-        EssageSnackbarHost(
-            state = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(spacing.l),
-        )
-    }
+        },
+        onSelect = { selected = it },
+    )
 
     selected?.let { message ->
         EssageDialog(
@@ -216,6 +173,75 @@ fun ScheduledScreen(
                 moving = null
                 run("Too late: it is being sent") { scheduler.update(message.id, sendAtMillis = millis) != null }
             },
+        )
+    }
+}
+
+/** Scheduled messages, soonest first ([messages] null while loading); [labels] names each address. */
+@Composable
+internal fun ScheduledContent(
+    messages: List<ScheduledMessage>?,
+    labels: Map<String, String>,
+    canExact: Boolean,
+    now: Long,
+    snackbar: EssageSnackbarHostState,
+    onBack: () -> Unit,
+    onAllowExact: () -> Unit,
+    onSelect: (ScheduledMessage) -> Unit,
+) {
+    val spacing = EssageTheme.spacing
+    val navBars = WindowInsets.navigationBars.asPaddingValues()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(EssageTheme.colors.background),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            BackTopBar(title = "Scheduled", onBack = onBack)
+            val list = messages
+            if (list != null && list.isNotEmpty() && !canExact) {
+                ExactAlarmNotice(
+                    onAllow = onAllowExact,
+                    modifier = Modifier.padding(top = spacing.s),
+                )
+            }
+            if (list != null && list.isEmpty()) {
+                EmptyState(
+                    title = "Nothing scheduled.",
+                    detail = "Long-press Send in a conversation to send later",
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(
+                        start = spacing.l,
+                        end = spacing.l,
+                        top = spacing.s,
+                        bottom = spacing.xxxl + navBars.calculateBottomPadding(),
+                    ),
+                ) {
+                    items(list.orEmpty(), key = { it.id }) { message ->
+                        val to = message.addresses.joinToString(", ") { labels[it] ?: it }
+                        ListRow(
+                            title = to,
+                            subtitle = scheduledStatus(message, now) + "\n" + message.text.ifEmpty { "Attachment" },
+                            leading = { Glyph(GlyphType.Clock) },
+                            onClick = { onSelect(message) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+        EssageSnackbarHost(
+            state = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(spacing.l),
         )
     }
 }

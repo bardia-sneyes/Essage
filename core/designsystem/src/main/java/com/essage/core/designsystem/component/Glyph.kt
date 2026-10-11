@@ -11,14 +11,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
@@ -37,7 +40,10 @@ fun Glyph(
     size: Dp = 24.dp,
     color: Color = LocalContentColor.current,
 ) {
-    Canvas(modifier.size(size)) {
+    // Arrows point along the reading direction, so they flip in right-to-left layouts.
+    val mirrored = (type == GlyphType.Back || type == GlyphType.Send) &&
+        LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(modifier.size(size).then(if (mirrored) Modifier.scale(scaleX = -1f, scaleY = 1f) else Modifier)) {
         val u = this.size.minDimension / 24f
         val stroke = 2.5f * u
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
@@ -68,6 +69,22 @@ fun SearchScreen(
     val app = LocalContext.current.essageApp
     val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    SearchContent(
+        state = state,
+        onBack = onBack,
+        onQueryChange = viewModel::setQuery,
+        onOpenConversation = onOpenConversation,
+    )
+}
+
+/** Search field and results, drawn from [state]. */
+@Composable
+internal fun SearchContent(
+    state: SearchUiState,
+    onBack: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenConversation: (threadId: Long, title: String, focusKey: String?, query: String?) -> Unit,
+) {
     val spacing = EssageTheme.spacing
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -91,7 +108,7 @@ fun SearchScreen(
                 SharedBounds(SharedKeys.SEARCH) { shared ->
                     SearchField(
                         value = state.query,
-                        onValueChange = viewModel::setQuery,
+                        onValueChange = onQueryChange,
                         placeholder = "Messages, names, numbers",
                         modifier = shared.focusRequester(focus),
                     )
@@ -229,7 +246,12 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit
             Modifier.padding(vertical = spacing.m),
             horizontalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
-            Column(Modifier.padding(top = spacing.xxs)) {
+            // A fixed minimum width keeps every hit's text on the same left edge ("12:07" vs "Sat").
+            Column(
+                Modifier
+                    .widthIn(min = 44.dp)
+                    .padding(top = spacing.xxs),
+            ) {
                 Text(
                     text = TimeFormat.conversationTime(hit.message.dateMillis, now),
                     style = type.caption,

@@ -27,14 +27,43 @@ internal fun BackupSection(
     onIncludeMediaChange: (Boolean) -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
-    val spacing = EssageTheme.spacing
-    val colors = EssageTheme.colors
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         if (uri != null) controller.export(uri, includeMedia)
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.import(uri)
     }
+    BackupSectionContent(
+        state = state,
+        includeMedia = includeMedia,
+        onIncludeMediaChange = onIncludeMediaChange,
+        onExport = {
+            controller.dismiss()
+            exportLauncher.launch(BackupMessages.fileName(LocalDate.now()))
+        },
+        onImport = {
+            controller.dismiss()
+            // Some file managers label .json as plain text or octet-stream.
+            importLauncher.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream"))
+        },
+        onCancel = controller::cancel,
+        onDismiss = controller::dismiss,
+    )
+}
+
+/** The backup controls and the running / finished state, drawn from [state]. */
+@Composable
+internal fun BackupSectionContent(
+    state: BackupState,
+    includeMedia: Boolean,
+    onIncludeMediaChange: (Boolean) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
     val busy = state is BackupState.Running
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
@@ -53,20 +82,13 @@ internal fun BackupSection(
             EssageButton(
                 text = "Export",
                 enabled = !busy,
-                onClick = {
-                    controller.dismiss()
-                    exportLauncher.launch(BackupMessages.fileName(LocalDate.now()))
-                },
+                onClick = onExport,
             )
             EssageButton(
                 text = "Import",
                 style = EssageButtonStyle.Outline,
                 enabled = !busy,
-                onClick = {
-                    controller.dismiss()
-                    // Some file managers label .json as plain text or octet-stream.
-                    importLauncher.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream"))
-                },
+                onClick = onImport,
             )
         }
         when (val current = state) {
@@ -82,12 +104,12 @@ internal fun BackupSection(
                         style = EssageTheme.typography.label,
                         modifier = Modifier.weight(1f),
                     )
-                    Tag(text = "Stop", onClick = controller::cancel)
+                    Tag(text = "Stop", onClick = onCancel)
                 }
                 LoadingBar()
             }
-            is BackupState.Finished -> Outcome(text = current.message, failed = false, onDismiss = controller::dismiss)
-            is BackupState.Failed -> Outcome(text = current.message, failed = true, onDismiss = controller::dismiss)
+            is BackupState.Finished -> Outcome(text = current.message, failed = false, onDismiss = onDismiss)
+            is BackupState.Failed -> Outcome(text = current.message, failed = true, onDismiss = onDismiss)
         }
     }
 }

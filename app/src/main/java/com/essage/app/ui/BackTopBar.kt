@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.component.GlyphButton
@@ -56,7 +57,11 @@ fun BackTopBar(
                 titleWrapper { titleModifier ->
                     Text(
                         text = title,
-                        style = EssageTheme.typography.title.copy(fontSize = 24.sp, lineHeight = 28.sp),
+                        style = EssageTheme.typography.title.copy(
+                            fontSize = 24.sp,
+                            lineHeight = 28.sp,
+                            textDirection = TextDirection.ContentOrLtr,
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = titleModifier.semantics { heading() },
@@ -65,7 +70,8 @@ fun BackTopBar(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = EssageTheme.typography.caption,
+                        // Usually a phone number: keep "+98 912 ..." in order under a right-to-left UI.
+                        style = EssageTheme.typography.caption.copy(textDirection = TextDirection.ContentOrLtr),
                         color = EssageTheme.colors.contentMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

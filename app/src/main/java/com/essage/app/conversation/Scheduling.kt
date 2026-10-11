@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.essage.app.ui.EssageDialog
@@ -219,6 +220,8 @@ internal fun ScheduledBubble(
                 text = scheduledStatus(message, now),
                 style = type.label,
                 color = if (problem) colors.danger else colors.contentMuted,
+                // Sits under a right-aligned bubble, so a wrapped second line hugs the same edge.
+                textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = spacing.xs),

@@ -60,8 +60,6 @@ fun BlockedScreen(onBack: () -> Unit) {
     val snackbar = remember { EssageSnackbarHostState() }
     var input by rememberSaveable { mutableStateOf("") }
     val systemList = remember(blocking) { blocking.isSystemListAvailable() }
-    val spacing = EssageTheme.spacing
-    val navBars = WindowInsets.navigationBars.asPaddingValues()
 
     fun run(failure: String, action: suspend () -> Unit) {
         scope.launch {
@@ -75,6 +73,42 @@ fun BlockedScreen(onBack: () -> Unit) {
         }
     }
 
+    BlockedContent(
+        blocked = blocked,
+        systemList = systemList,
+        input = input,
+        onInputChange = { input = it },
+        onBlock = {
+            val address = input.trim()
+            run("Couldn't block $address") {
+                if (blocking.block(address)) {
+                    input = ""
+                    snackbar.show("Blocked $address")
+                } else {
+                    snackbar.show("Couldn't block $address", tone = SnackbarTone.Danger)
+                }
+            }
+        },
+        onUnblock = { address -> run("Couldn't unblock $address") { blocking.unblock(address) } },
+        snackbar = snackbar,
+        onBack = onBack,
+    )
+}
+
+/** The add field and the block list ([blocked] null while loading). */
+@Composable
+internal fun BlockedContent(
+    blocked: List<String>?,
+    systemList: Boolean,
+    input: String,
+    onInputChange: (String) -> Unit,
+    onBlock: () -> Unit,
+    onUnblock: (String) -> Unit,
+    snackbar: EssageSnackbarHostState,
+    onBack: () -> Unit,
+) {
+    val spacing = EssageTheme.spacing
+    val navBars = WindowInsets.navigationBars.asPaddingValues()
     Box(
         Modifier
             .fillMaxSize()
@@ -103,24 +137,14 @@ fun BlockedScreen(onBack: () -> Unit) {
                         ) {
                             EssageTextField(
                                 value = input,
-                                onValueChange = { input = it },
+                                onValueChange = onInputChange,
                                 placeholder = "Number or sender name",
                                 modifier = Modifier.weight(1f),
                             )
                             EssageButton(
                                 text = "Block",
                                 enabled = input.isNotBlank(),
-                                onClick = {
-                                    val address = input.trim()
-                                    run("Couldn't block $address") {
-                                        if (blocking.block(address)) {
-                                            input = ""
-                                            snackbar.show("Blocked $address")
-                                        } else {
-                                            snackbar.show("Couldn't block $address", tone = SnackbarTone.Danger)
-                                        }
-                                    }
-                                },
+                                onClick = onBlock,
                             )
                         }
                         if (!systemList) {
@@ -148,7 +172,7 @@ fun BlockedScreen(onBack: () -> Unit) {
                         title = address,
                         leading = { Glyph(GlyphType.Block) },
                         trailing = {
-                            Tag(text = "Unblock", onClick = { run("Couldn't unblock $address") { blocking.unblock(address) } })
+                            Tag(text = "Unblock", onClick = { onUnblock(address) })
                         },
                         modifier = Modifier
                             .fillMaxWidth()

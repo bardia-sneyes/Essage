@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -82,6 +83,8 @@ import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.data.ScheduledMessage
+import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -141,10 +144,8 @@ fun ConversationScreen(
     var showBlock by remember { mutableStateOf(false) }
     // Schedule the draft (id null) or move an already scheduled message.
     var scheduling by remember { mutableStateOf<ScheduleTarget?>(null) }
-    val simMarkers = remember(sims) { SimChoice.markers(sims) }
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
-    val reduced = EssageTheme.reducedMotion
     val snackbar = remember { EssageSnackbarHostState() }
     var selected by remember { mutableStateOf<Message?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
@@ -261,172 +262,81 @@ fun ConversationScreen(
             flashKey = null
         }
     }
-    // Keys on screen when the thread first loaded; anything newer gets an entrance.
-    val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
-    val entered = remember { HashSet<String>() }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(EssageTheme.colors.background),
-    ) {
-        val members = if (header.addresses.isNotEmpty()) header.addresses.size else membersHint
-        val muteLabel = remember(mutedUntil) { MuteDuration.describe(mutedUntil, System.currentTimeMillis()) }
-        val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
-        BackTopBar(
-            title = header.title.ifEmpty { "Conversation" },
-            subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
-            onBack = onBack,
-            actions = {
-                GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = { showMenu = true })
-            },
-            leading = {
-                SharedElement(SharedKeys.monogram(threadId)) { shared ->
-                    if (members > 1) {
-                        GroupMonogram(count = members, modifier = shared)
-                    } else {
-                        Monogram(name = header.title, modifier = shared)
-                    }
-                }
-            },
-            titleWrapper = { title -> SharedBounds(SharedKeys.title(threadId)) { shared -> title(shared) } },
-        )
-
-        if (blocked) {
-            BlockedBanner(onUnblock = viewModel::unblock)
-        }
-        summary?.let { SummaryBlock(it) }
-
-        Box(Modifier.weight(1f)) {
-            val list = entries
-            if (list == null) LoadingBar(Modifier.align(Alignment.TopStart))
-            if (list != null && list.isEmpty()) {
-                Text(
-                    text = "NO MESSAGES YET",
-                    style = EssageTheme.typography.label,
-                    color = EssageTheme.colors.contentMuted,
-                    modifier = Modifier
-                        .align(Alignment.Center),
-                )
-            }
-            LazyColumn(
-                state = listState,
-                reverseLayout = true,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.m),
-            ) {
-                if (showExactNotice) {
-                    item(key = "exact-notice", contentType = "notice") {
-                        ExactAlarmNotice(
-                            onAllow = {
-                                val intent = viewModel.exactAlarmSettingsIntent()
-                                if (intent != null) {
-                                    try {
-                                        context.startActivity(intent)
-                                    } catch (e: ActivityNotFoundException) {
-                                        Log.w("Conversation", "No exact alarm settings", e)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.animateItem(),
-                        )
-                    }
-                }
-                // Newest first in this reversed list: the last to go out sits at the bottom.
-                items(
-                    items = scheduled.asReversed(),
-                    key = { "scheduled-" + it.id },
-                    contentType = { "scheduled" },
-                ) { message ->
-                    Box(Modifier.animateItem()) {
-                        ScheduledBubble(
-                            message = message,
-                            now = now,
-                            onSendNow = {
-                                haptics.confirm()
-                                viewModel.sendScheduledNow(message.id)
-                            },
-                            onEditTime = { scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
-                            onCancel = { viewModel.cancelScheduled(message.id) },
-                        )
-                    }
-                }
-                items(
-                    items = list.orEmpty(),
-                    key = { it.key },
-                    contentType = { if (it is ConversationEntry.Day) "day" else "bubble" },
-                ) { entry ->
-                    val placement = Modifier.animateItem(
-                        fadeInSpec = null,
-                        placementSpec = if (reduced) null else EssageMotion.standard(),
-                        fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
-                    )
-                    val isNew = initialKeys != null && entry.key !in initialKeys
-                    val entrance = remember(entry.key) {
-                        Animatable(if (isNew && !reduced && entered.add(entry.key)) 0f else 1f)
-                    }
-                    LaunchedEffect(entrance) {
-                        if (entrance.value < 1f) entrance.animateTo(1f, EssageMotion.expressive())
-                    }
-                    Box(placement.bubbleEntrance(entry, entrance)) {
-                        when (entry) {
-                            is ConversationEntry.Day -> DaySeparator(entry.millis)
-                            is ConversationEntry.Bubble -> MessageBubble(
-                                entry = entry,
-                                simMarkers = simMarkers,
-                                now = now,
-                                flash = entry.key == flashKey,
-                                highlight = searchQuery,
-                                onLongPress = {
-                                    haptics.longPress()
-                                    selected = entry.message
-                                },
-                                onRetry = { viewModel.retry(entry.message) },
-                                onCopyCode = { code ->
-                                    copySensitive(context, code)
-                                    haptics.confirm()
-                                    // Android 13+ confirms copies itself; older versions get ours.
-                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        scope.launch { snackbar.show("Code $code copied") }
-                                    }
-                                },
-                                onOpenAttachment = { attachment ->
-                                    if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
-                                },
-                                onDownload = { viewModel.download(entry.message) },
-                                onChip = onChip,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        EssageSnackbarHost(snackbar)
-
-        Rule()
-        Composer(
+    ConversationContent(
+        state = ConversationViewState(
+            threadId = threadId,
+            membersHint = membersHint,
+            header = header,
+            entries = entries,
+            sims = sims,
+            subscriptionId = subscriptionId,
+            mutedUntil = mutedUntil,
+            blocked = blocked,
+            scheduled = scheduled,
+            replies = replies,
+            summary = summary,
             draft = viewModel.draft,
-            onDraftChange = viewModel::updateDraft,
             attachments = viewModel.attachments,
+            canScheduleExact = canScheduleExact,
+            now = now,
+            searchQuery = searchQuery,
+            flashKey = flashKey,
+        ),
+        listState = listState,
+        snackbar = snackbar,
+        actions = ConversationActions(
+            onBack = onBack,
+            onOpenMenu = { showMenu = true },
+            onUnblock = viewModel::unblock,
+            onAllowExact = {
+                val intent = viewModel.exactAlarmSettingsIntent()
+                if (intent != null) {
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w("Conversation", "No exact alarm settings", e)
+                    }
+                }
+            },
+            onSendScheduledNow = { id ->
+                haptics.confirm()
+                viewModel.sendScheduledNow(id)
+            },
+            onEditScheduled = { message -> scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
+            onCancelScheduled = viewModel::cancelScheduled,
+            onLongPressMessage = { message ->
+                haptics.longPress()
+                selected = message
+            },
+            onRetry = viewModel::retry,
+            onCopyCode = { code ->
+                copySensitive(context, code)
+                haptics.confirm()
+                // Android 13+ confirms copies itself; older versions get ours.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    scope.launch { snackbar.show("Code $code copied") }
+                }
+            },
+            onOpenAttachment = { attachment ->
+                if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
+            },
+            onDownload = viewModel::download,
+            onChip = onChip,
+            onDraftChange = viewModel::updateDraft,
             onAttach = {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             },
             onRemoveAttachment = viewModel::removeAttachment,
-            mms = viewModel.attachments.isNotEmpty() || header.isGroup,
-            sims = sims,
-            subscriptionId = subscriptionId,
             onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
-            canSend = header.addresses.isNotEmpty(),
             onSend = {
                 haptics.confirm()
                 viewModel.send()
             },
             onSchedule = requestSchedule,
-            replies = replies,
             onReply = viewModel::useReply,
-        )
-    }
+        ),
+    )
 
     if (showMenu) {
         ConversationMenu(
@@ -527,6 +437,210 @@ fun ConversationScreen(
                 )
             }
         }
+    }
+}
+
+/** Everything the conversation screen draws, already loaded. */
+internal data class ConversationViewState(
+    val threadId: Long,
+    /** Members known before the thread loads (from the inbox row), for the header monogram. */
+    val membersHint: Int,
+    val header: ConversationHeader,
+    /** Newest first; null while loading. */
+    val entries: List<ConversationEntry>?,
+    val sims: List<SimCard>,
+    val subscriptionId: Int,
+    val mutedUntil: Long?,
+    val blocked: Boolean,
+    val scheduled: List<ScheduledMessage>,
+    val replies: List<String>,
+    val summary: ThreadSummary?,
+    val draft: String,
+    val attachments: List<OutgoingAttachment>,
+    val canScheduleExact: Boolean,
+    /** Pending MMS expiry and scheduled times are judged against this. */
+    val now: Long,
+    /** Text to highlight inside the bubbles. */
+    val searchQuery: String?,
+    /** The message briefly outlined in the accent (a search hit). */
+    val flashKey: String?,
+)
+
+/** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
+internal class ConversationActions(
+    val onBack: () -> Unit,
+    val onOpenMenu: () -> Unit,
+    val onUnblock: () -> Unit,
+    val onAllowExact: () -> Unit,
+    val onSendScheduledNow: (Long) -> Unit,
+    val onEditScheduled: (ScheduledMessage) -> Unit,
+    val onCancelScheduled: (Long) -> Unit,
+    val onLongPressMessage: (Message) -> Unit,
+    val onRetry: (Message) -> Unit,
+    val onCopyCode: (String) -> Unit,
+    val onOpenAttachment: (Attachment) -> Unit,
+    val onDownload: (Message) -> Unit,
+    val onChip: (ChipAction) -> Unit,
+    val onDraftChange: (String) -> Unit,
+    val onAttach: () -> Unit,
+    val onRemoveAttachment: (OutgoingAttachment) -> Unit,
+    val onNextSim: () -> Unit,
+    val onSend: () -> Unit,
+    val onSchedule: () -> Unit,
+    val onReply: (String) -> Unit,
+)
+
+/** Header, banners, the bottom-anchored message list and the composer. Stateless apart from entrances. */
+@Composable
+internal fun ConversationContent(
+    state: ConversationViewState,
+    listState: LazyListState,
+    snackbar: EssageSnackbarHostState,
+    actions: ConversationActions,
+) {
+    val header = state.header
+    val entries = state.entries
+    val scheduled = state.scheduled
+    val now = state.now
+    val reduced = EssageTheme.reducedMotion
+    val simMarkers = remember(state.sims) { SimChoice.markers(state.sims) }
+    val showExactNotice = scheduled.isNotEmpty() && !state.canScheduleExact
+    // Keys on screen when the thread first loaded; anything newer gets an entrance.
+    val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
+    val entered = remember { HashSet<String>() }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(EssageTheme.colors.background),
+    ) {
+        val members = if (header.addresses.isNotEmpty()) header.addresses.size else state.membersHint
+        val muteLabel = remember(state.mutedUntil) { MuteDuration.describe(state.mutedUntil, System.currentTimeMillis()) }
+        val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
+        BackTopBar(
+            title = header.title.ifEmpty { "Conversation" },
+            subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
+            onBack = actions.onBack,
+            actions = {
+                GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
+            },
+            leading = {
+                SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
+                    if (members > 1) {
+                        GroupMonogram(count = members, modifier = shared)
+                    } else {
+                        Monogram(name = header.title, modifier = shared)
+                    }
+                }
+            },
+            titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
+        )
+
+        if (state.blocked) {
+            BlockedBanner(onUnblock = actions.onUnblock)
+        }
+        state.summary?.let { SummaryBlock(it) }
+
+        Box(Modifier.weight(1f)) {
+            val list = entries
+            if (list == null) LoadingBar(Modifier.align(Alignment.TopStart))
+            if (list != null && list.isEmpty()) {
+                Text(
+                    text = "NO MESSAGES YET",
+                    style = EssageTheme.typography.label,
+                    color = EssageTheme.colors.contentMuted,
+                    modifier = Modifier
+                        .align(Alignment.Center),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.m),
+            ) {
+                if (showExactNotice) {
+                    item(key = "exact-notice", contentType = "notice") {
+                        ExactAlarmNotice(
+                            onAllow = actions.onAllowExact,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+                // Newest first in this reversed list: the last to go out sits at the bottom.
+                items(
+                    items = scheduled.asReversed(),
+                    key = { "scheduled-" + it.id },
+                    contentType = { "scheduled" },
+                ) { message ->
+                    Box(Modifier.animateItem()) {
+                        ScheduledBubble(
+                            message = message,
+                            now = now,
+                            onSendNow = { actions.onSendScheduledNow(message.id) },
+                            onEditTime = { actions.onEditScheduled(message) },
+                            onCancel = { actions.onCancelScheduled(message.id) },
+                        )
+                    }
+                }
+                items(
+                    items = list.orEmpty(),
+                    key = { it.key },
+                    contentType = { if (it is ConversationEntry.Day) "day" else "bubble" },
+                ) { entry ->
+                    val placement = Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = if (reduced) null else EssageMotion.standard(),
+                        fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
+                    )
+                    val isNew = initialKeys != null && entry.key !in initialKeys
+                    val entrance = remember(entry.key) {
+                        Animatable(if (isNew && !reduced && entered.add(entry.key)) 0f else 1f)
+                    }
+                    LaunchedEffect(entrance) {
+                        if (entrance.value < 1f) entrance.animateTo(1f, EssageMotion.expressive())
+                    }
+                    Box(placement.bubbleEntrance(entry, entrance)) {
+                        when (entry) {
+                            is ConversationEntry.Day -> DaySeparator(entry.millis)
+                            is ConversationEntry.Bubble -> MessageBubble(
+                                entry = entry,
+                                simMarkers = simMarkers,
+                                now = now,
+                                flash = entry.key == state.flashKey,
+                                highlight = state.searchQuery,
+                                onLongPress = { actions.onLongPressMessage(entry.message) },
+                                onRetry = { actions.onRetry(entry.message) },
+                                onCopyCode = actions.onCopyCode,
+                                onOpenAttachment = actions.onOpenAttachment,
+                                onDownload = { actions.onDownload(entry.message) },
+                                onChip = actions.onChip,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        EssageSnackbarHost(snackbar)
+
+        Rule()
+        Composer(
+            draft = state.draft,
+            onDraftChange = actions.onDraftChange,
+            attachments = state.attachments,
+            onAttach = actions.onAttach,
+            onRemoveAttachment = actions.onRemoveAttachment,
+            mms = state.attachments.isNotEmpty() || header.isGroup,
+            sims = state.sims,
+            subscriptionId = state.subscriptionId,
+            onNextSim = actions.onNextSim,
+            canSend = header.addresses.isNotEmpty(),
+            onSend = actions.onSend,
+            onSchedule = actions.onSchedule,
+            replies = state.replies,
+            onReply = actions.onReply,
+        )
     }
 }
 

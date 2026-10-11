@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -51,6 +52,19 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // Robolectric screenshot tests (src/test/.../screenshots) need the merged resources and fonts.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Robolectric Native Graphics: real Skia rendering on the JVM.
+            test.systemProperty("robolectric.graphicsMode", "NATIVE")
+            test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            test.maxHeapSize = "3g"
+            // Robolectric's SDK 36 sandbox reaches into FileDescriptor internals.
+            test.jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+        }
+    }
 }
 
 dependencies {
@@ -69,6 +83,13 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Hosts composables in the Robolectric screenshot tests (debug variant only; unit tests read its manifest).
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }

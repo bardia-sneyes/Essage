@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.essage.app.ui.EssageDialog
@@ -142,7 +143,8 @@ internal fun ConversationRow(
                     SharedBounds(SharedKeys.title(conversation.threadId)) { shared ->
                         Text(
                             text = conversation.title,
-                            style = if (unread) type.bodyStrong else type.body,
+                            // A bare number ("+44 7700...") must not be reordered in a right-to-left UI.
+                            style = (if (unread) type.bodyStrong else type.body).copy(textDirection = TextDirection.ContentOrLtr),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = shared,

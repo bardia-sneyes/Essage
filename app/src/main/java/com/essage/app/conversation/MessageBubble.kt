@@ -178,9 +178,10 @@ internal fun MessageBubble(
                 }
             }
             if (entry.showMeta) {
-                Row(
+                // Flows: with large text the status drops to its own line whole instead of breaking.
+                FlowRow(
                     Modifier.padding(top = spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s, if (outgoing) Alignment.End else Alignment.Start),
                 ) {
                     Text(
                         text = TimeFormat.clock(message.dateMillis),

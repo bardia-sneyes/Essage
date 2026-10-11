@@ -76,6 +76,51 @@ fun SettingsScreen(
         isDefault = app.telephony.role.isDefault()
     }
     val version = remember { versionName(context) }
+
+    SettingsContent(
+        settings = settings,
+        canOverlay = canOverlay,
+        isDefault = isDefault,
+        sims = sims,
+        version = version,
+        onUpdate = store::update,
+        onBack = onBack,
+        onOpenCatalog = onOpenCatalog,
+        onOpenBlocked = onOpenBlocked,
+        onOpenScheduled = onOpenScheduled,
+        onAllowOverlay = { openOverlaySettings(context) },
+        onTestPopup = { OtpOverlay.show(context, "ESSAGE", "482913") },
+        onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
+        backupSection = {
+            BackupSection(
+                controller = app.backup,
+                includeMedia = settings.backupIncludeMedia,
+                onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
+            )
+        },
+    )
+}
+
+/** Every settings section, drawn from [settings] and what the system reports. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsContent(
+    settings: AppSettings,
+    canOverlay: Boolean,
+    isDefault: Boolean,
+    sims: List<SimCard>,
+    version: String,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onBack: () -> Unit,
+    onOpenCatalog: () -> Unit,
+    onOpenBlocked: () -> Unit,
+    onOpenScheduled: () -> Unit,
+    onAllowOverlay: () -> Unit,
+    onTestPopup: () -> Unit,
+    onMakeDefault: () -> Unit,
+    backupSection: @Composable () -> Unit,
+) {
+    val spacing = EssageTheme.spacing
     val navBars = WindowInsets.navigationBars.asPaddingValues()
 
     Column(
@@ -101,7 +146,7 @@ fun SettingsScreen(
                             Tag(
                                 text = mode.name,
                                 selected = settings.themeMode == mode,
-                                onClick = { store.update { it.copy(themeMode = mode) } },
+                                onClick = { onUpdate { it.copy(themeMode = mode) } },
                             )
                         }
                     }
@@ -110,7 +155,7 @@ fun SettingsScreen(
                             title = "Wallpaper accent",
                             detail = "Take the accent color from your wallpaper",
                             checked = settings.dynamicColor,
-                            onCheckedChange = { on -> store.update { it.copy(dynamicColor = on) } },
+                            onCheckedChange = { on -> onUpdate { it.copy(dynamicColor = on) } },
                         )
                     }
                 }
@@ -121,7 +166,7 @@ fun SettingsScreen(
                         title = "Code popup",
                         detail = "Show the code on top of any app the moment it arrives",
                         checked = settings.otpOverlay,
-                        onCheckedChange = { on -> store.update { it.copy(otpOverlay = on) } },
+                        onCheckedChange = { on -> onUpdate { it.copy(otpOverlay = on) } },
                     )
                     if (settings.otpOverlay && !canOverlay) {
                         Text(
@@ -132,26 +177,26 @@ fun SettingsScreen(
                         EssageButton(
                             text = "Allow popup",
                             style = EssageButtonStyle.Accent,
-                            onClick = { openOverlaySettings(context) },
+                            onClick = onAllowOverlay,
                         )
                     }
                     SwitchRow(
                         title = "Auto-copy codes",
                         detail = "Put every new code on the clipboard, hidden from its preview",
                         checked = settings.otpAutoCopy,
-                        onCheckedChange = { on -> store.update { it.copy(otpAutoCopy = on) } },
+                        onCheckedChange = { on -> onUpdate { it.copy(otpAutoCopy = on) } },
                     )
                     SwitchRow(
                         title = "Hide codes on lock screen",
                         detail = "The notification shows only the sender until you unlock",
                         checked = settings.otpHideOnLockScreen,
-                        onCheckedChange = { on -> store.update { it.copy(otpHideOnLockScreen = on) } },
+                        onCheckedChange = { on -> onUpdate { it.copy(otpHideOnLockScreen = on) } },
                     )
                     if (canOverlay) {
                         EssageButton(
                             text = "Test popup",
                             style = EssageButtonStyle.Outline,
-                            onClick = { OtpOverlay.show(context, "ESSAGE", "482913") },
+                            onClick = onTestPopup,
                         )
                     }
                 }
@@ -162,13 +207,13 @@ fun SettingsScreen(
                         title = "Delivery reports",
                         detail = "Ask the carrier to confirm each text and MMS was delivered",
                         checked = settings.deliveryReports,
-                        onCheckedChange = { on -> store.update { it.copy(deliveryReports = on) } },
+                        onCheckedChange = { on -> onUpdate { it.copy(deliveryReports = on) } },
                     )
                     SwitchRow(
                         title = "Auto-download MMS",
                         detail = "Fetch pictures and group messages as soon as they arrive",
                         checked = settings.autoDownloadMms,
-                        onCheckedChange = { on -> store.update { it.copy(autoDownloadMms = on) } },
+                        onCheckedChange = { on -> onUpdate { it.copy(autoDownloadMms = on) } },
                     )
                     if (sims.size > 1) {
                         Text("DEFAULT SIM", style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
@@ -186,13 +231,13 @@ fun SettingsScreen(
                             Tag(
                                 text = "System",
                                 selected = preferred == -1,
-                                onClick = { store.update { it.copy(preferredSubscriptionId = -1) } },
+                                onClick = { onUpdate { it.copy(preferredSubscriptionId = -1) } },
                             )
                             sims.forEach { sim ->
                                 Tag(
                                     text = "${SimChoice.slotLabel(sim)} · ${sim.label}",
                                     selected = preferred == sim.subscriptionId,
-                                    onClick = { store.update { it.copy(preferredSubscriptionId = sim.subscriptionId) } },
+                                    onClick = { onUpdate { it.copy(preferredSubscriptionId = sim.subscriptionId) } },
                                 )
                             }
                         }
@@ -207,11 +252,7 @@ fun SettingsScreen(
             }
             item {
                 Section(5, "Backup & restore") {
-                    BackupSection(
-                        controller = app.backup,
-                        includeMedia = settings.backupIncludeMedia,
-                        onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
-                    )
+                    backupSection()
                 }
             }
             item {
@@ -228,7 +269,7 @@ fun SettingsScreen(
                         EssageButton(
                             text = "Set as default",
                             style = EssageButtonStyle.Accent,
-                            onClick = { roleLauncher.launch(app.telephony.role.requestIntent()) },
+                            onClick = onMakeDefault,
                         )
                     }
                 }
