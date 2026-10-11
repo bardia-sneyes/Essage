@@ -25,6 +25,8 @@ dependencies {
     // api: Conversation and OutgoingAttachment appear in this module's public signatures.
     api(project(":core:telephony"))
     implementation(project(":core:mms"))
+    // api: SpamFilter and SenderPattern appear in SpamLists' public signatures.
+    api(project(":core:intelligence"))
     api(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
 

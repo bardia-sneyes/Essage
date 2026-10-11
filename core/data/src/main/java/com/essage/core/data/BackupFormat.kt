@@ -17,7 +17,9 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *   "counts": { "sms": <n>, "mms": <n> },
  *   "prefs": {
  *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil" } ],
- *     "blocked": [ "<address>" ]
+ *     "blocked": [ "<address>" ],
+ *     "spam": { "words": [ "<phrase>" ], "removedDefaults": [ "<phrase>" ],
+ *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] }
  *   },
  *   "sms": [ { "address", "body", "date", "dateSent", "type", "read", "seen", "status",
  *              "subject", "serviceCenter", "protocol", "locked" } ],
@@ -52,9 +54,21 @@ internal data class PrefRecord(
     val mutedUntilMillis: Long?,
 )
 
+internal data class SpamSenderRecord(val pattern: String, val isPrefix: Boolean)
+
+/** The spam lists; [removedDefaults] are curated words the user deleted, so a restore deletes them too. */
+internal data class BackupSpam(
+    val words: List<String> = emptyList(),
+    val removedDefaults: List<String> = emptyList(),
+    val senders: List<SpamSenderRecord> = emptyList(),
+    val allowed: List<SpamSenderRecord> = emptyList(),
+)
+
 internal data class BackupPrefs(
     val conversations: List<PrefRecord> = emptyList(),
     val blocked: List<String> = emptyList(),
+    /** Null in backups made before the spam lists existed. */
+    val spam: BackupSpam? = null,
 )
 
 internal data class SmsRecord(
@@ -143,9 +157,34 @@ internal class BackupWriter(private val json: JsonWriter) {
         json.name("blocked").beginArray()
         prefs.blocked.forEach { json.value(it) }
         json.endArray()
+        prefs.spam?.let { spam ->
+            json.name("spam").beginObject()
+            json.name("words").beginArray()
+            spam.words.forEach { json.value(it) }
+            json.endArray()
+            json.name("removedDefaults").beginArray()
+            spam.removedDefaults.forEach { json.value(it) }
+            json.endArray()
+            json.name("senders")
+            senders(spam.senders)
+            json.name("allowed")
+            senders(spam.allowed)
+            json.endObject()
+        }
         json.endObject()
         json.name("sms").beginArray()
         inSms = true
+    }
+
+    private fun senders(list: List<SpamSenderRecord>) {
+        json.beginArray()
+        list.forEach { s ->
+            json.beginObject()
+            json.name("pattern").value(s.pattern)
+            json.name("prefix").value(s.isPrefix)
+            json.endObject()
+        }
+        json.endArray()
     }
 
     fun sms(r: SmsRecord) {
@@ -319,6 +358,7 @@ internal class BackupReader(private val json: JsonReader) {
     private fun readPrefs(): BackupPrefs {
         val conversations = ArrayList<PrefRecord>()
         val blocked = ArrayList<String>()
+        var spam: BackupSpam? = null
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
@@ -349,11 +389,43 @@ internal class BackupReader(private val json: JsonReader) {
                     while (json.hasNext()) nullableString()?.let(blocked::add)
                     json.endArray()
                 }
+                "spam" -> spam = readSpam()
                 else -> json.skipValue()
             }
         }
         json.endObject()
-        return BackupPrefs(conversations, blocked)
+        return BackupPrefs(conversations, blocked, spam)
+    }
+
+    private fun readSpam(): BackupSpam {
+        var spam = BackupSpam()
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "words" -> spam = spam.copy(words = readStrings())
+                "removedDefaults" -> spam = spam.copy(removedDefaults = readStrings())
+                "senders" -> spam = spam.copy(senders = readArray(::readSpamSender).filterNotNull())
+                "allowed" -> spam = spam.copy(allowed = readArray(::readSpamSender).filterNotNull())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return spam
+    }
+
+    private fun readSpamSender(): SpamSenderRecord? {
+        var pattern: String? = null
+        var prefix = false
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "pattern" -> pattern = nullableString()
+                "prefix" -> prefix = json.nextBoolean()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return pattern?.let { SpamSenderRecord(it, prefix) }
     }
 
     private fun readSms(): SmsRecord {

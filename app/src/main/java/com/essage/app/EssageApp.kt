@@ -2,11 +2,17 @@ package com.essage.app
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import com.essage.app.notifications.Notifier
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
 import com.essage.core.data.EssageData
+import com.essage.core.intelligence.Intelligence
+import com.essage.core.intelligence.MessageIntelligence
+import com.essage.core.intelligence.RuleCategorizer
+import com.essage.core.intelligence.SpamAwareCategorizer
+import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.IncomingListener
 import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +39,8 @@ class EssageApp : Application() {
     override fun onCreate() {
         super.onCreate()
         notifier.createChannels()
+        // Every categorizer call (inbox, notifications, replies) sees the user's spam lists.
+        Intelligence.install(MessageIntelligence(categorizer = SpamAwareCategorizer(RuleCategorizer(), ::spamFilter)))
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
@@ -43,6 +51,14 @@ class EssageApp : Application() {
                 telephony.options.autoDownloadMms = current.autoDownloadMms
             }
         }
+    }
+
+    /** The spam lists for the categorizer; a list that cannot be read never stops a message. */
+    private fun spamFilter(): SpamFilter = try {
+        data.spam.filter()
+    } catch (e: Exception) {
+        Log.w("EssageApp", "Spam lists unavailable", e)
+        SpamFilter.EMPTY
     }
 }
 

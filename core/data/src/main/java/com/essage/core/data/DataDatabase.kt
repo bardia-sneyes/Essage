@@ -5,10 +5,18 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.essage.core.intelligence.SpamDefaults
+import com.essage.core.intelligence.SpamFilter
 
 internal const val TAG = "EssageData"
 
-/** The module's own small database: conversation flags, local block list, scheduled messages. */
+/**
+ * The module's own small database: conversation flags, local block list, scheduled messages and
+ * the spam lists.
+ *
+ * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
+ * words seeded from [SpamDefaults].
+ */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
 
@@ -55,10 +63,45 @@ internal class DataDatabase(context: Context) :
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX scheduled_due ON ${Scheduled.TABLE} (${Scheduled.STATE}, ${Scheduled.SEND_AT})")
+        createSpamTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first; future migrations go here.
+        if (oldVersion < 2) createSpamTables(db)
+    }
+
+    /** Version 2: the three spam lists, words seeded with the curated defaults. */
+    private fun createSpamTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE ${SpamWords.TABLE} (
+                ${SpamWords.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${SpamWords.PHRASE} TEXT NOT NULL,
+                ${SpamWords.IS_DEFAULT} INTEGER NOT NULL,
+                ${SpamWords.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE ${SpamSenders.TABLE} (
+                ${SpamSenders.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${SpamSenders.PATTERN} TEXT NOT NULL,
+                ${SpamSenders.IS_PREFIX} INTEGER NOT NULL,
+                ${SpamSenders.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE ${SpamAllowed.TABLE} (
+                ${SpamAllowed.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${SpamAllowed.ADDRESS} TEXT NOT NULL,
+                ${SpamAllowed.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        seedSpamWords(db, System.currentTimeMillis())
     }
 
     object Prefs {
@@ -92,9 +135,49 @@ internal class DataDatabase(context: Context) :
         const val ERROR = "error"
     }
 
+    object SpamWords {
+        const val TABLE = "spam_words"
+        const val KEY = "word_key"
+        const val PHRASE = "phrase"
+        const val IS_DEFAULT = "is_default"
+        const val CREATED_AT = "created_at"
+    }
+
+    object SpamSenders {
+        const val TABLE = "spam_senders"
+        const val KEY = "pattern_key"
+        const val PATTERN = "pattern"
+        const val IS_PREFIX = "is_prefix"
+        const val CREATED_AT = "created_at"
+    }
+
+    object SpamAllowed {
+        const val TABLE = "spam_allowed"
+        const val KEY = "pattern_key"
+        const val ADDRESS = "address"
+        const val CREATED_AT = "created_at"
+    }
+
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Inserts every default word that is missing; returns how many were added. */
+        fun seedSpamWords(db: SQLiteDatabase, now: Long): Int {
+            var added = 0
+            db.transaction {
+                for (phrase in SpamDefaults.WORDS) {
+                    val values = ContentValues().apply {
+                        put(SpamWords.KEY, SpamFilter.normalizeWord(phrase))
+                        put(SpamWords.PHRASE, phrase)
+                        put(SpamWords.IS_DEFAULT, 1)
+                        put(SpamWords.CREATED_AT, now)
+                    }
+                    if (insertWithOnConflict(SpamWords.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L) added++
+                }
+            }
+            return added
+        }
     }
 }
 

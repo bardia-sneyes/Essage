@@ -2,6 +2,8 @@ package com.essage.app.inbox
 
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SenderPattern
+import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Recipient
@@ -149,5 +151,56 @@ class InboxClassifierTest {
         assertEquals(2, calls)
         cache.retain(emptySet())
         assertEquals(0, cache.size)
+    }
+
+    // ------------------------------------------------------------------ spam lists
+
+    private fun classify(c: Conversation, spam: SpamFilter) =
+        InboxClassifier.classify(c, fakeDetector, 0.6f, fakeCategorizer, spam)
+
+    @Test
+    fun listedSenderIsSpamEvenWithACode() {
+        val spam = SpamFilter(spamSenders = listOf(SenderPattern("+98990", isPrefix = true)))
+        val result = classify(conversation("+989901234567", "Your code is 482913"), spam)
+        assertEquals(MessageCategory.Spam, result.category)
+        assertNull(result.code)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test
+    fun allowedSenderIsNotForcedToSpamByTheNumbersList() {
+        val spam = SpamFilter(
+            spamSenders = listOf(SenderPattern("+98990", isPrefix = true)),
+            allowedSenders = listOf(SenderPattern("09901234567")),
+        )
+        val result = classify(conversation("+989901234567", "Your code is 482913"), spam)
+        assertEquals(MessageCategory.Otp, result.category)
+    }
+
+    @Test
+    fun groupsIgnoreTheNumbersList() {
+        val spam = SpamFilter(spamSenders = listOf(SenderPattern("+15550100")))
+        val result = classify(conversation("+15550100", "hi all", others = listOf("+15550101")), spam)
+        assertEquals(MessageCategory.Personal, result.category)
+    }
+
+    @Test
+    fun cacheReclassifiesEverythingWhenTheListsChange() {
+        val cache = ClassificationCache()
+        var calls = 0
+        val c = conversation("+15550101", "See you", threadId = 7, date = 100)
+        val before = SpamFilter.EMPTY
+        val after = SpamFilter(spamSenders = listOf(SenderPattern("+15550101")))
+        val compute = { filter: SpamFilter ->
+            { conv: Conversation ->
+                calls++
+                classify(conv, filter)
+            }
+        }
+        assertEquals(MessageCategory.Personal, cache.get(c, before, compute(before)).category)
+        cache.get(c, before, compute(before))
+        assertEquals(1, calls)
+        assertEquals(MessageCategory.Spam, cache.get(c, after, compute(after)).category)
+        assertEquals(2, calls)
     }
 }

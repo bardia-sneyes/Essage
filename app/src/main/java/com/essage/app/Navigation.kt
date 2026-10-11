@@ -39,6 +39,7 @@ import com.essage.app.search.SearchScreen
 import com.essage.app.settings.BlockedScreen
 import com.essage.app.settings.ScheduledScreen
 import com.essage.app.settings.SettingsScreen
+import com.essage.app.settings.SpamFiltersScreen
 import com.essage.app.ui.LocalNavAnimatedScope
 import com.essage.app.ui.LocalSharedTransitionScope
 import com.essage.core.designsystem.theme.EssageMotion
@@ -58,6 +59,7 @@ object Routes {
     const val ARCHIVED = "archived"
     const val BLOCKED = "settings/blocked"
     const val SCHEDULED = "settings/scheduled"
+    const val SPAM_FILTERS = "settings/spam"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
@@ -232,10 +234,14 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenCatalog = { nav.navigate(Routes.CATALOG) },
             onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
             onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
+            onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
         )
     }
     screen(Routes.BLOCKED) {
         BlockedScreen(onBack = { nav.popBackStack() })
+    }
+    screen(Routes.SPAM_FILTERS) {
+        SpamFiltersScreen(onBack = { nav.popBackStack() })
     }
     screen(Routes.SCHEDULED) {
         val scope = rememberCoroutineScope()

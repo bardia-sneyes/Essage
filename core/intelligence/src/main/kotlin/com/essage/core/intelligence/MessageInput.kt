@@ -53,6 +53,7 @@ enum class SenderKind {
  * @param senderIsContact true when the address resolves to a saved contact.
  * @param isIncoming false for messages the user sent.
  * @param timestampMillis when it was sent/received; used only for ordering and recency.
+ * @param spamRules false skips the scam scoring (the sender is on the user's "not spam" list).
  */
 data class MessageInput(
     val body: String,
@@ -60,6 +61,7 @@ data class MessageInput(
     val senderIsContact: Boolean = false,
     val isIncoming: Boolean = true,
     val timestampMillis: Long = 0L,
+    val spamRules: Boolean = true,
 ) {
     val senderKind: SenderKind = SenderKind.of(sender)
     val senderIsAlphanumeric: Boolean get() = senderKind == SenderKind.Alphanumeric

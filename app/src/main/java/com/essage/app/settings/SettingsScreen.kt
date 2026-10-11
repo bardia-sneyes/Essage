@@ -55,6 +55,7 @@ fun SettingsScreen(
     onOpenCatalog: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenScheduled: () -> Unit,
+    onOpenSpamFilters: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -88,6 +89,7 @@ fun SettingsScreen(
         onOpenCatalog = onOpenCatalog,
         onOpenBlocked = onOpenBlocked,
         onOpenScheduled = onOpenScheduled,
+        onOpenSpamFilters = onOpenSpamFilters,
         onAllowOverlay = { openOverlaySettings(context) },
         onTestPopup = { OtpOverlay.show(context, "ESSAGE", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
@@ -115,6 +117,7 @@ internal fun SettingsContent(
     onOpenCatalog: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenScheduled: () -> Unit,
+    onOpenSpamFilters: () -> Unit = {},
     onAllowOverlay: () -> Unit,
     onTestPopup: () -> Unit,
     onMakeDefault: () -> Unit,
@@ -247,6 +250,7 @@ internal fun SettingsContent(
             item {
                 Section(4, "Privacy & later") {
                     LinkRow(title = "Blocked numbers", onClick = onOpenBlocked)
+                    LinkRow(title = "Spam filters", onClick = onOpenSpamFilters)
                     LinkRow(title = "Scheduled messages", onClick = onOpenScheduled)
                 }
             }

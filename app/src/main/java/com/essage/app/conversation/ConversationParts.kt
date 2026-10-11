@@ -187,10 +187,14 @@ internal fun ConversationMenu(
     onSchedule: () -> Unit,
     onMute: () -> Unit,
     onBlock: () -> Unit,
+    /** True when the thread is spam now ("Not spam"), false otherwise ("Report spam"). */
+    isSpam: Boolean = false,
+    onSpam: () -> Unit = {},
 ) {
     EssageDialog(title = "Conversation", onDismiss = onDismiss) {
         if (canBlock) {
             EssageButton(text = if (blocked) "Unblock" else "Block", style = EssageButtonStyle.Outline, onClick = onBlock)
+            EssageButton(text = if (isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)
         }
         EssageButton(text = if (muted) "Unmute" else "Mute", style = EssageButtonStyle.Outline, onClick = onMute)
         EssageButton(text = "Schedule message", onClick = onSchedule)
