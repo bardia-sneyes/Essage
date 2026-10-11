@@ -27,6 +27,8 @@ dependencies {
     implementation(project(":core:mms"))
     // api: SpamFilter and SenderPattern appear in SpamLists' public signatures.
     api(project(":core:intelligence"))
+    // api: SenderOtpRule appears in OtpSenderRules' public signatures.
+    api(project(":core:otp"))
     api(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
 

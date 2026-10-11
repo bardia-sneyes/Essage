@@ -11,6 +11,8 @@ import com.essage.app.util.Addresses
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationPrefs
+import com.essage.core.data.OtpRuleSet
+import com.essage.core.data.OtpSenderRules
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.data.ScheduledMessages
 import com.essage.core.data.SpamLists
@@ -21,6 +23,7 @@ import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.otp.OtpDetector
+import com.essage.core.otp.SenderOtpRule
 import com.essage.core.telephony.AttachmentTooLargeException
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -31,6 +34,7 @@ import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +80,8 @@ class ConversationViewModel(
     private val blocking: Blocking,
     private val spam: SpamLists,
     private val scheduler: ScheduledMessages,
+    /** What the user said about each sender's codes ("That's not the code"). */
+    private val otpRules: OtpSenderRules? = null,
     /** Called after the thread was deleted (e.g. "block and delete"), to drop its notification. */
     private val onThreadDeleted: (Long) -> Unit = {},
 ) : ViewModel() {
@@ -98,12 +104,18 @@ class ConversationViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Newest first, for a reverseLayout list. Null while loading. */
-    val entries: StateFlow<List<ConversationEntry>?> = combine(messages, _header) { list, header -> list to header }
+    private val codeRules: Flow<OtpRuleSet> = (otpRules?.changes() ?: flowOf(OtpRuleSet.EMPTY))
+        .catch { e ->
+            Log.w(TAG, "Could not read the code rules", e)
+            emit(OtpRuleSet.EMPTY)
+        }
+
+    val entries: StateFlow<List<ConversationEntry>?> = combine(messages, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
         .distinctUntilChanged { old, new ->
             old.first === new.first && old.second.isGroup == new.second.isGroup &&
-                old.second.recipients == new.second.recipients
+                old.second.recipients == new.second.recipients && old.third === new.third
         }
-        .map { (list, header) ->
+        .map { (list, header, rules) ->
             list?.let {
                 val labels = if (header.isGroup) senderLabels(header.recipients) else null
                 val now = LocalDateTime.now()
@@ -111,7 +123,7 @@ class ConversationViewModel(
                 val dayFirst = dayFirst(Locale.getDefault())
                 ConversationEntries.build(
                     messages = it,
-                    detect = OtpDetector::detect,
+                    detect = { body, sender -> OtpDetector.detect(body, sender, rules.ruleFor(sender)) },
                     threshold = OtpDetector.POPUP_THRESHOLD,
                     senderLabel = labels,
                     extract = ::extractCached,
@@ -123,6 +135,19 @@ class ConversationViewModel(
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** "That's not the code": take number [index] from now on, or (null) never detect for [address]. */
+    fun setCodeRule(address: String, rule: SenderOtpRule) {
+        val store = otpRules ?: return
+        viewModelScope.launch {
+            try {
+                store.set(address, rule)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Could not save the code rule", e)
+            }
+        }
+    }
 
     /** Extractions by message key and body; messages re-emit on every provider change. */
     private val extractionCache = HashMap<String, Pair<String, List<Extraction>>>()

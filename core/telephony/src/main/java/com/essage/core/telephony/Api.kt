@@ -119,6 +119,12 @@ interface MessagesRepository {
 
     /** Flags the newest incoming message of a thread as unread again. */
     suspend fun markThreadUnread(threadId: Long) {}
+
+    /**
+     * Received texts (SMS only) dated before [beforeMillis], oldest first, at most [limit].
+     * For housekeeping such as deleting old one-time codes. Runs on IO.
+     */
+    suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int = 500): List<Message> = emptyList()
 }
 
 interface SmsSender {

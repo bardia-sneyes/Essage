@@ -26,6 +26,7 @@ class EssageData private constructor(context: Context) {
     private val prefsImpl = SqlConversationPrefs(database)
     private val blockingImpl = SystemBlocking(appContext, database)
     private val spamImpl = SqlSpamLists(database)
+    private val otpRulesImpl = SqlOtpRules(database)
 
     val conversations: ConversationPrefs get() = prefsImpl
 
@@ -33,6 +34,9 @@ class EssageData private constructor(context: Context) {
 
     /** Spam words, spam senders and the "not spam" list. */
     val spam: SpamLists get() = spamImpl
+
+    /** What the user said about each sender's one-time codes. */
+    val otpRules: OtpSenderRules get() = otpRulesImpl
 
     val scheduled: ScheduledMessages = AlarmScheduledMessages(appContext, database, telephony)
 

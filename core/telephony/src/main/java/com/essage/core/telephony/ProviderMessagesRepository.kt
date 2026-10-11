@@ -178,6 +178,39 @@ internal class ProviderMessagesRepository(
 
     // region Messages
 
+    override suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int): List<Message> =
+        withContext(Dispatchers.IO) {
+            resolver.queryList(
+                uri = Sms.CONTENT_URI,
+                projection = arrayOf(
+                    SmsColumns.ID,
+                    SmsColumns.THREAD_ID,
+                    SmsColumns.ADDRESS,
+                    SmsColumns.BODY,
+                    SmsColumns.DATE,
+                    SmsColumns.TYPE,
+                    SmsColumns.READ,
+                    SmsColumns.SUBSCRIPTION_ID,
+                ),
+                selection = "${SmsColumns.TYPE} = ? AND ${SmsColumns.DATE} < ?",
+                selectionArgs = arrayOf(SmsType.INBOX.toString(), beforeMillis.toString()),
+                sortOrder = "${SmsColumns.DATE} ASC LIMIT $limit",
+            ) { c ->
+                Message(
+                    id = c.long(SmsColumns.ID),
+                    threadId = c.long(SmsColumns.THREAD_ID),
+                    address = c.string(SmsColumns.ADDRESS).orEmpty(),
+                    body = c.string(SmsColumns.BODY).orEmpty(),
+                    dateMillis = c.long(SmsColumns.DATE),
+                    direction = Direction.Incoming,
+                    status = MessageStatus.Received,
+                    read = c.int(SmsColumns.READ) != 0,
+                    isMms = false,
+                    subscriptionId = c.int(SmsColumns.SUBSCRIPTION_ID, -1),
+                )
+            }
+        }
+
     private fun queryMessages(threadId: Long): List<Message> =
         (querySms(threadId) + queryMms(threadId)).sortedWith(MessageOrder)
 

@@ -205,6 +205,35 @@ internal fun SettingsContent(
                         onCheckedChange = { on -> onUpdate { it.copy(otpHideOnLockScreen = on) } },
                         divider = true,
                     )
+                    ChoiceCardRow(
+                        title = "Clear clipboard after copying",
+                        detail = "Wipes the code, if it is still the last thing you copied",
+                        glyph = GlyphType.Clock,
+                        hue = 0.55f,
+                        options = ClipboardClear.entries.map { it to clipboardClearLabel(it) },
+                        selected = settings.otpClearClipboard,
+                        onSelect = { choice -> onUpdate { it.copy(otpClearClipboard = choice) } },
+                        divider = true,
+                    )
+                    ChoiceCardRow(
+                        title = "Delete old codes",
+                        detail = "Removes code messages from your phone once they are this old",
+                        glyph = GlyphType.Trash,
+                        hue = 0.65f,
+                        options = CodeAutoDelete.entries.map { it to codeAutoDeleteLabel(it) },
+                        selected = settings.otpAutoDelete,
+                        onSelect = { choice -> onUpdate { it.copy(otpAutoDelete = choice) } },
+                        divider = true,
+                    )
+                    SwitchCardRow(
+                        title = "Keep codes out of the inbox",
+                        detail = "Code threads leave All but stay under Codes",
+                        glyph = GlyphType.Archive,
+                        hue = 0.7f,
+                        checked = settings.otpHideFromInbox,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpHideFromInbox = on) } },
+                        divider = true,
+                    )
                     if (canOverlay) {
                         CardRow(
                             title = "Test popup",
@@ -378,6 +407,50 @@ private fun SwitchCardRow(
         trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
         divider = divider,
     )
+}
+
+/** A card row whose choices sit under it as pills, like the theme picker. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceCardRow(
+    title: String,
+    detail: String,
+    glyph: GlyphType,
+    hue: Float,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    divider: Boolean = false,
+) {
+    val spacing = EssageTheme.spacing
+    CardRow(
+        title = title,
+        subtitle = detail,
+        leading = { IconTile(glyph, hue = hue) },
+        divider = divider,
+    )
+    FlowRow(
+        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+        verticalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
+        options.forEach { (value, label) ->
+            Tag(text = label, selected = value == selected, onClick = { onSelect(value) })
+        }
+    }
+}
+
+internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {
+    ClipboardClear.Off -> "Off"
+    ClipboardClear.OneMinute -> "1 minute"
+    ClipboardClear.FiveMinutes -> "5 minutes"
+}
+
+internal fun codeAutoDeleteLabel(value: CodeAutoDelete): String = when (value) {
+    CodeAutoDelete.Off -> "Off"
+    CodeAutoDelete.FifteenMinutes -> "15 minutes"
+    CodeAutoDelete.OneHour -> "1 hour"
+    CodeAutoDelete.TwentyFourHours -> "24 hours"
 }
 
 private fun openOverlaySettings(context: Context) {

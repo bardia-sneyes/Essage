@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.core.data.ConversationItem
 import com.essage.core.data.ConversationPrefs
+import com.essage.core.data.OtpRuleSet
+import com.essage.core.data.OtpSenderRules
 import com.essage.core.data.SpamLists
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.SpamFilter
@@ -14,10 +16,13 @@ import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -55,6 +60,10 @@ class InboxViewModel(
     private val repository: MessagesRepository,
     private val prefs: ConversationPrefs,
     private val spam: SpamLists,
+    /** What the user said about each sender's codes; null applies no rules. */
+    private val otpRules: OtpSenderRules? = null,
+    /** "Hide codes from the main inbox": keeps code threads out of All (they stay under Codes). */
+    private val hideCodes: Flow<Boolean> = flowOf(false),
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
 ) : ViewModel() {
@@ -80,15 +89,26 @@ class InboxViewModel(
             emit(SpamFilter.EMPTY)
         }
 
-    private val classified = combine(prefs.organize(repository.conversations()), spamFilter, ::Pair)
+    private val codeRules = (otpRules?.changes() ?: flowOf(OtpRuleSet.EMPTY))
+        .catch { e ->
+            Log.w(TAG, "Could not read the code rules", e)
+            emit(OtpRuleSet.EMPTY)
+        }
+
+    /** Everything a classification depends on besides the thread itself; one instance per change. */
+    private class Rules(val spam: SpamFilter, val codes: OtpRuleSet)
+
+    private val rules = combine(spamFilter, codeRules, ::Rules)
+
+    private val classified = combine(prefs.organize(repository.conversations()), rules, ::Pair)
         .onEach { (organized, _) ->
             cache.retain(organized.pinned.ids() + organized.inbox.ids() + organized.archived.ids())
         }
-        .map { (organized, filter) ->
+        .map { (organized, rules) ->
             Classified(
-                pinned = organized.pinned.map { toItem(it, filter) },
-                inbox = organized.inbox.map { toItem(it, filter) },
-                archived = organized.archived.map { toItem(it, filter) },
+                pinned = organized.pinned.map { toItem(it, rules) },
+                inbox = organized.inbox.map { toItem(it, rules) },
+                archived = organized.archived.map { toItem(it, rules) },
             )
         }
         .flowOn(Dispatchers.Default)
@@ -101,7 +121,7 @@ class InboxViewModel(
         Hidden(pending + gone, toArchive, fromArchive)
     }
 
-    val state: StateFlow<InboxUiState> = combine(classified, selectedFilter, hidden) { lists, selected, hide ->
+    val state: StateFlow<InboxUiState> = combine(combine(classified, hideCodes.distinctUntilChanged(), ::Pair), selectedFilter, hidden) { (lists, hideOtp), selected, hide ->
         forgetSettled(lists)
         val pinned = lists.pinned.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val inbox = lists.inbox.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
@@ -112,8 +132,8 @@ class InboxViewModel(
             loading = false,
             filter = filter,
             filters = filters,
-            pinned = InboxClassifier.filter(pinned, filter),
-            items = InboxClassifier.filter(inbox, filter),
+            pinned = InboxClassifier.filter(pinned, filter, hideOtp),
+            items = InboxClassifier.filter(inbox, filter, hideOtp),
             archived = archived,
             now = System.currentTimeMillis(),
         )
@@ -140,11 +160,12 @@ class InboxViewModel(
 
     private fun List<ConversationItem>.ids(): Set<Long> = mapTo(HashSet()) { it.threadId }
 
-    private fun toItem(entry: ConversationItem, filter: SpamFilter): InboxItem {
-        val classification = cache.get(entry.conversation, filter) { conversation ->
+    private fun toItem(entry: ConversationItem, rules: Rules): InboxItem {
+        val filter = rules.spam
+        val classification = cache.get(entry.conversation, rules) { conversation ->
             InboxClassifier.classify(
                 conversation = conversation,
-                detect = OtpDetector::detect,
+                detect = { body, sender -> OtpDetector.detect(body, sender, rules.codes.ruleFor(sender)) },
                 threshold = OtpDetector.POPUP_THRESHOLD,
                 // The filter this pass is keyed by, around the installed rules.
                 categorize = { input -> filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category },

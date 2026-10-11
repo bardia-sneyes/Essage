@@ -117,6 +117,10 @@
             android:name=".notifications.NotificationActionReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".otp.CodeCleanupReceiver"
+            android:exported="false" />
+
         <!-- Copies of MMS attachments opened in, or shared to, other apps. -->
         <provider
             android:name=".util.ShareFileProvider"
