@@ -1,9 +1,7 @@
 name: Android
 
+# Manual runs only for now. Switch on pull_request/push triggers when we're ready for CI on GitHub.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
