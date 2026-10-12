@@ -130,7 +130,7 @@ internal fun ImageViewer(
                     Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = spacing.m, vertical = spacing.s),
+                        .padding(horizontal = spacing.gutter, vertical = spacing.s),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.s),
                 ) {

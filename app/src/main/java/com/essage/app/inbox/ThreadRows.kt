@@ -84,6 +84,7 @@ internal fun LazyListScope.threadRows(
     ) { index, item ->
         val colors = EssageTheme.colors
         val divider = colors.lineSubtle
+        val cardEdge = EssageTheme.spacing.cardPadding
         val stagger = entranceIndex(item, index)
         val appear = rememberEntrance(item.threadId, stagger ?: 0, play = stagger != null)
         val shape: Shape? = if (grouped) groupShape(index, items.size) else null
@@ -99,15 +100,15 @@ internal fun LazyListScope.threadRows(
                 .then(
                     if (shape != null) {
                         Modifier
-                            .padding(horizontal = EssageTheme.spacing.m)
+                            .padding(horizontal = EssageTheme.spacing.gutter)
                             .clip(shape)
                             .background(if (colors.isDark) Color(0x0FFFFFFF) else colors.surface)
                             .drawWithContent {
                                 drawContent()
                                 if (index > 0) {
                                     // A hairline between card rows, starting under the text like iOS.
-                                    val start = 78.dp.toPx()
-                                    val end = 16.dp.toPx()
+                                    val start = PinnedTextStart.toPx()
+                                    val end = cardEdge.toPx()
                                     val rtl = layoutDirection == LayoutDirection.Rtl
                                     val x1 = if (rtl) end else start
                                     val x2 = if (rtl) size.width - start else size.width - end
@@ -136,6 +137,9 @@ internal fun LazyListScope.threadRows(
     }
 }
 
+/** Where a pinned row's text starts on its card: card padding + 52dp avatar + gap. */
+private val PinnedTextStart = 16.dp + 52.dp + 14.dp
+
 private val GroupRadius = 24.dp
 private val JoinRadius = 0.dp
 
@@ -152,8 +156,8 @@ internal fun LazyListScope.listLabel(key: String, text: String, glyph: GlyphType
             Modifier
                 .animateItem()
                 .padding(
-                    start = EssageTheme.spacing.l + EssageTheme.spacing.xs,
-                    end = EssageTheme.spacing.l,
+                    start = EssageTheme.spacing.textInset,
+                    end = EssageTheme.spacing.gutter,
                     top = EssageTheme.spacing.l,
                     bottom = EssageTheme.spacing.s,
                 ),
@@ -180,7 +184,7 @@ internal fun ConversationRow(
     now: Long,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    /** Sits on a card (pinned): a little less side padding. */
+    /** Sits on a card (pinned): card padding instead of the screen's text inset. */
     inset: Boolean = false,
 ) {
     val colors = EssageTheme.colors
@@ -202,7 +206,7 @@ internal fun ConversationRow(
                     onLongClick()
                 },
             )
-            .padding(horizontal = if (inset) spacing.m + spacing.xxs else spacing.l + spacing.xxs, vertical = spacing.m),
+            .padding(horizontal = if (inset) spacing.cardPadding else spacing.textInset, vertical = spacing.rowV),
         horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -282,7 +286,7 @@ internal fun ConversationRow(
             }
             if (item.code != null || item.isSpam) {
                 Spacer(Modifier.height(spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing.chipGap), verticalAlignment = Alignment.CenterVertically) {
                     if (item.code != null) CodePill(item.code)
                     if (item.isSpam) Tag(text = "Likely spam", danger = true, glyph = GlyphType.Block)
                 }
@@ -302,12 +306,13 @@ internal fun draftPreview(draft: String, label: SpanStyle): AnnotatedString = bu
 @Composable
 private fun CodePill(code: String) {
     val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
     val shape = EssageTheme.shapes.pill
     Row(
         Modifier
             .clip(shape)
             .background(colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.09f))
-            .padding(start = 10.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+            .padding(start = spacing.s + spacing.xxs, end = spacing.m, top = spacing.xs + 1.dp, bottom = spacing.xs + 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

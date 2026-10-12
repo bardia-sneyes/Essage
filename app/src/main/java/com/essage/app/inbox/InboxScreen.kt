@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.essageApp
 import com.essage.app.ui.ConfirmDialog
+import com.essage.app.ui.FloatingClearance
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedKeys
 import com.essage.core.designsystem.component.AuroraBackground
@@ -294,7 +295,7 @@ internal fun InboxContent(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = topInset,
-                        bottom = navBars.calculateBottomPadding() + 112.dp,
+                        bottom = navBars.calculateBottomPadding() + FloatingClearance,
                     ),
                 ) {
                     item(key = "title", contentType = "title") {
@@ -316,7 +317,7 @@ internal fun InboxContent(
                             onClick = onOpenSearch,
                             modifier = Modifier
                                 .entrance({ appear.value })
-                                .padding(start = spacing.l, end = spacing.l, top = spacing.l),
+                                .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.l),
                         )
                     }
                     if (state.filters.size > 1) {
@@ -424,7 +425,7 @@ internal fun InboxContent(
             Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(spacing.l),
+                .padding(spacing.gutter),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
@@ -479,11 +480,11 @@ private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier
     val spacing = EssageTheme.spacing
     Row(
         modifier
-            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .padding(horizontal = spacing.gutter, vertical = spacing.s)
             .fillMaxWidth()
             .clip(EssageTheme.shapes.l)
             .clickable(onClick = onClick)
-            .padding(horizontal = spacing.s, vertical = spacing.s),
+            .padding(horizontal = spacing.textInset - spacing.gutter, vertical = spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
     ) {
@@ -531,8 +532,8 @@ private fun FilterRow(
         modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = spacing.l, vertical = spacing.m),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            .padding(horizontal = spacing.gutter, vertical = spacing.m),
+        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
     ) {
         filters.forEach { filter ->
             Tag(text = filter.label, selected = filter == selected, onClick = { onSelect(filter) })

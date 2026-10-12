@@ -60,12 +60,12 @@ internal fun CodePickPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.content.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
-                    .padding(spacing.m),
+                    .padding(horizontal = spacing.cardPadding, vertical = spacing.m),
             )
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(spacing.s),
-            verticalArrangement = Arrangement.spacedBy(spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+            verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
         ) {
             numbers.forEachIndexed { index, number ->
                 Tag(text = number.code, selected = index == selected, onClick = { onPick(index, number) })
@@ -100,7 +100,7 @@ internal fun CodePickSheetContent(
                 RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             )
             .navigationBarsPadding()
-            .padding(horizontal = spacing.xl, vertical = spacing.l),
+            .padding(start = spacing.sheetPadding, end = spacing.sheetPadding, top = spacing.m, bottom = spacing.sheetBottom),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

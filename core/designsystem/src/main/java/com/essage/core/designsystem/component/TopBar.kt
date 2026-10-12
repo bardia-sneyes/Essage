@@ -38,7 +38,7 @@ fun EssageTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = spacing.l + spacing.xxs, end = spacing.l, top = spacing.m, bottom = spacing.s),
+            .padding(start = spacing.textInset, end = spacing.gutter, top = spacing.m, bottom = spacing.s),
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -88,7 +88,7 @@ fun GlassTopBar(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .heightIn(min = 60.dp)
-                .padding(horizontal = spacing.m),
+                .padding(horizontal = spacing.gutter),
         ) {
             Row(
                 Modifier
@@ -143,7 +143,7 @@ fun LargeTitle(
                 alpha = 1f - c
                 translationY = c * 12.dp.toPx()
             }
-            .padding(horizontal = spacing.l + spacing.xxs),
+            .padding(horizontal = spacing.textInset),
     ) {
         Text(
             text = title,

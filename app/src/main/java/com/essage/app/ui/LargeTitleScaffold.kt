@@ -120,7 +120,7 @@ fun LargeTitleScaffold(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = topInset,
-                    bottom = bottomInset + spacing.xxxl + spacing.xl,
+                    bottom = bottomInset + FloatingClearance,
                 ),
             ) {
                 item(key = "large-title", contentType = "title") {
@@ -147,11 +147,14 @@ fun LargeTitleScaffold(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(spacing.l),
+                .padding(spacing.gutter),
             content = overlay,
         )
     }
 }
 
-/** Side gutter of content on pushed screens: items in a [LargeTitleScaffold] pad themselves by it. */
-val ScreenGutter: Dp = 16.dp
+/**
+ * Room left under the last item of a list that has something floating over its bottom (a FAB,
+ * a snackbar): the 56dp button, the gutter it floats in, and a section gap of air above it.
+ */
+val FloatingClearance: Dp = 56.dp + 16.dp + 24.dp

@@ -44,7 +44,7 @@ internal fun ReactionOverlay(
             modifier = Modifier
                 .align(if (outgoing) Alignment.BottomStart else Alignment.BottomEnd)
                 .offset(y = CHIP_DROP)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = EssageTheme.spacing.m),
         )
     }
 }
@@ -72,7 +72,7 @@ internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modif
             }
             .background(colors.surface, shape)
             .border(1.dp, colors.glassBorder, shape)
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .padding(horizontal = EssageTheme.spacing.s, vertical = EssageTheme.spacing.xxs + 1.dp)
             .semantics(mergeDescendants = true) { contentDescription = "Reaction: $description" },
         verticalAlignment = Alignment.CenterVertically,
     ) {

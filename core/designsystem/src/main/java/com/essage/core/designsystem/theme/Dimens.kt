@@ -7,7 +7,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 4dp grid. */
+/**
+ * 4dp grid, plus named roles. Layouts reach for a role first ([gutter], [cardPadding], [chipH]...)
+ * so every screen spaces the same thing the same way; the raw steps are for gaps inside a part.
+ */
 @Immutable
 data class EssageSpacing(
     val xxs: Dp = 2.dp,
@@ -18,6 +21,28 @@ data class EssageSpacing(
     val xl: Dp = 24.dp,
     val xxl: Dp = 32.dp,
     val xxxl: Dp = 48.dp,
+
+    /** Side gutter of every screen: cards, fields, bubbles, bars and chip rows start here. */
+    val gutter: Dp = 16.dp,
+    /** Where free text at screen level starts (large titles, card labels, unboxed rows): a step in from [gutter]. */
+    val textInset: Dp = 20.dp,
+    /** Inside a card, sheet panel or notice: content never comes closer to its edge than this. */
+    val cardPadding: Dp = 16.dp,
+    /** Top and bottom of a list row. */
+    val rowV: Dp = 12.dp,
+    /** Inside chips, pills and tags. */
+    val chipH: Dp = 14.dp,
+    val chipV: Dp = 7.dp,
+    /** Between neighboring chips, both ways. */
+    val chipGap: Dp = 8.dp,
+    /** Inside a message bubble. */
+    val bubbleH: Dp = 14.dp,
+    val bubbleV: Dp = 10.dp,
+    /** Between sections of a screen (a card and the next label). */
+    val sectionGap: Dp = 24.dp,
+    /** Inside a bottom sheet, sides and top; the bottom adds the navigation bar. */
+    val sheetPadding: Dp = 20.dp,
+    val sheetBottom: Dp = 24.dp,
 )
 
 /**

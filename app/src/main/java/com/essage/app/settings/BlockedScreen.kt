@@ -26,7 +26,6 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
-import com.essage.app.ui.ScreenGutter
 import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -107,7 +106,7 @@ internal fun BlockedContent(
     onBack: () -> Unit,
 ) {
     val spacing = EssageTheme.spacing
-    val gutter = Modifier.padding(horizontal = ScreenGutter)
+    val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
     LargeTitleScaffold(
         title = "Blocked",
         subtitle = "Texts from these senders are dropped before they're stored",

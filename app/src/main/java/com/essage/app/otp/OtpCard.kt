@@ -81,6 +81,9 @@ private const val ROLL_DELAY_MS = 180L
 
 private val CardShape = RoundedCornerShape(28.dp)
 
+/** Inside the code card: a card's padding plus a step, for its 28dp corners; the timer line keeps it too. */
+private val OtpInset = 20.dp
+
 /**
  * The code popup, floating over whatever is on screen: a frosted card ringed by a slowly turning
  * brand-gradient border over a soft glow. It springs down from the top while the digits roll into
@@ -164,7 +167,7 @@ internal fun OtpCard(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.m, vertical = spacing.s),
+            .padding(horizontal = spacing.gutter, vertical = spacing.s),
     ) {
         Box(
             modifier = Modifier
@@ -225,7 +228,7 @@ internal fun OtpCard(
                 .drawBehind {
                     // The auto-dismiss clock: a thin brand line draining along the bottom edge.
                     val h = 3.dp.toPx()
-                    val inset = 22.dp.toPx()
+                    val inset = OtpInset.toPx()
                     val track = size.width - inset * 2
                     drawRoundRect(
                         color = colors.content.copy(alpha = 0.08f),
@@ -240,7 +243,7 @@ internal fun OtpCard(
                         cornerRadius = CornerRadius(h),
                     )
                 }
-                .padding(start = spacing.l + spacing.xxs, end = spacing.l + spacing.xxs, top = spacing.l + spacing.xxs, bottom = spacing.xl + spacing.xs),
+                .padding(start = OtpInset, end = OtpInset, top = OtpInset, bottom = spacing.xl + spacing.xs),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
                 Row(
@@ -320,7 +323,7 @@ internal fun OtpCard(
                                     picking = true
                                     touches++
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = spacing.chipH, vertical = spacing.chipV),
                         )
                     }
                 }
@@ -377,9 +380,9 @@ private fun CopyPill(copied: Boolean) {
                         Modifier.background(colors.content.copy(alpha = 0.07f), shape)
                     },
                 )
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = EssageTheme.spacing.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s, Alignment.CenterHorizontally),
         ) {
             if (isCopied) {
                 val pop = remember { Animatable(if (reduced) 1f else 0f) }

@@ -121,7 +121,7 @@ fun BoxScope.AttachmentSheet(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = spacing.l, end = spacing.l, top = spacing.s, bottom = spacing.l),
+                .padding(start = spacing.sheetPadding, end = spacing.sheetPadding, top = spacing.s, bottom = spacing.sheetBottom),
         ) {
             Box(
                 Modifier
@@ -132,13 +132,14 @@ fun BoxScope.AttachmentSheet(
             Text(
                 text = "Attach",
                 style = EssageTheme.typography.title,
-                modifier = Modifier.padding(start = spacing.xs, top = spacing.m, bottom = spacing.m),
+                modifier = Modifier.padding(top = spacing.m, bottom = spacing.m),
             )
-            AttachmentSource.entries.chunked(COLUMNS).forEachIndexed { row, sources ->
+            val rows = AttachmentSource.entries.chunked(COLUMNS)
+            rows.forEachIndexed { row, sources ->
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(bottom = spacing.m),
+                        .padding(bottom = if (row < rows.lastIndex) spacing.s else 0.dp),
                     horizontalArrangement = Arrangement.spacedBy(spacing.s),
                 ) {
                     sources.forEachIndexed { column, source ->
@@ -210,7 +211,7 @@ fun ComposerFileChip(attachment: OutgoingAttachment, onRemove: () -> Unit) {
                 .clip(EssageTheme.shapes.m)
                 .background(colors.surfaceRaised)
                 .border(1.dp, colors.glassBorder, EssageTheme.shapes.m)
-                .padding(start = spacing.m, end = spacing.xxl),
+                .padding(start = spacing.m, end = spacing.xxl + spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
         ) {
@@ -223,7 +224,7 @@ fun ComposerFileChip(attachment: OutgoingAttachment, onRemove: () -> Unit) {
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
+                .padding(spacing.s - spacing.xxs)
                 .size(24.dp)
                 .background(Color(0xCC0A0A0B), CircleShape)
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)

@@ -54,7 +54,6 @@ import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.Chevron
 import com.essage.app.ui.GroupCard
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedKeys
 import com.essage.app.ui.Stagger
@@ -158,8 +157,8 @@ internal fun SearchContent(
                     stagger = stagger,
                     onOpenConversation = onOpenConversation,
                     contentPadding = PaddingValues(
-                        start = ScreenGutter,
-                        end = ScreenGutter,
+                        start = EssageTheme.spacing.gutter,
+                        end = EssageTheme.spacing.gutter,
                         top = top + spacing.xs,
                         bottom = spacing.xxxl + navBars.calculateBottomPadding(),
                     ),
@@ -193,7 +192,7 @@ internal fun SearchContent(
                     Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(start = spacing.m, end = spacing.l, top = spacing.s, bottom = spacing.m),
+                        .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.s, bottom = spacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
                 ) {
@@ -295,7 +294,7 @@ private fun GroupHeader(group: SearchGroup) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = spacing.l, end = spacing.l, top = spacing.l, bottom = spacing.xs),
+            .padding(start = spacing.cardPadding, end = spacing.cardPadding, top = spacing.cardPadding, bottom = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
@@ -329,7 +328,7 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = spacing.l, vertical = spacing.m),
+            .padding(horizontal = spacing.cardPadding, vertical = spacing.rowV),
         verticalArrangement = Arrangement.spacedBy(spacing.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {

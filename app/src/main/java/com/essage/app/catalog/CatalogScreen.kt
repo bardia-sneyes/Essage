@@ -47,7 +47,6 @@ import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRadius
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.CodeText
@@ -124,7 +123,7 @@ fun CatalogScreen(
         sections.forEachIndexed { index, (title, content) ->
             item(key = title) {
                 Column(
-                    with(stagger) { Modifier.enter(title, index + 1) }.padding(horizontal = ScreenGutter),
+                    with(stagger) { Modifier.enter(title, index + 1) }.padding(horizontal = EssageTheme.spacing.gutter),
                     verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s),
                 ) {
                     CardLabel(title)
@@ -227,12 +226,12 @@ private fun InboxPreview() {
     GroupCard {
         Column {
             sampleThreads.forEachIndexed { index, thread ->
-                if (index > 0) HairlineRule(Modifier.padding(start = 78.dp, end = spacing.l))
+                if (index > 0) HairlineRule(Modifier.padding(start = spacing.cardPadding + 48.dp + spacing.m + spacing.xxs, end = spacing.cardPadding))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {}
-                        .padding(horizontal = spacing.l - spacing.xxs, vertical = spacing.m),
+                        .padding(horizontal = spacing.cardPadding, vertical = spacing.rowV),
                     horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

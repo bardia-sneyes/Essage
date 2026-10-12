@@ -24,7 +24,6 @@ import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphIcon
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.StarredMessage
 import com.essage.core.designsystem.component.EmptyState
@@ -83,7 +82,7 @@ internal fun StarredContent(
     onUnstar: (StarredMessage) -> Unit,
 ) {
     val spacing = EssageTheme.spacing
-    val gutter = Modifier.padding(horizontal = ScreenGutter)
+    val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
     LargeTitleScaffold(
         title = "Starred",
         subtitle = starred?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 message" else "${it.size} messages" },

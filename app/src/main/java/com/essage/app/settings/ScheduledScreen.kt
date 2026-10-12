@@ -28,7 +28,6 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.NoticeCard
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.util.TimeFormat
 import com.essage.app.ui.EssageDialog
 import com.essage.core.data.ScheduledMessage
@@ -224,7 +223,7 @@ internal fun ScheduledContent(
                     text = "Scheduled texts may go out a few minutes late until you allow exact alarms.",
                     glyph = GlyphType.Clock,
                     modifier = with(stagger) { Modifier.enter("exact", 1) }
-                        .padding(horizontal = ScreenGutter)
+                        .padding(horizontal = EssageTheme.spacing.gutter)
                         .padding(top = spacing.s, bottom = spacing.xs),
                 ) {
                     EssageButton(text = "Allow exact alarms", style = EssageButtonStyle.Outline, onClick = onAllowExact)
@@ -232,7 +231,7 @@ internal fun ScheduledContent(
             }
         }
         item(key = "list") {
-            Column(with(stagger) { Modifier.enter("list", 2) }.padding(horizontal = ScreenGutter)) {
+            Column(with(stagger) { Modifier.enter("list", 2) }.padding(horizontal = EssageTheme.spacing.gutter)) {
                 CardLabel("Queue", glyph = GlyphType.Clock)
                 GroupCard {
                     list.forEachIndexed { index, message ->

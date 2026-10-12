@@ -90,7 +90,7 @@ fun Tag(
             .clip(shape)
             .then(clickable)
             .defaultMinSize(minHeight = 32.dp)
-            .padding(horizontal = EssageTheme.spacing.m + EssageTheme.spacing.xxs, vertical = 7.dp),
+            .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.chipV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

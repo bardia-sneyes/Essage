@@ -148,7 +148,7 @@ internal fun PendingMmsBlock(
         fill = colors.incoming,
         border = colors.glassBorder,
         shape = EssageTheme.shapes.l,
-        contentPadding = PaddingValues(spacing.m),
+        contentPadding = PaddingValues(spacing.cardPadding),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
@@ -217,7 +217,7 @@ internal fun ComposerAttachment(
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
+                .padding(EssageTheme.spacing.xs + EssageTheme.spacing.xxs)
                 .size(24.dp)
                 .background(Color(0xCC0A0A0B), CircleShape)
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)

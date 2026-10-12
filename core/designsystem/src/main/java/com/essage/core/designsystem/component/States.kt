@@ -134,6 +134,8 @@ fun LoadingBar(modifier: Modifier = Modifier) {
     val barModifier = modifier
         .fillMaxWidth()
         .height(2.dp)
+        // The sweep starts and ends outside the track: keep it inside, off the container's edge.
+        .clip(RoundedCornerShape(50))
         .semantics { contentDescription = "Loading" }
     val position = if (reduced) {
         remember { mutableFloatStateOf(0.5f) }
@@ -184,7 +186,7 @@ fun SkeletonRows(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.l, vertical = spacing.m),
+                    .padding(horizontal = spacing.textInset, vertical = spacing.rowV),
                 horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

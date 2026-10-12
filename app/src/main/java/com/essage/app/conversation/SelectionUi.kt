@@ -88,7 +88,7 @@ internal fun SelectionTopBar(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = spacing.m, end = spacing.m, top = spacing.s, bottom = spacing.s),
+            .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.s, bottom = spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
@@ -120,7 +120,7 @@ internal fun SelectionTopBar(
             Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs + spacing.xxs, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val size = 40.dp
@@ -277,7 +277,7 @@ internal fun MessageDetailsCard(rows: List<DetailRow>, preview: String?, loading
         border = null,
         shape = shape,
         elevated = true,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(spacing.xl),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(spacing.sheetPadding),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
             Box(

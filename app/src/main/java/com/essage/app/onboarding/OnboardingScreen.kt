@@ -76,10 +76,12 @@ fun OnboardingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = spacing.xl, vertical = spacing.l),
+                .padding(horizontal = spacing.gutter, vertical = spacing.l),
         ) {
+            // Free text and the mark sit a step in from the gutter; the card and button use it.
+            val inset = Modifier.padding(horizontal = spacing.textInset - spacing.gutter)
             Row(
-                Modifier.rise(0),
+                Modifier.rise(0).then(inset),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
@@ -94,19 +96,19 @@ fun OnboardingScreen(
 
             Spacer(Modifier.weight(1f))
 
-            LogoMark(Modifier.rise(1))
+            LogoMark(Modifier.rise(1).then(inset))
             Spacer(Modifier.height(spacing.xl))
             Text(
                 "Make Essage your messages app",
                 style = type.display,
-                modifier = Modifier.rise(2),
+                modifier = Modifier.rise(2).then(inset),
             )
             Spacer(Modifier.height(spacing.m))
             Text(
                 "Android lets only the default SMS app receive and send texts. Your existing messages stay right where they are.",
                 style = type.body,
                 color = colors.contentMuted,
-                modifier = Modifier.rise(3),
+                modifier = Modifier.rise(3).then(inset),
             )
             Spacer(Modifier.height(spacing.xl))
             GlassSurface(

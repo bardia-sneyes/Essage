@@ -152,6 +152,8 @@ internal fun MessageBubble(
                     )
                 }
             }
+            // While picking, the bubble sits inside its highlight with room on every side.
+            .padding(if (selectionMode) spacing.s else 0.dp)
             .then(
                 if (selectionMode) {
                     Modifier.combinedClickable(
@@ -173,7 +175,7 @@ internal fun MessageBubble(
             enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
             exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
         ) {
-            SelectionCheck(selected = selected, modifier = Modifier.padding(start = spacing.xs, end = spacing.s))
+            SelectionCheck(selected = selected, modifier = Modifier.padding(end = spacing.m))
         }
         Column(
             Modifier
@@ -194,7 +196,7 @@ internal fun MessageBubble(
                         color = colors.contentMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = spacing.m, bottom = spacing.xs),
+                        modifier = Modifier.padding(start = spacing.bubbleH, end = spacing.bubbleH, bottom = spacing.xs),
                     )
                 }
                 val pending = message.pendingDownload
@@ -256,7 +258,7 @@ internal fun MessageBubble(
                                 onClick = { if (selectionMode || failed) onRetryOrToggle() },
                                 onLongClick = onLongPress,
                             )
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
                     ) {
                         Column {
                             val subject = message.subject
@@ -272,9 +274,9 @@ internal fun MessageBubble(
                 }
                 if (code != null || entry.chips.isNotEmpty()) {
                     FlowRow(
-                        modifier = Modifier.padding(top = spacing.s - spacing.xxs),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap, if (outgoing) Alignment.End else Alignment.Start),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         if (code != null) {
                             Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
@@ -288,8 +290,8 @@ internal fun MessageBubble(
                 if (entry.showMeta) {
                     // Flows: with large text the status drops to its own line whole instead of breaking.
                     FlowRow(
-                        Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, if (outgoing) Alignment.End else Alignment.Start),
+                        Modifier.padding(top = spacing.xs + spacing.xxs, start = spacing.s, end = spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs + spacing.xxs, if (outgoing) Alignment.End else Alignment.Start),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -323,7 +325,7 @@ internal fun MessageBubble(
                 } else if (starred) {
                     StarMark(
                         Modifier
-                            .padding(top = 3.dp, start = 6.dp, end = 6.dp)
+                            .padding(top = spacing.xs, start = spacing.s, end = spacing.s)
                             .semantics { contentDescription = "Starred" },
                     )
                 }

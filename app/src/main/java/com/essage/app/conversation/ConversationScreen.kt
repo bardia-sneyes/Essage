@@ -737,8 +737,8 @@ internal fun ConversationContent(
                 reverseLayout = true,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = spacing.m,
-                    end = spacing.m,
+                    start = spacing.gutter,
+                    end = spacing.gutter,
                     top = topPad + spacing.s,
                     bottom = bottomPad + spacing.s,
                 ),
@@ -882,7 +882,7 @@ internal fun ConversationContent(
                 .fillMaxWidth()
                 .onSizeChanged { bottomHeight = it.height },
         ) {
-            EssageSnackbarHost(snackbar, Modifier.padding(horizontal = spacing.m, vertical = spacing.s))
+            EssageSnackbarHost(snackbar, Modifier.padding(horizontal = spacing.gutter, vertical = spacing.s))
             Composer(
                 draft = state.draft,
                 onDraftChange = actions.onDraftChange,
@@ -934,7 +934,7 @@ private fun DaySeparator(millis: Long) {
             color = EssageTheme.colors.contentMuted,
             modifier = Modifier
                 .glass(EssageTheme.shapes.pill, EssageTheme.colors)
-                .padding(horizontal = spacing.m, vertical = 5.dp),
+                .padding(horizontal = spacing.m, vertical = spacing.xs + spacing.xxs),
         )
     }
 }
@@ -991,8 +991,8 @@ private fun Composer(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = spacing.m, end = spacing.m, top = spacing.m),
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
             ) {
                 replies.forEachIndexed { index, reply ->
                     SuggestionChip(text = reply, index = index, onClick = { onReply(reply) })
@@ -1004,8 +1004,8 @@ private fun Composer(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(start = spacing.m, end = spacing.m, top = spacing.m),
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
             ) {
                 attachments.forEach { attachment ->
                     val visual = attachment.contentType.startsWith("image/") || attachment.contentType.startsWith("video/")
@@ -1024,7 +1024,7 @@ private fun Composer(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = spacing.m, end = spacing.m, top = spacing.s + spacing.xxs, bottom = spacing.m),
+                .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.s + spacing.xxs, bottom = spacing.m),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
@@ -1045,7 +1045,7 @@ private fun Composer(
                         SimChip(
                             sim = sim,
                             onClick = onNextSim,
-                            modifier = Modifier.padding(start = spacing.s + spacing.xxs, top = spacing.s),
+                            modifier = Modifier.padding(start = spacing.m, end = spacing.m, top = spacing.m),
                         )
                     }
                     if (recording != null) {
@@ -1179,7 +1179,7 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
                 onClick()
             }
             .semantics { contentDescription = "Sending from ${sim.label}, tap to switch SIM" }
-            .padding(start = spacing.s, end = spacing.s - spacing.xxs, top = 3.dp, bottom = 3.dp),
+            .padding(start = spacing.s + spacing.xxs, end = spacing.s, top = spacing.xs, bottom = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

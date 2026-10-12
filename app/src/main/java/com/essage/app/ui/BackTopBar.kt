@@ -45,7 +45,7 @@ fun BackTopBar(
             .fillMaxWidth()
             .background(background)
             .statusBarsPadding()
-            .padding(start = spacing.m, end = spacing.m, top = spacing.s, bottom = spacing.s),
+            .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.s, bottom = spacing.s),
         horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

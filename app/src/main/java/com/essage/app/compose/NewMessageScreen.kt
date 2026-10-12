@@ -29,7 +29,6 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.NoticeCard
-import com.essage.app.ui.ScreenGutter
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageTextField
@@ -84,7 +83,7 @@ internal fun NewMessageContent(
     val colors = EssageTheme.colors
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val gutter = Modifier.padding(horizontal = ScreenGutter)
+    val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
 
     LargeTitleScaffold(title = "New message", onBack = onBack, imeAware = true) { stagger ->
         item(key = "to", contentType = "to") {
@@ -127,8 +126,8 @@ internal fun NewMessageContent(
                     verticalArrangement = Arrangement.spacedBy(spacing.m),
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                        verticalArrangement = Arrangement.spacedBy(spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         state.picked.forEach { recipient ->
                             Tag(

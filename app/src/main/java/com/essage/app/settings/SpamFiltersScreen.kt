@@ -30,7 +30,6 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.ui.Stagger
 import com.essage.app.ui.cardFill
 import com.essage.core.data.SpamListsState
@@ -211,15 +210,15 @@ internal fun SpamFiltersContent(
                 )
                 GroupCard(Modifier.padding(top = spacing.m)) {
                     Column(
-                        Modifier.padding(spacing.l),
+                        Modifier.padding(spacing.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(spacing.m),
                     ) {
                         if (state.words.isEmpty()) {
                             Muted("No words yet. Messages are still checked by the built-in rules.")
                         } else {
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                                verticalArrangement = Arrangement.spacedBy(spacing.s),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                                verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                             ) {
                                 state.words.forEach { w ->
                                     Tag(
@@ -272,7 +271,7 @@ internal fun SpamFiltersContent(
                 Row(
                     Modifier.padding(top = spacing.s, bottom = spacing.m),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 ) {
                     Tag(text = "Exact sender", selected = !senderPrefix, onClick = { senderPrefix = false })
                     Tag(text = "Starts with", selected = senderPrefix, onClick = { senderPrefix = true })
@@ -320,7 +319,7 @@ private fun Section(
     trailing: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(with(stagger) { Modifier.enter(key, index) }.padding(horizontal = ScreenGutter)) {
+    Column(with(stagger) { Modifier.enter(key, index) }.padding(horizontal = EssageTheme.spacing.gutter)) {
         if (title != null) CardLabel(title, trailing = trailing)
         content()
     }

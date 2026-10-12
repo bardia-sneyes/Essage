@@ -42,6 +42,12 @@ import com.essage.core.designsystem.theme.EssageTheme
  * one softly rounded card, hairlines between them starting under the text.
  */
 
+/**
+ * Where a [CardRow]'s text starts when it has a 34dp leading tile: card padding + tile + gap.
+ * Anything set under that text (chips, a preview) starts here too.
+ */
+val CardRowTextStart: Dp = 16.dp + 34.dp + 12.dp
+
 /** Corner radius of grouped cards, the same as the inbox's pinned block. */
 val CardRadius: Dp = 24.dp
 
@@ -162,12 +168,13 @@ fun CardRow(
     onLongClick: (() -> Unit)? = null,
     divider: Boolean = false,
     /** Where the hairline starts: under the text, past the leading element. */
-    dividerInset: Dp = if (leading != null) 62.dp else 16.dp,
+    dividerInset: Dp = if (leading != null) CardRowTextStart else EssageTheme.spacing.cardPadding,
     titleColor: Color = Color.Unspecified,
     subtitleColor: Color = EssageTheme.colors.contentMuted,
     subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
     val spacing = EssageTheme.spacing
+    val cardPadding = spacing.cardPadding
     val line = EssageTheme.colors.lineSubtle
     val clickable = if (onClick != null) {
         Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -181,7 +188,7 @@ fun CardRow(
                 drawContent()
                 if (divider) {
                     val start = dividerInset.toPx()
-                    val end = 16.dp.toPx()
+                    val end = cardPadding.toPx()
                     val rtl = layoutDirection == LayoutDirection.Rtl
                     val x1 = if (rtl) end else start
                     val x2 = if (rtl) size.width - start else size.width - end
@@ -190,7 +197,7 @@ fun CardRow(
             }
             .then(clickable)
             .heightIn(min = 56.dp)
-            .padding(horizontal = spacing.l, vertical = spacing.m),
+            .padding(horizontal = spacing.cardPadding, vertical = spacing.rowV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
@@ -240,7 +247,7 @@ fun NoticeCard(
             .clip(shape)
             .background(colors.content.copy(alpha = if (colors.isDark) 0.05f else 0.035f))
             .gradientBorder(1.dp, Brush.verticalGradient(listOf(colors.glassHighlight, colors.line)), shape)
-            .padding(spacing.l),
+            .padding(spacing.cardPadding),
         verticalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.m)) {

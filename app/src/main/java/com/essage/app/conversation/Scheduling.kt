@@ -206,7 +206,7 @@ internal fun ScheduledBubble(
                 Modifier
                     .background(colors.accent.copy(alpha = if (colors.isDark) 0.10f else 0.06f), EssageTheme.shapes.l)
                     .dashedBorder(1.5.dp, if (problem) colors.danger else colors.accentText.copy(alpha = 0.6f), radius = 20.dp)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
             ) {
                 if (message.text.isNotEmpty()) Text(message.text, style = type.body)
                 if (message.attachments.isNotEmpty()) {
@@ -226,13 +226,13 @@ internal fun ScheduledBubble(
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 5.dp, end = 6.dp),
+                modifier = Modifier.padding(top = spacing.xs + spacing.xxs, end = spacing.s),
             )
             if (message.state != ScheduledState.Sending) {
                 FlowRow(
-                    modifier = Modifier.padding(top = spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    modifier = Modifier.padding(top = spacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.chipGap, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 ) {
                     Tag(text = "Cancel", onClick = onCancel)
                     Tag(text = "Edit time", glyph = GlyphType.Clock, onClick = onEditTime)
@@ -261,9 +261,9 @@ internal fun ExactAlarmNotice(onAllow: () -> Unit, modifier: Modifier = Modifier
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.l, vertical = spacing.xs),
+            .padding(start = spacing.xs, top = spacing.xs, bottom = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
         Text(
             "Scheduled texts may go out a few minutes late",

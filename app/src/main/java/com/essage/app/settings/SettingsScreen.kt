@@ -34,12 +34,12 @@ import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
+import com.essage.app.ui.CardRowTextStart
 import com.essage.app.ui.Chevron
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.NoticeCard
-import com.essage.app.ui.ScreenGutter
 import com.essage.app.ui.Stagger
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -143,8 +143,8 @@ internal fun SettingsContent(
                         leading = { IconTile(GlyphType.Sparkle, hue = 0f) },
                     )
                     Row(
-                        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         ThemeMode.entries.forEach { mode ->
                             Tag(
@@ -161,9 +161,9 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     FlowRow(
-                        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.m),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                        verticalArrangement = Arrangement.spacedBy(spacing.s),
+                        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         TextSize.entries.forEach { step ->
                             Tag(
@@ -173,7 +173,7 @@ internal fun SettingsContent(
                             )
                         }
                     }
-                    TextSizePreview(Modifier.padding(start = spacing.l, end = spacing.l, bottom = spacing.l))
+                    TextSizePreview(Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding))
                 }
             }
         }
@@ -301,9 +301,9 @@ internal fun SettingsContent(
                         // A saved SIM that was removed falls back to the system choice.
                         val preferred = settings.preferredSubscriptionId.takeIf { id -> sims.any { it.subscriptionId == id } } ?: -1
                         FlowRow(
-                            Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                            verticalArrangement = Arrangement.spacedBy(spacing.s),
+                            Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                            verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                         ) {
                             Tag(
                                 text = "System",
@@ -355,7 +355,7 @@ internal fun SettingsContent(
         }
         item(key = "backup") {
             Section("Backup & restore", stagger, 5) {
-                GroupCard { Box(Modifier.padding(spacing.l)) { backupSection() } }
+                GroupCard { Box(Modifier.padding(spacing.cardPadding)) { backupSection() } }
             }
         }
         item(key = "default") {
@@ -372,7 +372,7 @@ internal fun SettingsContent(
                             text = "Set as default",
                             style = EssageButtonStyle.Accent,
                             onClick = onMakeDefault,
-                            modifier = Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
+                            modifier = Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
                         )
                     }
                 }
@@ -406,7 +406,7 @@ internal fun SettingsContent(
 @Composable
 private fun Section(title: String, stagger: Stagger, index: Int, content: @Composable () -> Unit) {
     Column(
-        with(stagger) { Modifier.enter(title, index) }.padding(horizontal = ScreenGutter),
+        with(stagger) { Modifier.enter(title, index) }.padding(horizontal = EssageTheme.spacing.gutter),
     ) {
         CardLabel(title)
         content()
@@ -454,9 +454,9 @@ private fun <T> ChoiceCardRow(
         divider = divider,
     )
     FlowRow(
-        Modifier.padding(start = 62.dp, end = spacing.l, bottom = spacing.l),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s),
-        verticalArrangement = Arrangement.spacedBy(spacing.s),
+        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
     ) {
         options.forEach { (value, label) ->
             Tag(text = label, selected = value == selected, onClick = { onSelect(value) })

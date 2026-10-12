@@ -158,7 +158,7 @@ fun AudioBubble(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     PartCard(description = if (playing) "Voice note, pause" else "Voice note, play", onClick = onToggle, onLongClick = onLongClick) {
         Row(
-            Modifier.padding(spacing.s + spacing.xxs),
+            Modifier.padding(spacing.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
         ) {

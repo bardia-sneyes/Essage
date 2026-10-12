@@ -65,7 +65,7 @@ internal fun SuggestionChip(text: String, index: Int, onClick: () -> Unit) {
                 haptics.tick()
                 onClick()
             }
-            .padding(horizontal = EssageTheme.spacing.m + EssageTheme.spacing.xxs, vertical = 9.dp),
+            .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.s + EssageTheme.spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -86,10 +86,10 @@ internal fun BlockedBanner(onUnblock: () -> Unit) {
     val colors = EssageTheme.colors
     Row(
         Modifier
-            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .padding(horizontal = spacing.gutter, vertical = spacing.s)
             .fillMaxWidth()
             .glass(EssageTheme.shapes.l, colors, solid = true)
-            .padding(start = spacing.m, end = spacing.s, top = spacing.s, bottom = spacing.s),
+            .padding(start = spacing.cardPadding, end = spacing.s + spacing.xxs, top = spacing.s + spacing.xxs, bottom = spacing.s + spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
     ) {
@@ -119,7 +119,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
     )
     Column(
         Modifier
-            .padding(horizontal = spacing.m, vertical = spacing.s)
+            .padding(horizontal = spacing.gutter, vertical = spacing.s)
             .fillMaxWidth()
             .glass(EssageTheme.shapes.l, colors, solid = true)
             .clip(EssageTheme.shapes.l)
@@ -130,7 +130,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = spacing.m, vertical = spacing.s + spacing.xxs),
+                .padding(horizontal = spacing.cardPadding, vertical = spacing.s + spacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
@@ -157,15 +157,15 @@ internal fun SummaryBlock(summary: ThreadSummary) {
         }
         if (open) {
             Column(
-                Modifier.padding(start = spacing.m, end = spacing.m, bottom = spacing.m),
+                Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 Text(summary.text, style = EssageTheme.typography.body)
                 val facts = summary.keyFacts.filter { it.type != ExtractionType.AccountNumber }.take(MAX_FACTS)
                 if (facts.isNotEmpty()) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         facts.forEach { Tag(text = it.text.trim()) }
                     }
