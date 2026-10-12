@@ -28,7 +28,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import com.essage.core.designsystem.theme.EssageTheme
 
 /**
@@ -95,13 +97,20 @@ fun GlassSurface(
             .drawWithCache {
                 val radius = blurRadius.toPx()
                 blurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                // Only the strip under this surface (plus what the blur reaches into) is copied and
+                // blurred, not the whole screen: the blur's cost follows the surface, every frame.
+                val margin = ceil(radius * 2).toInt()
+                val area = IntSize(ceil(size.width).toInt() + margin * 2, ceil(size.height).toInt() + margin * 2)
+                blurLayer.clip = true
                 val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
                 onDrawBehind {
                     val source = backdrop.layer ?: return@onDrawBehind
-                    blurLayer.record(source.size) { drawLayer(source) }
+                    val shift = backdrop.origin - self.value
+                    blurLayer.record(area) {
+                        translate(shift.x + margin, shift.y + margin) { drawLayer(source) }
+                    }
                     clipPath(path, ClipOp.Intersect) {
-                        val shift = backdrop.origin - self.value
-                        translate(shift.x, shift.y) { drawLayer(blurLayer) }
+                        translate(-margin.toFloat(), -margin.toFloat()) { drawLayer(blurLayer) }
                     }
                 }
             }

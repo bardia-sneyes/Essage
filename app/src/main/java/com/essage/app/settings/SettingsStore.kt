@@ -27,13 +27,17 @@ enum class TextSize(val scale: Float) {
     Small(0.9f),
     Default(1.0f),
     Large(1.15f),
-    Larger(1.3f),
-    Largest(1.5f),
     ;
 
     companion object {
-        /** The step saved under [name]; the default for anything unknown. */
-        fun fromName(name: String?): TextSize = entries.firstOrNull { it.name == name } ?: Default
+        /**
+         * The step saved under [name]; the default for anything unknown. The retired Larger and
+         * Largest steps come back as Large, the biggest one left.
+         */
+        fun fromName(name: String?): TextSize = when (name) {
+            "Larger", "Largest" -> Large
+            else -> entries.firstOrNull { it.name == name } ?: Default
+        }
     }
 }
 

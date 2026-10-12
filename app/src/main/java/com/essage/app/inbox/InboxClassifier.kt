@@ -152,37 +152,57 @@ object InboxClassifier {
 /**
  * Remembers classifications by thread id and latest message time, so only threads with a new
  * message are classified again. [get]'s `rules` is whatever else the result depends on (the
- * spam lists): a different instance re-classifies every thread. Not thread-safe: use it from
- * one coroutine.
+ * spam lists): a different instance re-classifies every thread. A [seed]ed result (saved from an
+ * earlier run, or judged from the latest message alone) stands in, via [provisional], until the
+ * thread is classified for real. Safe to use from several threads.
  */
 class ClassificationCache {
     private class Entry(val dateMillis: Long, val rules: Any?, val value: Classification)
 
     private val entries = HashMap<Long, Entry>()
 
-    val size: Int get() = entries.size
+    val size: Int @Synchronized get() = entries.size
 
     fun get(conversation: Conversation, compute: (Conversation) -> Classification): Classification =
         get(conversation, null, compute)
 
     fun get(conversation: Conversation, rules: Any?, compute: (Conversation) -> Classification): Classification {
-        val cached = entries[conversation.threadId]
-        if (cached != null && cached.dateMillis == conversation.dateMillis && cached.rules === rules) return cached.value
-        return compute(conversation).also { entries[conversation.threadId] = Entry(conversation.dateMillis, rules, it) }
+        peek(conversation, rules)?.let { return it }
+        return compute(conversation).also { put(conversation, rules, it) }
     }
 
     /** The remembered result, or null when the thread needs classifying again. */
+    @Synchronized
     fun peek(conversation: Conversation, rules: Any?): Classification? {
         val cached = entries[conversation.threadId] ?: return null
         return if (cached.dateMillis == conversation.dateMillis && cached.rules === rules) cached.value else null
     }
 
+    @Synchronized
     fun put(conversation: Conversation, rules: Any?, value: Classification) {
         entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value)
     }
 
+    /** Remembers a stand-in result; it never replaces a real one for the same message. */
+    @Synchronized
+    fun seed(conversation: Conversation, value: Classification) {
+        val cached = entries[conversation.threadId]
+        if (cached != null && cached.dateMillis == conversation.dateMillis) return
+        entries[conversation.threadId] = Entry(conversation.dateMillis, Provisional, value)
+    }
+
+    /** Any result for this thread's latest message, real or stand-in, whatever rules it was judged by. */
+    @Synchronized
+    fun provisional(conversation: Conversation): Classification? {
+        val cached = entries[conversation.threadId] ?: return null
+        return if (cached.dateMillis == conversation.dateMillis) cached.value else null
+    }
+
     /** Drops threads that no longer exist. */
+    @Synchronized
     fun retain(threadIds: Set<Long>) {
         entries.keys.retainAll(threadIds)
     }
+
+    private object Provisional
 }

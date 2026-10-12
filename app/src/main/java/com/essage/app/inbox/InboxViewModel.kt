@@ -3,33 +3,19 @@ package com.essage.app.inbox
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.essage.core.data.ConversationItem
 import com.essage.core.data.ConversationPrefs
-import com.essage.core.data.OtpRuleSet
-import com.essage.core.data.OtpSenderRules
-import com.essage.core.data.Draft
 import com.essage.core.data.Drafts
 import com.essage.core.data.SpamLists
-import com.essage.core.intelligence.Intelligence
-import com.essage.core.intelligence.SpamFilter
-import com.essage.core.intelligence.withoutSpamLists
-import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.MessagesRepository
-import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -50,26 +36,22 @@ data class InboxUiState(
     val now: Long = 0L,
 )
 
-private data class Classified(val pinned: List<InboxItem>, val inbox: List<InboxItem>, val archived: List<InboxItem>)
-
 /**
- * Inbox and archive. Pins, archive and mutes come from core:data's [ConversationPrefs]; each
- * thread is put into a smart section by [InboxClassifier] off the main thread.
+ * Inbox and archive, filtered from the process-wide [InboxSource]. Pins, archive and mutes come
+ * from core:data's [ConversationPrefs]. The first state is built straight from what the source
+ * already holds, so a screen that opens on a loaded inbox never draws a loading frame.
  *
  * @param commitScope outlives the screen, so a delete whose undo window closed still finishes
  * when the user has already moved on (the application scope).
  */
 class InboxViewModel(
+    private val source: InboxSource,
     private val repository: MessagesRepository,
     private val prefs: ConversationPrefs,
     private val spam: SpamLists,
-    /** What the user said about each sender's codes; null applies no rules. */
-    private val otpRules: OtpSenderRules? = null,
-    /** "Hide codes from the main inbox": keeps code threads out of All (they stay under Codes). */
-    private val hideCodes: Flow<Boolean> = flowOf(false),
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
-    /** Unsent drafts, shown on their rows; null shows none. */
+    /** Drafts of deleted threads go with them; null keeps them. */
     private val drafts: Drafts? = null,
 ) : ViewModel() {
     private val selectedFilter = MutableStateFlow(InboxFilter.All)
@@ -84,107 +66,47 @@ class InboxViewModel(
     private val archiving = MutableStateFlow<Set<Long>>(emptySet())
     private val unarchiving = MutableStateFlow<Set<Long>>(emptySet())
 
-    private val cache = ClassificationCache()
-
-    /** A new filter (any list edit) re-classifies every thread at once. */
-    private val spamFilter = spam.changes()
-        .map { it.filter }
-        .catch { e ->
-            Log.w(TAG, "Could not read the spam lists", e)
-            emit(SpamFilter.EMPTY)
-        }
-
-    private val codeRules = (otpRules?.changes() ?: flowOf(OtpRuleSet.EMPTY))
-        .catch { e ->
-            Log.w(TAG, "Could not read the code rules", e)
-            emit(OtpRuleSet.EMPTY)
-        }
-
-    /** Everything a classification depends on besides the thread itself; one instance per change. */
-    private class Rules(val spam: SpamFilter, val codes: OtpRuleSet)
-
-    private val rules = combine(spamFilter, codeRules, ::Rules)
-
-    private val classified = combine(prefs.organize(repository.conversations()), rules, ::Pair)
-        .onEach { (organized, _) ->
-            cache.retain(organized.pinned.ids() + organized.inbox.ids() + organized.archived.ids())
-        }
-        .map { (organized, rules) ->
-            Classified(
-                pinned = organized.pinned.map { toItem(it, rules) },
-                inbox = organized.inbox.map { toItem(it, rules) },
-                archived = organized.archived.map { toItem(it, rules) },
-            )
-        }
-        .flowOn(Dispatchers.Default)
-        .catch { e ->
-            Log.e(TAG, "Could not load conversations", e)
-            emit(Classified(emptyList(), emptyList(), emptyList()))
-        }
-
-    /** Contact names of draft recipients, for rows of drafts to numbers never texted. */
-    private val draftLabels = HashMap<String, Recipient>()
-
-    private val draftList = (drafts?.changes() ?: flowOf(emptyList()))
-        .map { list ->
-            list.flatMap { it.addresses }.distinct().forEach { address ->
-                if (address !in draftLabels) {
-                    draftLabels[address] = try {
-                        repository.recipient(address)
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Recipient(address, null, null)
-                    }
-                }
-            }
-            list
-        }
-        .catch { e ->
-            Log.w(TAG, "Could not read drafts", e)
-            emit(emptyList<Draft>())
-        }
-
-    private val withDrafts = combine(classified, draftList) { lists, list ->
-        val listed = lists.pinned + lists.inbox + lists.archived
-        val orphans = InboxDrafts.orphans(list, listed) { draftLabels[it] ?: Recipient(it, null, null) }
-        Classified(
-            pinned = InboxDrafts.attach(lists.pinned, list, resort = false),
-            inbox = InboxDrafts.attach(lists.inbox + orphans, list, resort = true),
-            archived = InboxDrafts.attach(lists.archived, list, resort = false),
-        )
-    }
-
     private val hidden = combine(pendingDeletes, deleted, archiving, unarchiving) { pending, gone, toArchive, fromArchive ->
         Hidden(pending + gone, toArchive, fromArchive)
     }
 
-    val state: StateFlow<InboxUiState> = combine(combine(withDrafts, hideCodes.distinctUntilChanged(), ::Pair), selectedFilter, hidden) { (lists, hideOtp), selected, hide ->
+    val state: StateFlow<InboxUiState> = combine(source.lists.filterNotNull(), selectedFilter, hidden) { lists, selected, hide ->
         forgetSettled(lists)
+        build(lists, selected, hide)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            source.lists.value?.let { build(it, InboxFilter.All, Hidden.NONE) } ?: InboxUiState(),
+        )
+
+    private fun build(lists: InboxLists, selected: InboxFilter, hide: Hidden): InboxUiState {
         val pinned = lists.pinned.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val inbox = lists.inbox.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val archived = lists.archived.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromArchive }
         val filters = InboxClassifier.available(pinned + inbox)
         val filter = InboxClassifier.effective(selected, filters)
-        InboxUiState(
+        return InboxUiState(
             loading = false,
             filter = filter,
             filters = filters,
-            pinned = InboxClassifier.filter(pinned, filter, hideOtp),
-            items = InboxClassifier.filter(inbox, filter, hideOtp),
+            pinned = InboxClassifier.filter(pinned, filter, lists.hideCodes),
+            items = InboxClassifier.filter(inbox, filter, lists.hideCodes),
             archived = archived,
             now = System.currentTimeMillis(),
         )
     }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxUiState())
 
     /**
      * Drops optimistic entries once the lists they hide things from agree with them: deletions
      * the provider no longer lists, moves that have landed. Judged against the same lists this
      * state is built from, so a hidden thread never flashes back for a frame. A change here
-     * re-runs the state with identical lists, which then finds nothing more to drop.
+     * re-runs the state with identical lists, which then finds nothing more to drop. Saved lists
+     * (before the live ones arrive) prove nothing and are skipped.
      */
-    private fun forgetSettled(lists: Classified) {
+    private fun forgetSettled(lists: InboxLists) {
+        if (!source.live) return
         val archivedIds = lists.archived.mapTo(HashSet()) { it.threadId }
         val present = HashSet<Long>(archivedIds).apply {
             lists.pinned.mapTo(this) { it.threadId }
@@ -193,38 +115,6 @@ class InboxViewModel(
         deleted.update { ids -> ids.filterTo(HashSet()) { it in present } }
         archiving.update { ids -> ids.filterTo(HashSet()) { it in present && it !in archivedIds } }
         unarchiving.update { ids -> ids.filterTo(HashSet()) { it in archivedIds } }
-    }
-
-    private fun List<ConversationItem>.ids(): Set<Long> = mapTo(HashSet()) { it.threadId }
-
-    private suspend fun toItem(entry: ConversationItem, rules: Rules): InboxItem {
-        val filter = rules.spam
-        val classification = cache.peek(entry.conversation, rules) ?: run {
-            val conversation = entry.conversation
-            // Only a thread with a new message (or new rules) reads its last few texts.
-            val sample = try {
-                repository.threadSample(conversation.threadId, InboxClassifier.RECENT)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                null
-            }
-            InboxClassifier.classify(
-                conversation = conversation,
-                recent = sample,
-                detect = { body, sender -> OtpDetector.detect(body, sender, rules.codes.ruleFor(sender)) },
-                threshold = OtpDetector.POPUP_THRESHOLD,
-                // The filter this pass is keyed by, around the installed rules.
-                categorize = { input -> filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category },
-                spam = filter,
-            ).also { cache.put(conversation, rules, it) }
-        }
-        return InboxItem(
-            conversation = entry.conversation,
-            code = classification.code,
-            category = classification.category,
-            isPinned = entry.isPinned,
-            isMuted = entry.isMuted,
-        )
     }
 
     /** "Report spam": the sender goes on the spam numbers list; the inbox re-sorts on its own. */
@@ -330,7 +220,11 @@ class InboxViewModel(
         pendingDeletes.value.forEach(::commitDelete)
     }
 
-    private data class Hidden(val everywhere: Set<Long>, val fromInbox: Set<Long>, val fromArchive: Set<Long>)
+    private data class Hidden(val everywhere: Set<Long>, val fromInbox: Set<Long>, val fromArchive: Set<Long>) {
+        companion object {
+            val NONE = Hidden(emptySet(), emptySet(), emptySet())
+        }
+    }
 
     private companion object {
         const val TAG = "Inbox"

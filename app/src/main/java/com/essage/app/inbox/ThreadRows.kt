@@ -76,6 +76,8 @@ internal fun LazyListScope.threadRows(
     endAction: (InboxItem) -> SwipeAction?,
     grouped: Boolean = false,
     entranceIndex: (InboxItem, Int) -> Int? = { _, _ -> null },
+    /** Rows whose avatar and name fly into the conversation (see [SharedElement]). */
+    shared: (InboxItem) -> Boolean = { true },
 ) {
     itemsIndexed(
         items = items,
@@ -131,6 +133,7 @@ internal fun LazyListScope.threadRows(
                     onClick = { onOpen(item) },
                     onLongClick = { onLongPress(item) },
                     inset = shape != null,
+                    shared = shared(item),
                 )
             }
         }
@@ -186,6 +189,8 @@ internal fun ConversationRow(
     onLongClick: () -> Unit,
     /** Sits on a card (pinned): card padding instead of the screen's text inset. */
     inset: Boolean = false,
+    /** The avatar and name fly into the conversation when it opens. */
+    shared: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -210,11 +215,11 @@ internal fun ConversationRow(
         horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SharedElement(SharedKeys.monogram(conversation.threadId)) { shared ->
+        SharedElement(SharedKeys.monogram(conversation.threadId), enabled = shared) { flying ->
             if (conversation.isGroup) {
-                GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = shared)
+                GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = flying)
             } else {
-                Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = shared)
+                Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = flying)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -225,7 +230,7 @@ internal fun ConversationRow(
                 // The box takes the free width; the title inside keeps its own size, so the
                 // shared bounds that fly into the conversation header hug the text.
                 Box(Modifier.weight(1f)) {
-                    SharedBounds(SharedKeys.title(conversation.threadId)) { shared ->
+                    SharedBounds(SharedKeys.title(conversation.threadId), enabled = shared) { flying ->
                         Text(
                             text = conversation.title,
                             // A bare number ("+44 7700...") must not be reordered in a right-to-left UI.
@@ -233,7 +238,7 @@ internal fun ConversationRow(
                                 .copy(textDirection = TextDirection.ContentOrLtr),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = shared,
+                            modifier = flying,
                         )
                     }
                 }
@@ -274,7 +279,9 @@ internal fun ConversationRow(
                     text = if (draft != null) {
                         remember(draft, draftLabel) { draftPreview(draft, draftLabel) }
                     } else {
-                        AnnotatedString(ReactionParser.preview(conversation.snippet) ?: conversation.snippet.ifBlank { "Attachment" })
+                        remember(conversation.snippet) {
+                            AnnotatedString(ReactionParser.preview(conversation.snippet) ?: conversation.snippet.ifBlank { "Attachment" })
+                        }
                     },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
                     color = if (unread) colors.content.copy(alpha = 0.86f) else colors.contentMuted,

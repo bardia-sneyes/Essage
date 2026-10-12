@@ -136,7 +136,6 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             version = "0.0.1-dev",
             onUpdate = {},
             onBack = {},
-            onOpenCatalog = {},
             onOpenBlocked = {},
             onOpenScheduled = {},
             onAllowOverlay = {},
@@ -157,14 +156,14 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         )
     }
 
-    /** The Appearance section (theme and text size, with the live preview) at the largest text size. */
+    /** The Appearance section (theme and text size, with the live preview) at the largest text size (Large). */
     @Test
-    fun settingsAppearanceLargest() = settings("settings-appearance-largest", BackupState.Idle, textSize = TextSize.Largest)
+    fun settingsAppearanceLargest() = settings("settings-appearance-largest", BackupState.Idle, textSize = TextSize.Large)
 
     /** The same, on a phone whose own font size is already large. */
     @Test
     fun settingsAppearanceLargestBigSystem() =
-        settings("settings-appearance-largest-system130", BackupState.Idle, fontScale = 1.3f, textSize = TextSize.Largest)
+        settings("settings-appearance-largest-system130", BackupState.Idle, fontScale = 1.3f, textSize = TextSize.Large)
 
     @Test
     fun settingsTop() = settings("settings", BackupState.Idle)

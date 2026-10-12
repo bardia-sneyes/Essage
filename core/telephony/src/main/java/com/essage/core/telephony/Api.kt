@@ -161,6 +161,13 @@ interface MessagesRepository {
      */
     suspend fun threadSample(threadId: Long, limit: Int = 5): ThreadSample = ThreadSample.EMPTY
 
+    /**
+     * [threadSample] for many threads at once, keyed by thread id. Implementations may share
+     * work between threads (one query for where the user wrote). Runs on IO.
+     */
+    suspend fun threadSamples(threadIds: Collection<Long>, limit: Int = 5): Map<Long, ThreadSample> =
+        threadIds.associateWith { threadSample(it, limit) }
+
     /** Sent / received times, size and recipients of one message, or null when it is gone. */
     suspend fun details(message: Message): MessageDetails? = null
 }

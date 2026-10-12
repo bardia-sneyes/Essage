@@ -4,6 +4,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** The latest Intent's target, consumed by the nav host once it is ready. */
@@ -28,6 +32,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) pendingLaunch = LaunchRequest.from(intent, ::typeOf)
 
         val app = essageApp
+        if (app.canReadMessages()) {
+            // The inbox starts loading (its saved copy first) off the main thread right away.
+            app.appScope.launch { app.inbox }
+            if (savedInstanceState == null) holdFirstFrameForInbox(app)
+        }
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle()
             val dark = when (settings.themeMode) {
@@ -57,6 +66,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Keeps the launch screen up until the inbox can be drawn (its saved copy is read in a moment),
+     * so the first frame is the inbox itself rather than an empty list. Never longer than
+     * [FIRST_FRAME_WAIT_MILLIS].
+     */
+    private fun holdFirstFrameForInbox(app: EssageApp) {
+        val start = SystemClock.uptimeMillis()
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val ready = app.inbox.lists.value != null || SystemClock.uptimeMillis() - start > FIRST_FRAME_WAIT_MILLIS
+                    if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return ready
+                }
+            },
+        )
+    }
+
     private fun typeOf(uri: Uri): String? = try {
         contentResolver.getType(uri)
     } catch (e: SecurityException) {
@@ -69,3 +97,6 @@ class MainActivity : ComponentActivity() {
         pendingLaunch = LaunchRequest.from(intent, ::typeOf)
     }
 }
+
+/** The longest the launch screen waits for the inbox before drawing whatever is there. */
+private const val FIRST_FRAME_WAIT_MILLIS = 1_000L

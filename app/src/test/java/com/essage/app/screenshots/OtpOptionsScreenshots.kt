@@ -38,7 +38,6 @@ class OtpOptionsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             version = "0.0.1-dev",
             onUpdate = {},
             onBack = {},
-            onOpenCatalog = {},
             onOpenBlocked = {},
             onOpenScheduled = {},
             onAllowOverlay = {},

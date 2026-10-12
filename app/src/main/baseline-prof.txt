@@ -16,3 +16,12 @@ HSPLcom/essage/core/telephony/**;->**(**)**
 
 Lcom/essage/core/otp/**;
 HSPLcom/essage/core/otp/**;->**(**)**
+
+Lcom/essage/core/data/**;
+HSPLcom/essage/core/data/**;->**(**)**
+
+Lcom/essage/core/intelligence/**;
+HSPLcom/essage/core/intelligence/**;->**(**)**
+
+Lcom/essage/core/agents/**;
+HSPLcom/essage/core/agents/**;->**(**)**

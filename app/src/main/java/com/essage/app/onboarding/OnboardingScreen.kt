@@ -70,7 +70,7 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        AuroraBackground(Modifier.fillMaxSize(), intensity = 1.2f)
+        AuroraBackground(Modifier.fillMaxSize(), intensity = 1.2f, drift = true)
         Column(
             Modifier
                 .fillMaxSize()

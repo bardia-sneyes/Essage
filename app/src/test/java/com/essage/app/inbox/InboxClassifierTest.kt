@@ -325,4 +325,22 @@ class InboxClassifierTest {
         assertNull(cache.peek(c.copy(dateMillis = 200), rules))
         assertNull(cache.peek(c, Any()))
     }
+
+    @Test
+    fun aSeededResultStandsInUntilTheThreadIsClassified() {
+        val cache = ClassificationCache()
+        val c = conversation("BANK", "Your balance", threadId = 9, date = 100)
+        val rules = Any()
+        cache.seed(c, Classification(null, MessageCategory.Transaction))
+        // A stand-in is never a real result for any rules...
+        assertNull(cache.peek(c, rules))
+        assertEquals(MessageCategory.Transaction, cache.provisional(c)?.category)
+        // ...and is gone once the thread has a newer message.
+        assertNull(cache.provisional(c.copy(dateMillis = 200)))
+        // A real result wins, and a later seed for the same message doesn't replace it.
+        cache.put(c, rules, Classification(null, MessageCategory.Alert))
+        cache.seed(c, Classification(null, MessageCategory.Promotion))
+        assertEquals(MessageCategory.Alert, cache.peek(c, rules)?.category)
+        assertEquals(MessageCategory.Alert, cache.provisional(c)?.category)
+    }
 }

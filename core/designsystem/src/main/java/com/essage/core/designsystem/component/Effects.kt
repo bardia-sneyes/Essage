@@ -177,9 +177,10 @@ fun rememberSweepAngle(active: Boolean = true, periodMillis: Int = 4_000): State
 }
 
 /**
- * The living backdrop of hero screens: three large, soft brand-colored lights drifting slowly
- * on a long loop. Cheap: three radial gradients redrawn in the draw phase. With animations
- * removed (or in tests, where infinite animations don't run) the lights hold still.
+ * The backdrop of hero screens: three large, soft brand-colored lights. With [drift] they move
+ * slowly on a long loop (the welcome screen); otherwise they hold still, which is what a screen
+ * with glass over a list wants: a moving backdrop redraws, and re-blurs, every frame even when
+ * nothing else changes. With animations removed (or in tests) the lights hold still too.
  * [intensity] scales them; [anchorTop] keeps them in the upper part of the screen.
  */
 @Composable
@@ -187,10 +188,11 @@ fun AuroraBackground(
     modifier: Modifier = Modifier,
     intensity: Float = 1f,
     anchorTop: Boolean = true,
+    drift: Boolean = false,
 ) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
-    val phase = if (reduced) {
+    val phase = if (reduced || !drift) {
         remember { mutableFloatStateOf(0f) }
     } else {
         rememberInfiniteTransition(label = "aurora").animateFloat(

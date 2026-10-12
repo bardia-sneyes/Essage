@@ -1,5 +1,6 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
+import kotlinx.coroutines.delay
 
 /**
  * A screen with nothing to show: a glowing brand orb holding [glyph], a headline, a muted line of
@@ -126,12 +130,15 @@ fun EmptyState(
  * animations removed. The position is read in the draw phase only.
  */
 @Composable
-fun LoadingBar(modifier: Modifier = Modifier) {
+fun LoadingBar(modifier: Modifier = Modifier, delayMillis: Long = PLACEHOLDER_DELAY_MILLIS) {
+    val appear = rememberLateAppearance(delayMillis)
+    if (appear.value == 0f) return
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
     val track = colors.lineSubtle
     val glow = colors.glowColors
     val barModifier = modifier
+        .graphicsLayer { alpha = appear.value }
         .fillMaxWidth()
         .height(2.dp)
         // The sweep starts and ends outside the track: keep it inside, off the container's edge.
@@ -167,21 +174,47 @@ fun LoadingBar(modifier: Modifier = Modifier) {
 }
 
 /**
- * Placeholder rows shaped like inbox rows, drawn while the first query runs, with a soft
- * shimmer sweeping across them.
+ * How long a loading placeholder waits before it shows. Most loads finish sooner, and then the
+ * screen goes straight from empty to content, like any native app, without a skeleton flash.
+ */
+const val PLACEHOLDER_DELAY_MILLIS = 600L
+
+/** 0 until [delayMillis] passed, then fades to 1: for placeholders that only show on a slow load. */
+@Composable
+private fun rememberLateAppearance(delayMillis: Long): State<Float> {
+    val alpha = remember { Animatable(if (delayMillis <= 0L) 1f else 0f) }
+    LaunchedEffect(alpha) {
+        if (alpha.value < 1f) {
+            delay(delayMillis)
+            alpha.animateTo(1f, tween(durationMillis = 220))
+        }
+    }
+    return alpha.asState()
+}
+
+/**
+ * Placeholder rows shaped like inbox rows, with a soft shimmer sweeping across them. They only
+ * appear when loading takes longer than [delayMillis]; a quick load never shows them.
  */
 @Composable
 fun SkeletonRows(
     modifier: Modifier = Modifier,
     count: Int = 6,
+    delayMillis: Long = PLACEHOLDER_DELAY_MILLIS,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
+    val appear = rememberLateAppearance(delayMillis)
+    if (appear.value == 0f) {
+        // Nothing to draw yet (and no shimmer ticking): just hold the space.
+        Box(modifier.fillMaxWidth())
+        return
+    }
     val shimmer = rememberShimmer()
     val base = colors.surfaceRaised
     val highlight = if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.7f)
     val pill = RoundedCornerShape(50)
-    Column(modifier.clearAndSetSemantics { }) {
+    Column(modifier.graphicsLayer { alpha = appear.value }.clearAndSetSemantics { }) {
         repeat(count) { index ->
             Row(
                 Modifier

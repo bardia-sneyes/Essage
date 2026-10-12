@@ -38,14 +38,16 @@ private val springBounds = BoundsTransform { _, _ -> EssageMotion.transition() }
 
 /**
  * Same-looking content in both places (a monogram): the element itself flies between them.
- * [content] receives the modifier to put on that element.
+ * [content] receives the modifier to put on that element. Not [enabled], it is a plain element:
+ * a long list turns it on only for the row being opened, since every shared element costs a
+ * little layout work on every scrolled frame.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun SharedElement(key: Any, content: @Composable (Modifier) -> Unit) {
+fun SharedElement(key: Any, enabled: Boolean = true, content: @Composable (Modifier) -> Unit) {
     val shared = LocalSharedTransitionScope.current
     val animated = LocalNavAnimatedScope.current
-    if (shared == null || animated == null || EssageTheme.reducedMotion) {
+    if (!enabled || shared == null || animated == null || EssageTheme.reducedMotion) {
         content(Modifier)
         return
     }
@@ -68,11 +70,12 @@ fun SharedElement(key: Any, content: @Composable (Modifier) -> Unit) {
 fun SharedBounds(
     key: Any,
     alignment: Alignment = Alignment.CenterStart,
+    enabled: Boolean = true,
     content: @Composable (Modifier) -> Unit,
 ) {
     val shared = LocalSharedTransitionScope.current
     val animated = LocalNavAnimatedScope.current
-    if (shared == null || animated == null || EssageTheme.reducedMotion) {
+    if (!enabled || shared == null || animated == null || EssageTheme.reducedMotion) {
         content(Modifier)
         return
     }
