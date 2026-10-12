@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import com.essage.core.designsystem.component.glass
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -116,26 +119,29 @@ internal fun SelectionTopBar(
                 modifier = Modifier.semantics { heading() },
             )
         }
+        Spacer(Modifier.weight(1f))
+        // One capsule holds the actions, like a toolbar: no circles crowding each other.
         Row(
             Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs + spacing.xxs, Alignment.End),
+                .glass(CircleShape, EssageTheme.colors)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val size = 40.dp
-            GlyphButton(type = GlyphType.Copy, label = "Copy", onClick = actions.onCopy, size = size)
-            MessageGlyphButton(type = MessageGlyph.Forward, label = "Forward", onClick = actions.onForward, size = size)
-            GlyphButton(type = GlyphType.Share, label = "Share", onClick = actions.onShare, size = size)
+            val size = 42.dp
+            GlyphButton(type = GlyphType.Copy, label = "Copy", onClick = actions.onCopy, size = size, bordered = false)
+            MessageGlyphButton(type = MessageGlyph.Forward, label = "Forward", onClick = actions.onForward, size = size, bordered = false)
+            GlyphButton(type = GlyphType.Share, label = "Share", onClick = actions.onShare, size = size, bordered = false)
             MessageGlyphButton(
                 type = if (allStarred) MessageGlyph.StarFilled else MessageGlyph.Star,
                 label = if (allStarred) "Unstar" else "Star",
                 onClick = actions.onStar,
                 size = size,
+                bordered = false,
             )
-            GlyphButton(type = GlyphType.Trash, label = "Delete", onClick = actions.onDelete, size = size)
+            GlyphButton(type = GlyphType.Trash, label = "Delete", onClick = actions.onDelete, size = size, bordered = false)
             if (count == 1) {
-                MessageGlyphButton(type = MessageGlyph.Info, label = "Details", onClick = actions.onDetails, size = size)
+                MessageGlyphButton(type = MessageGlyph.Info, label = "Details", onClick = actions.onDetails, size = size, bordered = false)
             }
         }
     }

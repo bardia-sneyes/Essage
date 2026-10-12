@@ -104,6 +104,7 @@ fun MessageGlyphButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
+    bordered: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
@@ -123,7 +124,7 @@ fun MessageGlyphButton(
                 scaleX = s
                 scaleY = s
             }
-            .glass(CircleShape, colors)
+            .then(if (bordered) Modifier.glass(CircleShape, colors) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                 haptics.press()
                 onClick()
