@@ -61,6 +61,8 @@ fun SettingsScreen(
     onOpenSpamFilters: (() -> Unit)? = null,
     /** Opens the starred messages; the row stays hidden until this is wired up. */
     onOpenStarred: (() -> Unit)? = null,
+    /** Opens Settings > Agents; the section stays hidden until this is wired up. */
+    onOpenAgents: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -96,6 +98,7 @@ fun SettingsScreen(
         onOpenScheduled = onOpenScheduled,
         onOpenSpamFilters = onOpenSpamFilters,
         onOpenStarred = onOpenStarred,
+        onOpenAgents = onOpenAgents,
         onAllowOverlay = { openOverlaySettings(context) },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
@@ -131,6 +134,8 @@ internal fun SettingsContent(
     onOpenSpamFilters: (() -> Unit)? = null,
     /** Starred messages: a row in "Messages", shown once a screen is wired up. */
     onOpenStarred: (() -> Unit)? = null,
+    /** Agents: their own section, shown once a screen is wired up. */
+    onOpenAgents: (() -> Unit)? = null,
 ) {
     val spacing = EssageTheme.spacing
     LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
@@ -318,6 +323,21 @@ internal fun SettingsContent(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+        if (onOpenAgents != null) {
+            item(key = "agents") {
+                Section("Agents", stagger, 3) {
+                    GroupCard {
+                        CardRow(
+                            title = "Your agents",
+                            subtitle = "Chat with agents on your own computers, over Tailscale",
+                            leading = { IconTile(GlyphType.Terminal, hue = 0.45f) },
+                            trailing = { Chevron() },
+                            onClick = onOpenAgents,
+                        )
                     }
                 }
             }

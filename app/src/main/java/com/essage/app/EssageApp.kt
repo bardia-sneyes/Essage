@@ -3,7 +3,20 @@ package com.essage.app
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import android.content.pm.ApplicationInfo
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.essage.app.agents.ActiveAgentChat
+import com.essage.app.agents.AgentLinkService
+import com.essage.app.agents.AgentNotifier
 import com.essage.app.notifications.Notifier
+import com.essage.core.agents.Agent
+import com.essage.core.agents.AgentEvents
+import com.essage.core.agents.AgentHub
+import com.essage.core.agents.AgentMessage
+import com.essage.core.agents.AgentStore
+import com.essage.core.agents.KeystoreSecretBox
 import com.essage.app.otp.CodeCleanup
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
@@ -20,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -36,12 +50,51 @@ class EssageApp : Application() {
     /** Runs export / import outside any screen so leaving Settings doesn't cancel them. */
     val backup: BackupController by lazy { BackupController(data.backup, appScope) }
 
+    /** Your agents (Settings > Agents) and their chats. */
+    val agentStore: AgentStore by lazy { AgentStore(this, KeystoreSecretBox()) }
+    val agentNotifier: AgentNotifier by lazy { AgentNotifier(this) }
+
+    /** Debug builds may also reach agents on this machine or the emulator's host, for testing. */
+    val agents: AgentHub by lazy {
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        AgentHub(agentStore, appScope, allowLocal = debuggable).also { hub ->
+            hub.events = object : AgentEvents {
+                override fun onReply(agent: Agent, message: AgentMessage) {
+                    if (ActiveAgentChat.isShowing(agent.id)) agentStore.markRead(agent.id) else agentNotifier.onReply(agent, message)
+                }
+
+                override fun onPermission(agent: Agent, message: AgentMessage) = agentNotifier.onPermission(agent, message)
+            }
+        }
+    }
+
+    @Volatile private var inForeground = false
+
     /** For work that must outlive a screen, e.g. a receiver's goAsync() job. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         notifier.createChannels()
+        agentNotifier.createChannels()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    inForeground = true
+                    syncAgentListening()
+                    appScope.launch { syncAgentService() }
+                }
+
+                override fun onStop(owner: LifecycleOwner) {
+                    inForeground = false
+                    syncAgentListening()
+                }
+            },
+        )
+        // Turning "Stay connected" on or off, or adding the first Claude Code agent, takes effect at once.
+        appScope.launch {
+            settings.settings.map { it.agentsInBackground }.distinctUntilChanged().collect { syncAgentService() }
+        }
         // Every categorizer call (inbox, notifications, replies) sees the user's spam lists.
         Intelligence.install(MessageIntelligence(categorizer = SpamAwareCategorizer(RuleCategorizer(), ::spamFilter)))
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
@@ -64,6 +117,26 @@ class EssageApp : Application() {
                 telephony.options.deliveryReports = current.deliveryReports
                 telephony.options.autoDownloadMms = current.autoDownloadMms
             }
+        }
+    }
+
+    /** Claude Code event streams stay open while Essage is on screen, or in the background if asked. */
+    fun syncAgentListening() {
+        agents.setListening(inForeground || AgentLinkService.running)
+    }
+
+    /** Starts or stops the background connection to match the setting (only possible in the foreground). */
+    suspend fun syncAgentService() {
+        val wanted = settings.settings.first().agentsInBackground
+        val live = try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { agentStore.readAgents().count { !it.kind.isRequestResponse } }
+        } catch (e: Exception) {
+            0
+        }
+        if (wanted && live > 0) {
+            if (inForeground) AgentLinkService.start(this, live)
+        } else {
+            AgentLinkService.stop(this)
         }
     }
 

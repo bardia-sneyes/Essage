@@ -1,5 +1,8 @@
 package com.essage.app
 
+import com.essage.app.agents.AgentChatScreen
+import com.essage.app.agents.AgentEditorScreen
+import com.essage.app.agents.AgentsScreen
 import android.net.Uri
 import android.util.Log
 import androidx.activity.BackEventCompat
@@ -63,6 +66,14 @@ object Routes {
     const val SCHEDULED = "settings/scheduled"
     const val SPAM_FILTERS = "settings/spam"
     const val STARRED = "starred"
+    const val AGENT = "agent/{agentId}"
+    const val AGENTS = "settings/agents"
+    const val AGENT_EDIT = "settings/agents/edit?id={id}"
+
+    fun agent(id: Long) = "agent/$id"
+
+    /** [id] null: a new agent. */
+    fun agentEdit(id: Long? = null) = if (id == null) "settings/agents/edit" else "settings/agents/edit?id=$id"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
@@ -164,6 +175,53 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenSettings = { nav.navigate(Routes.SETTINGS) },
             onOpenSearch = { nav.navigate(Routes.SEARCH) },
             onOpenArchived = { nav.navigate(Routes.ARCHIVED) },
+            onOpenAgent = { id -> nav.navigate(Routes.agent(id)) },
+            onEditAgent = { id -> nav.navigate(Routes.agentEdit(id)) },
+        )
+    }
+    screen(
+        route = Routes.AGENT,
+        arguments = listOf(navArgument("agentId") { type = NavType.LongType }),
+    ) { entry ->
+        AgentChatScreen(
+            agentId = entry.arguments?.getLong("agentId") ?: -1L,
+            onBack = { nav.popBackStack() },
+            onEditAgent = { id -> nav.navigate(Routes.agentEdit(id)) },
+        )
+    }
+    screen(Routes.AGENTS) {
+        AgentsScreen(
+            onBack = { nav.popBackStack() },
+            onOpenAgent = { id -> nav.navigate(Routes.agentEdit(id)) },
+            onAddAgent = { nav.navigate(Routes.agentEdit()) },
+        )
+    }
+    screen(
+        route = Routes.AGENT_EDIT,
+        arguments = listOf(
+            navArgument("id") {
+                type = NavType.LongType
+                defaultValue = -1L
+            },
+        ),
+    ) { entry ->
+        val id = entry.arguments?.getLong("id")?.takeIf { it >= 0 }
+        AgentEditorScreen(
+            agentId = id,
+            onBack = { nav.popBackStack() },
+            onSaved = { saved, isNew ->
+                if (isNew) {
+                    // A new agent opens straight into its chat; back returns to where "Add" was tapped.
+                    nav.navigate(Routes.agent(saved)) { popUpTo(Routes.AGENT_EDIT) { inclusive = true } }
+                } else {
+                    nav.popBackStack()
+                }
+            },
+            onDeleted = {
+                // Leave the editor and a chat of the agent that is gone.
+                nav.popBackStack(Routes.AGENT_EDIT, inclusive = true)
+                if (nav.currentDestination?.route == Routes.AGENT) nav.popBackStack()
+            },
         )
     }
     screen(Routes.ARCHIVED) {
@@ -246,6 +304,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
             onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
             onOpenStarred = { nav.navigate(Routes.STARRED) },
+            onOpenAgents = { nav.navigate(Routes.AGENTS) },
         )
     }
     screen(Routes.STARRED) {
@@ -317,6 +376,9 @@ private fun optionalString(name: String): NamedNavArgument = navArgument(name) {
 private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch: LaunchRequest) {
     when (launch) {
         is LaunchRequest.OpenThread -> nav.navigate(Routes.conversation(launch.threadId)) {
+            popUpTo(Routes.INBOX)
+        }
+        is LaunchRequest.OpenAgent -> nav.navigate(Routes.agent(launch.agentId)) {
             popUpTo(Routes.INBOX)
         }
         is LaunchRequest.Compose -> {

@@ -10,6 +10,9 @@ import com.essage.core.telephony.ThreadSample
 /** The smart inbox chips, in display order. [category] null means "everything but spam". */
 enum class InboxFilter(val label: String, val category: MessageCategory?) {
     All("All", null),
+
+    /** Your agents only (Settings > Agents); offered when there is at least one. */
+    Agents("Agents", null),
     Personal("Personal", MessageCategory.Personal),
     Codes("Codes", MessageCategory.Otp),
     Transactions("Transactions", MessageCategory.Transaction),
@@ -125,8 +128,9 @@ object InboxClassifier {
      * latest message is a one-time code (again unless pinned or holding a draft); they still show
      * under Codes.
      */
-    fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when (filter.category) {
-        null -> (!item.isSpam || item.isPinned) &&
+    fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when {
+        filter == InboxFilter.Agents -> false
+        filter.category == null -> (!item.isSpam || item.isPinned) &&
             !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned && item.draft == null)
         else -> item.category == filter.category
     }
@@ -137,7 +141,7 @@ object InboxClassifier {
     /** The chips worth showing: All, plus every section that has at least one thread. */
     fun available(items: List<InboxItem>): List<InboxFilter> {
         val present = items.mapTo(HashSet()) { it.category }
-        return InboxFilter.entries.filter { it.category == null || it.category in present }
+        return InboxFilter.entries.filter { it == InboxFilter.All || (it.category != null && it.category in present) }
     }
 
     /** The chip actually in effect: one that emptied out falls back to All. */
