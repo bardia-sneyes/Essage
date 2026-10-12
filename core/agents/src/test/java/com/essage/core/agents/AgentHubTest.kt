@@ -146,6 +146,21 @@ class AgentHubTest {
     }
 
     @Test
+    fun aQuietBridgeIsOnlineAsSoonAsTheStreamOpens() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        FakeServer { _, exchange ->
+            exchange.startStream()
+            release.await(15, TimeUnit.SECONDS)
+        }.use { server ->
+            val id = store.add(AgentDraft("Claude", AgentKind.ClaudeCode, server.baseUrl), "tok")
+            hub.setListening(true)
+            eventually("online without any event") { hub.links.value[id] == LinkState.Online }
+            hub.setListening(false)
+            release.countDown()
+        }
+    }
+
+    @Test
     fun claudeCodeRepliesAndPromptsComeOverTheEventStream() {
         val events = LinkedBlockingQueue<String>()
         var seq = 0L

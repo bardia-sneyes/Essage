@@ -311,15 +311,13 @@ class AgentHub(
                 val agent = io { store.agent(agentId) } ?: break
                 _links.update { it + (agentId to LinkState.Connecting) }
                 try {
-                    var online = false
-                    channel(agent).listen(agent.eventCursor) { event ->
-                        if (!online) {
-                            online = true
+                    channel(agent).listen(
+                        after = agent.eventCursor,
+                        onOpen = {
+                            backoff = 2_000L
                             _links.update { it + (agentId to LinkState.Online) }
-                        }
-                        backoff = 2_000L
-                        handle(agentId, event)
-                    }
+                        },
+                    ) { event -> handle(agentId, event) }
                     // A clean end: the bridge restarted. Try again soon.
                     _links.update { it + (agentId to LinkState.Offline("${agent.name} closed the connection.")) }
                 } catch (e: CancellationException) {

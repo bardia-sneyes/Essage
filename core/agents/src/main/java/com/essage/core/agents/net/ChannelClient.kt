@@ -80,7 +80,8 @@ class ChannelClient(
      * server closes it (returns normally) or the connection fails (throws). Cancelling the
      * coroutine drops the connection.
      */
-    suspend fun listen(after: Long, onEvent: (ChannelEvent) -> Unit) {
+    /** [onOpen] runs once the bridge has accepted the stream, before any event (a quiet bridge sends none). */
+    suspend fun listen(after: Long, onOpen: () -> Unit = {}, onEvent: (ChannelEvent) -> Unit) {
         cancellableIo { hook ->
             TailnetGuard.check(baseUrl, allowLocal)
             val connection = AgentHttp.open(
@@ -95,6 +96,7 @@ class ChannelClient(
             )
             val host = connection.url.host
             try {
+                onOpen()
                 val reader = SseReader(connection.inputStream)
                 while (true) {
                     val event = reader.next() ?: break
