@@ -73,6 +73,7 @@ dependencies {
     implementation(project(":core:telephony"))
     implementation(project(":core:data"))
     implementation(project(":core:intelligence"))
+    implementation(project(":core:agents"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

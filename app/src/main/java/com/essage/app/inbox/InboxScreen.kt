@@ -43,6 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.essageApp
+import com.essage.app.agents.AgentInboxRow
+import com.essage.app.agents.AgentRowDialog
+import com.essage.core.agents.AgentThread
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
 import com.essage.app.ui.ConfirmDialog
 import com.essage.app.ui.FloatingClearance
 import com.essage.app.ui.SharedBounds
@@ -157,8 +162,17 @@ fun InboxScreen(
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenAgent: (Long) -> Unit = {},
+    onEditAgent: (Long) -> Unit = {},
 ) {
     val viewModel = inboxViewModel()
+    val app = LocalContext.current.essageApp
+    val agentThreads = remember { app.agentStore.threads() }
+    val storedAgents by agentThreads.collectAsStateWithLifecycle(initialValue = emptyList())
+    val busyAgents by app.agents.busy.collectAsStateWithLifecycle()
+    val agents = remember(storedAgents, busyAgents) { storedAgents.map { it.copy(busy = it.agent.id in busyAgents) } }
+    var agentsOnly by rememberSaveable { mutableStateOf(false) }
+    var agentMenu by remember { mutableStateOf<AgentThread?>(null) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
@@ -173,11 +187,39 @@ fun InboxScreen(
         onOpenSettings = onOpenSettings,
         onOpenSearch = onOpenSearch,
         onOpenArchived = onOpenArchived,
-        onSelectFilter = viewModel::setFilter,
+        onSelectFilter = { filter ->
+            agentsOnly = filter == InboxFilter.Agents
+            if (!agentsOnly) viewModel.setFilter(filter)
+        },
         onLongPress = { menuFor = it },
         onArchive = actions.archive,
         onDelete = actions.delete,
+        agents = agents,
+        agentsOnly = agentsOnly && agents.isNotEmpty(),
+        onOpenAgent = onOpenAgent,
+        onAgentLongPress = { agentMenu = it },
     )
+
+    agentMenu?.let { thread ->
+        val id = thread.agent.id
+        AgentRowDialog(
+            thread = thread,
+            onDismiss = { agentMenu = null },
+            onSettings = {
+                agentMenu = null
+                onEditAgent(id)
+            },
+            onToggleMute = {
+                agentMenu = null
+                app.appScope.launch(Dispatchers.IO) { app.agentStore.setMuted(id, !thread.agent.muted) }
+            },
+            onMarkRead = {
+                agentMenu = null
+                app.appScope.launch(Dispatchers.IO) { app.agentStore.markRead(id) }
+                app.agentNotifier.cancelChat(id)
+            },
+        )
+    }
 
     menuFor?.let { item ->
         ThreadActionsDialog(
@@ -236,6 +278,12 @@ internal fun InboxContent(
     onLongPress: (InboxItem) -> Unit,
     onArchive: (InboxItem) -> Unit,
     onDelete: (InboxItem) -> Unit,
+    /** Your agents, mixed into the list by their latest message like any conversation. */
+    agents: List<AgentThread> = emptyList(),
+    /** The Agents chip is on: only agents show. */
+    agentsOnly: Boolean = false,
+    onOpenAgent: (Long) -> Unit = {},
+    onAgentLongPress: (AgentThread) -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val spacing = EssageTheme.spacing
@@ -250,7 +298,19 @@ internal fun InboxContent(
         }
     }
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
-    val unread = remember(state.pinned, state.items) { (state.pinned + state.items).count { it.conversation.unreadCount > 0 } }
+    val unread = remember(state.pinned, state.items, agents) {
+        (state.pinned + state.items).count { it.conversation.unreadCount > 0 } + agents.count { it.unread > 0 }
+    }
+    val filter = if (agentsOnly) InboxFilter.Agents else state.filter
+    val filters = remember(state.filters, agents.isNotEmpty()) {
+        if (agents.isEmpty()) state.filters else listOf(InboxFilter.All, InboxFilter.Agents) + state.filters.filter { it != InboxFilter.All }
+    }
+    val pinned = if (agentsOnly) emptyList() else state.pinned
+    // Agents sit among the threads by time; under any chip but All and Agents they stay out.
+    val shownAgents = if (agentsOnly || filter == InboxFilter.All) agents else emptyList()
+    val rows = remember(state.items, shownAgents, agentsOnly) {
+        InboxRows.merge(if (agentsOnly) emptyList() else state.items, shownAgents)
+    }
     // Threads present on the first load glide in one after another; anything later just appears.
     val introKeys = remember(state.loading) {
         if (state.loading) emptyMap() else (state.pinned + state.items).take(EssageMotion.STAGGER_LIMIT).mapIndexed { i, it -> it.threadId to i }.toMap()
@@ -289,7 +349,7 @@ internal fun InboxContent(
                     SkeletonRows()
                 }
             } else {
-                val showArchiveEntry = state.filter == InboxFilter.All && state.archived.isNotEmpty()
+                val showArchiveEntry = filter == InboxFilter.All && state.archived.isNotEmpty()
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -320,12 +380,12 @@ internal fun InboxContent(
                                 .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.l),
                         )
                     }
-                    if (state.filters.size > 1) {
+                    if (filters.size > 1) {
                         item(key = "filters", contentType = "filters") {
                             val appear = rememberEntrance("filters", 2, play = played.add(FILTERS_KEY))
                             FilterRow(
-                                filters = state.filters,
-                                selected = state.filter,
+                                filters = filters,
+                                selected = filter,
                                 onSelect = onSelectFilter,
                                 modifier = Modifier.entrance({ appear.value }),
                             )
@@ -349,10 +409,10 @@ internal fun InboxContent(
                             onSwipe = { onDelete(item) },
                         )
                     }
-                    if (state.pinned.isNotEmpty()) {
+                    if (pinned.isNotEmpty()) {
                         listLabel("label-pinned", "Pinned", GlyphType.Pin)
                         threadRows(
-                            items = state.pinned,
+                            items = pinned,
                             now = state.now,
                             reduced = reduced,
                             onOpen = { onOpenConversation(it.conversation) },
@@ -362,17 +422,17 @@ internal fun InboxContent(
                             grouped = true,
                             entranceIndex = entranceIndex,
                         )
-                        if (state.items.isNotEmpty()) listLabel("label-inbox", "Recent")
-                    } else if (state.items.isNotEmpty()) {
+                        if (rows.isNotEmpty()) listLabel("label-inbox", "Recent")
+                    } else if (rows.isNotEmpty()) {
                         item(key = "label-gap", contentType = "gap") { Spacer(Modifier.height(spacing.s)) }
                     }
-                    if (state.pinned.isEmpty() && state.items.isEmpty()) {
+                    if (pinned.isEmpty() && rows.isEmpty()) {
                         item(key = "empty", contentType = "empty") {
                             EmptyState(
-                                title = if (state.filter == InboxFilter.All) "No messages yet" else "No ${state.filter.label.lowercase()} threads",
+                                title = if (filter == InboxFilter.All) "No messages yet" else "No ${filter.label.lowercase()} threads",
                                 detail = "Texts you send and receive land here",
                                 glyph = GlyphType.Compose,
-                                action = if (state.filter == InboxFilter.All) {
+                                action = if (filter == InboxFilter.All) {
                                     {
                                         EssageButton(
                                             text = "New message",
@@ -388,16 +448,37 @@ internal fun InboxContent(
                             )
                         }
                     }
-                    threadRows(
-                        items = state.items,
-                        now = state.now,
-                        reduced = reduced,
-                        onOpen = { onOpenConversation(it.conversation) },
-                        onLongPress = onLongPress,
-                        startAction = rowStart,
-                        endAction = rowEnd,
-                        entranceIndex = entranceIndex,
-                    )
+                    // Runs of texts between agents keep their swipe actions and entrances.
+                    rows.forEach { run ->
+                        when (run) {
+                            is InboxRows.Run.Threads -> threadRows(
+                                items = run.items,
+                                now = state.now,
+                                reduced = reduced,
+                                onOpen = { onOpenConversation(it.conversation) },
+                                onLongPress = onLongPress,
+                                startAction = rowStart,
+                                endAction = rowEnd,
+                                entranceIndex = entranceIndex,
+                            )
+                            is InboxRows.Run.Agent -> item(key = "agent-${run.thread.agent.id}", contentType = "agent") {
+                                Box(
+                                    Modifier.animateItem(
+                                        fadeInSpec = if (reduced) null else EssageMotion.snappy(),
+                                        placementSpec = if (reduced) null else EssageMotion.standard(),
+                                        fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
+                                    ),
+                                ) {
+                                    AgentInboxRow(
+                                        thread = run.thread,
+                                        now = state.now,
+                                        onClick = { onOpenAgent(run.thread.agent.id) },
+                                        onLongClick = { onAgentLongPress(run.thread) },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (showArchiveEntry) {
                         item(key = "archived-entry", contentType = "archived") {
                             ArchivedEntry(
@@ -430,7 +511,7 @@ internal fun InboxContent(
             verticalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
             EssageSnackbarHost(state = snackbar)
-            if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || state.loading) {
+            if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || agents.isNotEmpty() || state.loading) {
                 EssageFab(
                     text = "New message",
                     glyph = GlyphType.Compose,

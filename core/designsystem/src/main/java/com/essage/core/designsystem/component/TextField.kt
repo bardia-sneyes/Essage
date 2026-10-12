@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -36,6 +39,11 @@ fun EssageTextField(
     shape: Shape = EssageTheme.shapes.m,
     framed: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = EssageTheme.spacing.l, vertical = EssageTheme.spacing.m),
+    /** Masks the text, e.g. a token (PasswordVisualTransformation). */
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    /** Overrides the body style, e.g. monospace for an address. */
+    textStyle: TextStyle? = null,
 ) {
     val colors = EssageTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -51,8 +59,10 @@ fun EssageTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
-        textStyle = EssageTheme.typography.body.copy(color = colors.content),
+        textStyle = (textStyle ?: EssageTheme.typography.body).copy(color = colors.content),
         singleLine = singleLine,
+        visualTransformation = visualTransformation,
+        keyboardOptions = keyboardOptions,
         interactionSource = interaction,
         cursorBrush = SolidColor(colors.accentText),
         decorationBox = { inner ->
@@ -65,7 +75,7 @@ fun EssageTextField(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
-                    Text(placeholder, style = EssageTheme.typography.body, color = colors.contentMuted)
+                    Text(placeholder, style = textStyle ?: EssageTheme.typography.body, color = colors.contentMuted)
                 }
                 inner()
             }
