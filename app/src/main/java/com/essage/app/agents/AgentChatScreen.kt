@@ -317,8 +317,10 @@ fun AgentChatContent(
     // Stay with the newest message unless the user scrolled back.
     val newestKey = entries?.firstOrNull()?.key
     val newestText = (entries?.firstOrNull() as? AgentEntry.Bubble)?.let { state.streaming[it.message.id]?.length }
-    LaunchedEffect(newestKey, newestText) {
-        if (newestKey != null && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+    // Rows arriving above a kept key, or the composer changing height, would otherwise leave the
+    // newest row under the composer.
+    LaunchedEffect(newestKey, newestText, entries?.size, bottomHeight) {
+        if (newestKey != null && listState.firstVisibleItemIndex <= 2) listState.scrollToItem(0)
     }
 
     Box(

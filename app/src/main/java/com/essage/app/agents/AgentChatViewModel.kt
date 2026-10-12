@@ -30,7 +30,7 @@ class AgentChatViewModel(
 
     /** Newest first, ready for the bottom-anchored list; null while loading. */
     val entries: StateFlow<List<AgentEntry>?> = combine(store.messages(agentId), hub.busy, hub.streaming) { messages, busy, streaming ->
-        AgentEntries.build(messages, typing = agentId in busy && streaming.isEmpty() && messages.none { it.isWaiting() })
+        AgentEntries.build(messages, typing = agentId in busy && streaming.isEmpty() && messages.none { it.isWaiting() } && !messages.awaitsDecision())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val streaming: StateFlow<Map<Long, String>> = hub.streaming
@@ -76,6 +76,11 @@ class AgentChatViewModel(
     fun markRead() {
         viewModelScope.launch(Dispatchers.IO) { store.markRead(agentId) }
     }
+
+    /** The agent is parked on a permission card, not writing, so no typing dots. */
+    private fun List<AgentMessage>.awaitsDecision() = lastOrNull()?.let {
+        it.role == com.essage.core.agents.Role.Permission && it.permission?.decision == null
+    } ?: false
 
     private fun AgentMessage.isWaiting() = role == com.essage.core.agents.Role.Assistant &&
         state == com.essage.core.agents.MessageState.Pending
