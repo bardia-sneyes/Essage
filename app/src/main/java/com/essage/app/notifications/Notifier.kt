@@ -1,0 +1,354 @@
+package com.essage.app.notifications
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.content.ContextCompat
+import androidx.core.content.LocusIdCompat
+import androidx.core.graphics.drawable.IconCompat
+import com.essage.app.MainActivity
+import com.essage.app.R
+import com.essage.app.util.ByteSize
+import com.essage.core.telephony.IncomingSms
+import com.essage.core.telephony.WaitingMms
+import com.essage.core.telephony.Recipient
+
+/** Builds and posts every notification Essage shows. Safe to call from any thread. */
+class Notifier(private val context: Context) {
+    private val manager = NotificationManagerCompat.from(context)
+    private val me: Person = Person.Builder().setName("You").setKey("self").build()
+
+    /** Shortcuts, per-thread channels and bubbles that make threads system "conversations". */
+    val conversations = ConversationShortcuts(context)
+
+    fun createChannels() {
+        val messages = NotificationChannelCompat.Builder(CHANNEL_MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName("Messages")
+            .setDescription("New texts")
+            .build()
+        val codes = NotificationChannelCompat.Builder(CHANNEL_CODES, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName("One-time codes")
+            .setDescription("Verification codes, with a Copy button")
+            .build()
+        manager.createNotificationChannelsCompat(listOf(messages, codes))
+    }
+
+    fun canPost(): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Adds [sms] to its thread's MessagingStyle notification, creating it if needed. */
+    fun showMessage(sms: IncomingSms, sender: Recipient) {
+        val icon = ConversationAvatar.icon(context, sender.label)
+        val person = ConversationAvatar.person(sms.address, sender.label, icon)
+        val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
+        style.addMessage(previewText(sms), sms.dateMillis, person)
+        // A new message is one of the two moments the shortcut is refreshed (rate limits).
+        conversations.publish(sms.threadId, sender.label, sms.address, icon)
+        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, sender.label, style, alert = true, icon = icon))
+    }
+
+    /** After the user sent something in [threadId]: refresh its shortcut so it ranks as recent. */
+    fun publishConversation(threadId: Long, label: String, address: String?) {
+        conversations.publish(threadId, label, address)
+    }
+
+    private fun previewText(sms: IncomingSms): String = when {
+        sms.attachmentCount == 0 -> sms.body
+        sms.body.isBlank() -> if (sms.attachmentCount == 1) "Attachment" else "${sms.attachmentCount} attachments"
+        else -> "${sms.body} (+${sms.attachmentCount})"
+    }
+
+    /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
+    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
+        val style = existingStyle(threadId) ?: return
+        val text = if (failed) "Not sent: $body" else body
+        style.addMessage(text, System.currentTimeMillis(), null as Person?)
+        val icon = ConversationAvatar.icon(context, label)
+        if (!failed) conversations.publish(threadId, label, address, icon)
+        post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false, icon = icon))
+    }
+
+    /**
+     * An MMS waiting on the carrier because auto-download is off: "Picture message from X",
+     * tap (or Download) fetches it. The downloaded message then notifies like any other.
+     */
+    fun showWaitingMms(mms: WaitingMms, sender: Recipient) {
+        val download = downloadMms(mms)
+        val detail = buildString {
+            append("Tap to download")
+            if (mms.sizeBytes > 0) append(" · ").append(ByteSize.format(mms.sizeBytes))
+        }
+        val notification = NotificationCompat.Builder(context, conversations.channelFor(mms.threadId))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(sender.label), largeIconPx()))
+            .setContentTitle("Picture message from ${sender.label}")
+            .setContentText(mms.subject?.takeIf { it.isNotBlank() }?.let { "$it · $detail" } ?: detail)
+            .setWhen(mms.dateMillis)
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(download)
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Download", download)
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
+            .build()
+        post(ConversationIds.pendingMmsTag(mms.threadId), mms.messageId.toInt(), notification)
+    }
+
+    /**
+     * Heads-up card for a one-time code: "<code> · <sender>" with a Copy action.
+     * [silent] when the overlay already announced it.
+     */
+    fun showCode(sms: IncomingSms, sender: Recipient, code: String, silent: Boolean, hideOnLockScreen: Boolean) {
+        val id = sms.messageId.toInt()
+        val builder = NotificationCompat.Builder(context, CHANNEL_CODES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("$code · ${sender.label}")
+            .setContentText(sms.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(sms.body))
+            .setWhen(sms.dateMillis)
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setSilent(silent)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(CODE_TIMEOUT_MS)
+            .setContentIntent(openThread(sms.threadId))
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Copy", copyCode(code, sms))
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Mark read", markRead(sms.threadId, TAG_CODE, id))
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
+        if (hideOnLockScreen) {
+            val publicVersion = NotificationCompat.Builder(context, CHANNEL_CODES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Code from ${sender.label}")
+                .setContentText("Unlock to see it")
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
+        } else {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        }
+        post(TAG_CODE, id, builder.build())
+    }
+
+    /**
+     * The thread is on screen: its notifications are read. A bubbled one stays, because cancelling
+     * it would also close the bubble the user may be reading it in.
+     */
+    fun cancelThread(threadId: Long) {
+        val active = activeNotifications()
+        val bubbled = active.any {
+            it.tag == TAG_THREAD && it.id == threadId.toInt() &&
+                it.notification.flags and Notification.FLAG_BUBBLE != 0
+        }
+        if (!bubbled) manager.cancel(TAG_THREAD, threadId.toInt())
+        cancelWaitingMms(threadId, active)
+    }
+
+    /** A thread was deleted: its notifications, bubble, shortcut and own channel all go. */
+    fun onThreadDeleted(threadId: Long) {
+        manager.cancel(TAG_THREAD, threadId.toInt())
+        cancelWaitingMms(threadId, activeNotifications())
+        conversations.remove(threadId)
+    }
+
+    private fun cancelWaitingMms(threadId: Long, active: List<StatusBarNotification>) {
+        val tag = ConversationIds.pendingMmsTag(threadId)
+        active.filter { it.tag == tag }.forEach { manager.cancel(tag, it.id) }
+    }
+
+    private fun activeNotifications(): List<StatusBarNotification> {
+        val system = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        return runCatching { system.activeNotifications.toList() }.getOrDefault(emptyList())
+    }
+
+    private fun largeIconPx(): Int =
+        (LARGE_ICON_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
+    fun cancel(tag: String, id: Int) {
+        manager.cancel(tag, id)
+    }
+
+    private fun buildThread(
+        threadId: Long,
+        address: String,
+        label: String,
+        style: NotificationCompat.MessagingStyle,
+        alert: Boolean,
+        icon: IconCompat,
+    ): Notification {
+        val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel("Reply").build()
+        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Reply", quickReply(threadId, address, label))
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(true)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
+        val read = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Mark read", markRead(threadId, TAG_THREAD, threadId.toInt()))
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
+        val shortcutId = ConversationIds.shortcutId(threadId)
+        // The user turns the bubble on or off per conversation in the system; this only offers it.
+        val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent(threadId), icon)
+            .setDesiredHeight(BUBBLE_HEIGHT_DP)
+            .build()
+        return NotificationCompat.Builder(context, conversations.channelFor(threadId))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setStyle(style)
+            .setShortcutId(shortcutId)
+            .setLocusId(LocusIdCompat(shortcutId))
+            .setBubbleMetadata(bubble)
+            .setContentTitle(label)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(!alert)
+            .setSilent(!alert)
+            .setShowWhen(true)
+            .setContentIntent(openThread(threadId))
+            .addAction(reply)
+            .addAction(read)
+            .build()
+    }
+
+    private fun existingStyle(threadId: Long): NotificationCompat.MessagingStyle? {
+        val match = activeNotifications().firstOrNull { it.tag == TAG_THREAD && it.id == threadId.toInt() } ?: return null
+        return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(match.notification)
+    }
+
+    @SuppressLint("MissingPermission") // checked by canPost()
+    private fun post(tag: String, id: Int, notification: Notification) {
+        if (!canPost()) return
+        manager.notify(tag, id, notification)
+    }
+
+    private fun openThread(threadId: Long): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(ACTION_OPEN_THREAD)
+            .putExtra(EXTRA_THREAD_ID, threadId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            threadId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun bubbleIntent(threadId: Long): PendingIntent =
+        // Mutable: the system adds the bubble's own launch state to it.
+        PendingIntent.getActivity(
+            context,
+            threadId.toInt(),
+            conversations.bubbleIntent(threadId),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+
+    private fun downloadMms(mms: WaitingMms): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(NotificationActionReceiver.ACTION_DOWNLOAD_MMS)
+            .putExtra(EXTRA_MESSAGE_ID, mms.messageId)
+            .putExtra(EXTRA_THREAD_ID, mms.threadId)
+            .putExtra(EXTRA_TAG, ConversationIds.pendingMmsTag(mms.threadId))
+            .putExtra(EXTRA_ID, mms.messageId.toInt())
+        return PendingIntent.getBroadcast(
+            context,
+            "mms:${mms.messageId}:download".hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun quickReply(threadId: Long, address: String, label: String): PendingIntent {
+        val intent = Intent(context, QuickReplyReceiver::class.java)
+            .setAction(QuickReplyReceiver.ACTION_REPLY)
+            .putExtra(EXTRA_THREAD_ID, threadId)
+            .putExtra(EXTRA_ADDRESS, address)
+            .putExtra(EXTRA_LABEL, label)
+        // Mutable: the system writes the typed reply into it.
+        return PendingIntent.getBroadcast(
+            context,
+            threadId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+    }
+
+    private fun markRead(threadId: Long, tag: String, id: Int): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(NotificationActionReceiver.ACTION_MARK_READ)
+            .putExtra(EXTRA_THREAD_ID, threadId)
+            .putExtra(EXTRA_TAG, tag)
+            .putExtra(EXTRA_ID, id)
+        return PendingIntent.getBroadcast(
+            context,
+            "$tag:$id:read".hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun copyCode(code: String, sms: IncomingSms): PendingIntent {
+        val intent = Intent(context, NotificationActionReceiver::class.java)
+            .setAction(NotificationActionReceiver.ACTION_COPY_CODE)
+            .putExtra(EXTRA_CODE, code)
+            .putExtra(EXTRA_THREAD_ID, sms.threadId)
+            .putExtra(EXTRA_TAG, TAG_CODE)
+            .putExtra(EXTRA_ID, sms.messageId.toInt())
+        return PendingIntent.getBroadcast(
+            context,
+            "$TAG_CODE:${sms.messageId}:copy".hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    companion object {
+        const val CHANNEL_MESSAGES = "messages"
+        const val CHANNEL_CODES = "codes"
+        const val TAG_THREAD = "thread"
+        const val TAG_CODE = "code"
+
+        const val ACTION_OPEN_THREAD = "com.essage.action.OPEN_THREAD"
+        const val EXTRA_THREAD_ID = "com.essage.extra.THREAD_ID"
+        const val EXTRA_ADDRESS = "com.essage.extra.ADDRESS"
+        const val EXTRA_LABEL = "com.essage.extra.LABEL"
+        const val EXTRA_CODE = "com.essage.extra.CODE"
+        const val EXTRA_TAG = "com.essage.extra.TAG"
+        const val EXTRA_ID = "com.essage.extra.ID"
+        const val EXTRA_MESSAGE_ID = "com.essage.extra.MESSAGE_ID"
+
+        private const val BUBBLE_HEIGHT_DP = 600
+        private const val LARGE_ICON_DP = 64
+
+        private const val CODE_TIMEOUT_MS = 15 * 60 * 1000L
+    }
+}

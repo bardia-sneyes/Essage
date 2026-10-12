@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Scheduled messages: re-arm after reboot, fire at the exact minute when the user allows it. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <application>
+        <!-- Alarm for the next due scheduled message (explicit PendingIntent from this app only). -->
+        <receiver
+            android:name="com.essage.core.data.ScheduledAlarmReceiver"
+            android:exported="false" />
+
+        <!--
+            Re-arms scheduled messages. These broadcasts come from the system, which may deliver
+            to non-exported receivers (same pattern as WorkManager's RescheduleReceiver).
+        -->
+        <receiver
+            android:name="com.essage.core.data.ScheduledRearmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

@@ -1,0 +1,515 @@
+package com.essage.app.settings
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.conversation.SimChoice
+import com.essage.app.essageApp
+import com.essage.app.otp.OtpOverlay
+import com.essage.app.ui.CardLabel
+import com.essage.app.ui.CardRow
+import com.essage.app.ui.CardRowTextStart
+import com.essage.app.ui.Chevron
+import com.essage.app.ui.GroupCard
+import com.essage.app.ui.IconTile
+import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.NoticeCard
+import com.essage.app.ui.Stagger
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.EssageSwitch
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.telephony.SimCard
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenCatalog: () -> Unit,
+    onOpenBlocked: () -> Unit,
+    onOpenScheduled: () -> Unit,
+    /** Opens the spam filter lists; the row stays hidden until this is wired up. */
+    onOpenSpamFilters: (() -> Unit)? = null,
+    /** Opens the starred messages; the row stays hidden until this is wired up. */
+    onOpenStarred: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val app = context.essageApp
+    val store = app.settings
+    val settings by store.settings.collectAsStateWithLifecycle()
+    val spacing = EssageTheme.spacing
+
+    // Both can change behind our back in system settings, so re-read them on every resume.
+    var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var isDefault by remember { mutableStateOf(app.telephony.role.isDefault()) }
+    var sims by remember { mutableStateOf(emptyList<SimCard>()) }
+    LifecycleResumeEffect(Unit) {
+        canOverlay = Settings.canDrawOverlays(context)
+        isDefault = app.telephony.role.isDefault()
+        sims = app.telephony.sims.active()
+        onPauseOrDispose { }
+    }
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        isDefault = app.telephony.role.isDefault()
+    }
+    val version = remember { versionName(context) }
+
+    SettingsContent(
+        settings = settings,
+        canOverlay = canOverlay,
+        isDefault = isDefault,
+        sims = sims,
+        version = version,
+        onUpdate = store::update,
+        onBack = onBack,
+        onOpenCatalog = onOpenCatalog,
+        onOpenBlocked = onOpenBlocked,
+        onOpenScheduled = onOpenScheduled,
+        onOpenSpamFilters = onOpenSpamFilters,
+        onOpenStarred = onOpenStarred,
+        onAllowOverlay = { openOverlaySettings(context) },
+        onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
+        onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
+        backupSection = {
+            BackupSection(
+                controller = app.backup,
+                includeMedia = settings.backupIncludeMedia,
+                onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
+            )
+        },
+    )
+}
+
+/** Every settings section, drawn from [settings] and what the system reports. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsContent(
+    settings: AppSettings,
+    canOverlay: Boolean,
+    isDefault: Boolean,
+    sims: List<SimCard>,
+    version: String,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+    onBack: () -> Unit,
+    onOpenCatalog: () -> Unit,
+    onOpenBlocked: () -> Unit,
+    onOpenScheduled: () -> Unit,
+    onAllowOverlay: () -> Unit,
+    onTestPopup: () -> Unit,
+    onMakeDefault: () -> Unit,
+    backupSection: @Composable () -> Unit,
+    /** Spam filter lists: a row in "Privacy & later", shown once a screen is wired up. */
+    onOpenSpamFilters: (() -> Unit)? = null,
+    /** Starred messages: a row in "Messages", shown once a screen is wired up. */
+    onOpenStarred: (() -> Unit)? = null,
+) {
+    val spacing = EssageTheme.spacing
+    LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
+        item(key = "appearance") {
+            Section("Appearance", stagger, 1) {
+                GroupCard {
+                    CardRow(
+                        title = "Theme",
+                        subtitle = "Follow the system, or keep Essage light or dark",
+                        leading = { IconTile(GlyphType.Sparkle, hue = 0f) },
+                    )
+                    Row(
+                        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            Tag(
+                                text = themeLabel(mode),
+                                selected = settings.themeMode == mode,
+                                onClick = { onUpdate { it.copy(themeMode = mode) } },
+                            )
+                        }
+                    }
+                    CardRow(
+                        title = "Text size",
+                        subtitle = "On top of your phone's font size, everywhere in Essage",
+                        leading = { IconTile(GlyphType.Compose, hue = 0.2f) },
+                        divider = true,
+                    )
+                    FlowRow(
+                        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                    ) {
+                        TextSize.entries.forEach { step ->
+                            Tag(
+                                text = textSizeLabel(step),
+                                selected = settings.textSize == step,
+                                onClick = { onUpdate { it.copy(textSize = step) } },
+                            )
+                        }
+                    }
+                    TextSizePreview(Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding))
+                }
+            }
+        }
+        item(key = "codes") {
+            Section("One-time codes", stagger, 2) {
+                if (settings.otpOverlay && !canOverlay) {
+                    NoticeCard(
+                        text = "The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.",
+                        glyph = GlyphType.Sparkle,
+                        modifier = Modifier.padding(bottom = spacing.m),
+                    ) {
+                        EssageButton(
+                            text = "Allow popup",
+                            style = EssageButtonStyle.Accent,
+                            onClick = onAllowOverlay,
+                        )
+                    }
+                }
+                GroupCard {
+                    SwitchCardRow(
+                        title = "Code popup",
+                        detail = "Show the code on top of any app the moment it arrives",
+                        glyph = GlyphType.Sparkle,
+                        hue = 0.3f,
+                        checked = settings.otpOverlay,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpOverlay = on) } },
+                    )
+                    SwitchCardRow(
+                        title = "Auto-copy codes",
+                        detail = "Put every new code on the clipboard, hidden from its preview",
+                        glyph = GlyphType.Copy,
+                        hue = 0.4f,
+                        checked = settings.otpAutoCopy,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpAutoCopy = on) } },
+                        divider = true,
+                    )
+                    SwitchCardRow(
+                        title = "Hide codes on lock screen",
+                        detail = "The notification shows only the sender until you unlock",
+                        glyph = GlyphType.Mute,
+                        hue = 0.5f,
+                        checked = settings.otpHideOnLockScreen,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpHideOnLockScreen = on) } },
+                        divider = true,
+                    )
+                    ChoiceCardRow(
+                        title = "Clear clipboard after copying",
+                        detail = "Wipes the code, if it is still the last thing you copied",
+                        glyph = GlyphType.Clock,
+                        hue = 0.55f,
+                        options = ClipboardClear.entries.map { it to clipboardClearLabel(it) },
+                        selected = settings.otpClearClipboard,
+                        onSelect = { choice -> onUpdate { it.copy(otpClearClipboard = choice) } },
+                        divider = true,
+                    )
+                    ChoiceCardRow(
+                        title = "Delete old codes",
+                        detail = "Removes code messages from your phone once they are this old",
+                        glyph = GlyphType.Trash,
+                        hue = 0.65f,
+                        options = CodeAutoDelete.entries.map { it to codeAutoDeleteLabel(it) },
+                        selected = settings.otpAutoDelete,
+                        onSelect = { choice -> onUpdate { it.copy(otpAutoDelete = choice) } },
+                        divider = true,
+                    )
+                    SwitchCardRow(
+                        title = "Keep codes out of the inbox",
+                        detail = "Code threads leave All but stay under Codes",
+                        glyph = GlyphType.Archive,
+                        hue = 0.7f,
+                        checked = settings.otpHideFromInbox,
+                        onCheckedChange = { on -> onUpdate { it.copy(otpHideFromInbox = on) } },
+                        divider = true,
+                    )
+                    if (canOverlay) {
+                        CardRow(
+                            title = "Test popup",
+                            subtitle = "Show a sample code now",
+                            leading = { IconTile(GlyphType.Check, hue = 0.6f) },
+                            trailing = { Chevron() },
+                            onClick = onTestPopup,
+                            divider = true,
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "messages") {
+            Section("Messages", stagger, 3) {
+                GroupCard {
+                    SwitchCardRow(
+                        title = "Delivery reports",
+                        detail = "Ask the carrier to confirm each text and MMS was delivered",
+                        glyph = GlyphType.Read,
+                        hue = 0.1f,
+                        checked = settings.deliveryReports,
+                        onCheckedChange = { on -> onUpdate { it.copy(deliveryReports = on) } },
+                    )
+                    SwitchCardRow(
+                        title = "Auto-download MMS",
+                        detail = "Fetch pictures and group messages as soon as they arrive",
+                        glyph = GlyphType.Image,
+                        hue = 0.25f,
+                        checked = settings.autoDownloadMms,
+                        onCheckedChange = { on -> onUpdate { it.copy(autoDownloadMms = on) } },
+                        divider = true,
+                    )
+                    if (onOpenStarred != null) {
+                        CardRow(
+                            title = "Starred messages",
+                            subtitle = "Texts you starred to keep at hand",
+                            leading = { IconTile(GlyphType.Sparkle, hue = 0.3f) },
+                            trailing = { Chevron() },
+                            onClick = onOpenStarred,
+                            divider = true,
+                        )
+                    }
+                    if (sims.size > 1) {
+                        CardRow(
+                            title = "Default SIM",
+                            subtitle = "For new threads. Replies stay on the SIM the thread already uses.",
+                            leading = { IconTile(GlyphType.Send, hue = 0.4f) },
+                            divider = true,
+                        )
+                        // A saved SIM that was removed falls back to the system choice.
+                        val preferred = settings.preferredSubscriptionId.takeIf { id -> sims.any { it.subscriptionId == id } } ?: -1
+                        FlowRow(
+                            Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                            verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                        ) {
+                            Tag(
+                                text = "System",
+                                selected = preferred == -1,
+                                onClick = { onUpdate { it.copy(preferredSubscriptionId = -1) } },
+                            )
+                            sims.forEach { sim ->
+                                Tag(
+                                    text = "${SimChoice.slotLabel(sim)} · ${sim.label}",
+                                    selected = preferred == sim.subscriptionId,
+                                    onClick = { onUpdate { it.copy(preferredSubscriptionId = sim.subscriptionId) } },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "privacy") {
+            Section("Privacy & later", stagger, 4) {
+                GroupCard {
+                    CardRow(
+                        title = "Blocked numbers",
+                        subtitle = "Senders whose texts never reach you",
+                        leading = { IconTile(GlyphType.Block) },
+                        trailing = { Chevron() },
+                        onClick = onOpenBlocked,
+                    )
+                    if (onOpenSpamFilters != null) {
+                        CardRow(
+                            title = "Spam filters",
+                            subtitle = "Lists that decide what counts as spam",
+                            leading = { IconTile(GlyphType.Block, hue = 0.3f) },
+                            trailing = { Chevron() },
+                            onClick = onOpenSpamFilters,
+                            divider = true,
+                        )
+                    }
+                    CardRow(
+                        title = "Scheduled messages",
+                        subtitle = "Texts waiting to go out",
+                        leading = { IconTile(GlyphType.Clock, hue = 0.55f) },
+                        trailing = { Chevron() },
+                        onClick = onOpenScheduled,
+                        divider = true,
+                    )
+                }
+            }
+        }
+        item(key = "backup") {
+            Section("Backup & restore", stagger, 5) {
+                GroupCard { Box(Modifier.padding(spacing.cardPadding)) { backupSection() } }
+            }
+        }
+        item(key = "default") {
+            Section("Default app", stagger, 6) {
+                GroupCard {
+                    CardRow(
+                        title = if (isDefault) "Essage is your SMS app" else "Essage isn't your SMS app",
+                        subtitle = if (isDefault) "It sends and receives your texts" else "Another app handles your texts for now",
+                        leading = { IconTile(if (isDefault) GlyphType.Check else GlyphType.Compose, hue = 0.7f) },
+                        trailing = { Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault) },
+                    )
+                    if (!isDefault) {
+                        EssageButton(
+                            text = "Set as default",
+                            style = EssageButtonStyle.Accent,
+                            onClick = onMakeDefault,
+                            modifier = Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "about") {
+            Section("About", stagger, 7) {
+                GroupCard {
+                    CardRow(
+                        title = "Design system",
+                        subtitle = "Every color, type style and component",
+                        leading = { IconTile(GlyphType.Sparkle, hue = 0.85f) },
+                        trailing = { Chevron() },
+                        onClick = onOpenCatalog,
+                    )
+                }
+                Text(
+                    text = "Essage $version",
+                    style = EssageTheme.typography.caption,
+                    color = EssageTheme.colors.contentMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = spacing.l),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, stagger: Stagger, index: Int, content: @Composable () -> Unit) {
+    Column(
+        with(stagger) { Modifier.enter(title, index) }.padding(horizontal = EssageTheme.spacing.gutter),
+    ) {
+        CardLabel(title)
+        content()
+    }
+}
+
+/** A card row with a switch at its end; the switch is the control, the row explains it. */
+@Composable
+private fun SwitchCardRow(
+    title: String,
+    detail: String,
+    glyph: GlyphType,
+    hue: Float,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    divider: Boolean = false,
+) {
+    CardRow(
+        title = title,
+        subtitle = detail,
+        leading = { IconTile(glyph, hue = hue) },
+        trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+        divider = divider,
+    )
+}
+
+/** A card row whose choices sit under it as pills, like the theme picker. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceCardRow(
+    title: String,
+    detail: String,
+    glyph: GlyphType,
+    hue: Float,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    divider: Boolean = false,
+) {
+    val spacing = EssageTheme.spacing
+    CardRow(
+        title = title,
+        subtitle = detail,
+        leading = { IconTile(glyph, hue = hue) },
+        divider = divider,
+    )
+    FlowRow(
+        Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
+        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
+    ) {
+        options.forEach { (value, label) ->
+            Tag(text = label, selected = value == selected, onClick = { onSelect(value) })
+        }
+    }
+}
+
+internal fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.System -> "System"
+    ThemeMode.Light -> "Light"
+    ThemeMode.Dark -> "Dark"
+}
+
+internal fun textSizeLabel(step: TextSize): String = when (step) {
+    TextSize.Small -> "Small"
+    TextSize.Default -> "Default"
+    TextSize.Large -> "Large"
+    TextSize.Larger -> "Larger"
+    TextSize.Largest -> "Largest"
+}
+
+internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {
+    ClipboardClear.Off -> "Off"
+    ClipboardClear.OneMinute -> "1 minute"
+    ClipboardClear.FiveMinutes -> "5 minutes"
+}
+
+internal fun codeAutoDeleteLabel(value: CodeAutoDelete): String = when (value) {
+    CodeAutoDelete.Off -> "Off"
+    CodeAutoDelete.FifteenMinutes -> "15 minutes"
+    CodeAutoDelete.OneHour -> "1 hour"
+    CodeAutoDelete.TwentyFourHours -> "24 hours"
+}
+
+private fun openOverlaySettings(context: Context) {
+    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
+    try {
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+    }
+}
+
+// BuildConfig is off by default in AGP 9, so ask the package manager.
+private fun versionName(context: Context): String = try {
+    val pm = context.packageManager
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(context.packageName, 0)
+    }
+    info.versionName ?: "?"
+} catch (e: PackageManager.NameNotFoundException) {
+    "?"
+}

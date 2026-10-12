@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name="com.essage.core.telephony.SmsStatusReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.essage.core.telephony.MmsResultReceiver"
+            android:exported="false" />
+
+        <!-- The system MMS service reads outgoing PDUs from, and writes downloads to, these URIs. -->
+        <provider
+            android:name="com.essage.core.telephony.MmsFileProvider"
+            android:authorities="${applicationId}.mmsfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+</manifest>

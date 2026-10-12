@@ -1,0 +1,415 @@
+package com.essage.app.otp
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.essage.core.designsystem.component.CodeText
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.avatarBrush
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.rememberSweepAngle
+import com.essage.core.designsystem.component.softShadow
+import com.essage.core.designsystem.component.sweepBorder
+import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.otp.OtpDetector
+import com.essage.core.otp.OtpMatch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val AUTO_DISMISS_MS = 8_000L
+private const val AFTER_COPY_DISMISS_MS = 1_800L
+private const val FLICK_VELOCITY = -1_200f
+
+/** The digits start rolling once the card has mostly landed. */
+private const val ROLL_DELAY_MS = 180L
+
+private val CardShape = RoundedCornerShape(28.dp)
+
+/** Inside the code card: a card's padding plus a step, for its 28dp corners; the timer line keeps it too. */
+private val OtpInset = 20.dp
+
+/**
+ * The code popup, floating over whatever is on screen: a frosted card ringed by a slowly turning
+ * brand-gradient border over a soft glow. It springs down from the top while the digits roll into
+ * place one by one. Tapping copies with a haptic and the hint pill morphs into a gradient
+ * "Copied" with a popping check. Flick it up to dismiss; otherwise a thin line along the bottom
+ * drains until it leaves by itself (touching it restarts the clock).
+ */
+@Composable
+internal fun OtpCard(
+    sender: String,
+    code: String,
+    initiallyCopied: Boolean,
+    onCopy: (String) -> Unit,
+    onDismissed: () -> Unit,
+    /** The message text; with it the card offers "Not the code?". */
+    body: String? = null,
+    /** The user picked another number as the code. */
+    onPick: (index: Int, number: OtpMatch) -> Unit = { _, _ -> },
+    /** The user said there is no code in this message. */
+    onNoCode: () -> Unit = {},
+) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val type = EssageTheme.typography
+    val haptics = rememberEssageHaptics()
+    val reducedMotion = EssageTheme.reducedMotion
+    val scope = rememberCoroutineScope()
+
+    val enter = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val dragY = remember { Animatable(0f) }
+    var cardHeight by remember { mutableIntStateOf(0) }
+    var copied by remember { mutableStateOf(initiallyCopied) }
+    var shown by remember { mutableStateOf(code) }
+    var picking by remember { mutableStateOf(false) }
+    val numbers = remember(body) { if (body == null) emptyList() else OtpDetector.numbers(body) }
+    var dismissing by remember { mutableStateOf(false) }
+    // Bumped on every touch so the auto-dismiss timer restarts.
+    var touches by remember { mutableIntStateOf(0) }
+    // 1 -> 0 over the time left before the card leaves by itself.
+    val remaining = remember { mutableFloatStateOf(1f) }
+
+    fun dismiss(velocity: Float = 0f) {
+        if (dismissing) return
+        dismissing = true
+        scope.launch {
+            if (!reducedMotion) {
+                val target = -(cardHeight.toFloat() + 200f)
+                dragY.animateTo(target, EssageMotion.snappy(), initialVelocity = velocity)
+            }
+            onDismissed()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!reducedMotion) enter.animateTo(1f, EssageMotion.expressive())
+    }
+    LaunchedEffect(touches, copied, picking) {
+        // The clock waits while the user is choosing.
+        if (picking) {
+            remaining.floatValue = 1f
+            return@LaunchedEffect
+        }
+        val total = if (copied) AFTER_COPY_DISMISS_MS else AUTO_DISMISS_MS
+        if (reducedMotion) {
+            remaining.floatValue = 1f
+            delay(total)
+        } else {
+            val start = withFrameMillis { it }
+            while (true) {
+                val elapsed = withFrameMillis { it } - start
+                remaining.floatValue = (1f - elapsed.toFloat() / total).coerceIn(0f, 1f)
+                if (elapsed >= total) break
+            }
+        }
+        dismiss()
+    }
+
+    val angle = rememberSweepAngle(periodMillis = 5_000)
+    val brand = colors.brand
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.gutter, vertical = spacing.s),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { cardHeight = it.height }
+                .graphicsLayer {
+                    val e = enter.value
+                    translationY = dragY.value - (1f - e) * (cardHeight * 0.6f + 40f)
+                    val scale = 0.9f + 0.1f * e
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = e.coerceIn(0f, 1f)
+                    // Fade without an offscreen buffer, which would square off the glow.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta ->
+                        // Free upwards, heavy resistance downwards.
+                        val next = dragY.value + if (dragY.value + delta > 0f) delta * 0.25f else delta
+                        scope.launch { dragY.snapTo(next) }
+                    },
+                    onDragStarted = { touches++ },
+                    onDragStopped = { velocity ->
+                        if (dragY.value < -cardHeight * 0.3f || velocity < FLICK_VELOCITY) {
+                            dismiss(velocity)
+                        } else {
+                            touches++
+                            scope.launch { dragY.animateTo(0f, EssageMotion.expressive(), initialVelocity = velocity) }
+                        }
+                    },
+                )
+                .glow(CardShape, 34.dp, brush = brand, offsetY = 14.dp, alpha = if (colors.isDark) 0.16f else 0.22f)
+                .softShadow(CardShape, EssageTheme.elevation.high, colors.shadow)
+                .background(if (colors.isDark) colors.surface else colors.background, CardShape)
+                .drawBehind {
+                    // A faint gray light pooling in the card's top corner.
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(colors.glowMid.copy(alpha = if (colors.isDark) 0.16f else 0.08f), Color.Transparent),
+                            center = Offset(size.width * 0.15f, 0f),
+                            radius = size.width * 0.7f,
+                        ),
+                    )
+                }
+                .sweepBorder(1.5.dp, CardShape, colors.glowColors, angle = { angle.value }, alpha = { 0.9f })
+                .clip(CardShape)
+                .clickable(role = Role.Button, onClickLabel = "Copy code") {
+                    if (picking) {
+                        // taps while choosing belong to the picker
+                    } else if (!copied) {
+                        onCopy(shown)
+                        haptics.confirm()
+                        copied = true
+                    }
+                    touches++
+                }
+                .drawBehind {
+                    // The auto-dismiss clock: a thin brand line draining along the bottom edge.
+                    val h = 3.dp.toPx()
+                    val inset = OtpInset.toPx()
+                    val track = size.width - inset * 2
+                    drawRoundRect(
+                        color = colors.content.copy(alpha = 0.08f),
+                        topLeft = Offset(inset, size.height - h - 10.dp.toPx()),
+                        size = Size(track, h),
+                        cornerRadius = CornerRadius(h),
+                    )
+                    drawRoundRect(
+                        brush = brand,
+                        topLeft = Offset(inset, size.height - h - 10.dp.toPx()),
+                        size = Size(track * remaining.floatValue, h),
+                        cornerRadius = CornerRadius(h),
+                    )
+                }
+                .padding(start = OtpInset, end = OtpInset, top = OtpInset, bottom = spacing.xl + spacing.xs),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.m),
+                ) {
+                    SenderIcon(sender)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = sender,
+                            style = type.bodyStrong,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Verification code",
+                            style = type.caption.copy(fontSize = 13.sp),
+                            color = colors.contentMuted,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .background(colors.content.copy(alpha = 0.08f), CircleShape)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "Dismiss") { dismiss() }
+                            .semantics { contentDescription = "Dismiss" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Glyph(GlyphType.Close, size = 16.dp, color = colors.contentMuted)
+                    }
+                }
+                if (picking && body != null) {
+                    CodePickPanel(
+                        body = body,
+                        numbers = numbers,
+                        selected = numbers.indexOfFirst { it.code == shown }.takeIf { it >= 0 },
+                        onPick = { index, number ->
+                            shown = number.code
+                            picking = false
+                            touches++
+                            onPick(index, number)
+                            // They chose it to use it: copy it for them.
+                            onCopy(number.code)
+                            haptics.confirm()
+                            copied = true
+                        },
+                        onNoCode = {
+                            onNoCode()
+                            dismiss()
+                        },
+                        compact = true,
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = spacing.xs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CodeText(
+                            code = shown,
+                            delayMillis = ROLL_DELAY_MS,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        )
+                    }
+                    CopyPill(copied = copied)
+                    if (numbers.isNotEmpty()) {
+                        Text(
+                            text = "Not the code?",
+                            style = type.caption.copy(fontSize = 13.sp),
+                            color = colors.contentMuted,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) {
+                                    picking = true
+                                    touches++
+                                }
+                                .padding(horizontal = spacing.chipH, vertical = spacing.chipV),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** An app-icon-like tile for the sender: a rounded square in the sender's gray. */
+@Composable
+private fun SenderIcon(sender: String) {
+    val letter = sender.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"
+    Box(
+        Modifier
+            .size(40.dp)
+            .background(avatarBrush(sender), RoundedCornerShape(12.dp))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent)), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            style = EssageTheme.typography.title.copy(fontFamily = EssageTheme.typography.fonts.bold, fontWeight = FontWeight.Bold),
+            color = Color.White,
+        )
+    }
+}
+
+/** "Tap to copy" on glass, morphing into a sheen "Copied" with a check that pops in. */
+@Composable
+private fun CopyPill(copied: Boolean) {
+    val colors = EssageTheme.colors
+    val reduced = EssageTheme.reducedMotion
+    val shape = EssageTheme.shapes.pill
+    AnimatedContent(
+        targetState = copied,
+        transitionSpec = {
+            (fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) + scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.85f))
+                .togetherWith(fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) + scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 1.05f))
+        },
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxWidth(),
+        label = "otpCopied",
+    ) { isCopied ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .then(
+                    if (isCopied) {
+                        Modifier
+                            .glow(shape, 14.dp, brush = colors.brand, offsetY = 4.dp, alpha = 0.3f)
+                            .background(colors.brand, shape)
+                    } else {
+                        Modifier.background(colors.content.copy(alpha = 0.07f), shape)
+                    },
+                )
+                .padding(horizontal = EssageTheme.spacing.cardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s, Alignment.CenterHorizontally),
+        ) {
+            if (isCopied) {
+                val pop = remember { Animatable(if (reduced) 1f else 0f) }
+                LaunchedEffect(Unit) { pop.animateTo(1f, EssageMotion.bouncy()) }
+                Glyph(
+                    GlyphType.Check,
+                    size = 18.dp,
+                    color = colors.onAccent,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = pop.value
+                        scaleY = pop.value
+                        rotationZ = (1f - pop.value) * -30f
+                    },
+                )
+                Text(
+                    "Copied",
+                    style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                    color = colors.onAccent,
+                )
+            } else {
+                Glyph(GlyphType.Copy, size = 17.dp, color = colors.content)
+                Text(
+                    "Tap to copy",
+                    style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                    color = colors.content,
+                )
+            }
+        }
+    }
+}

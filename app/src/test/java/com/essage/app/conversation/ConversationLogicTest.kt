@@ -1,0 +1,90 @@
+package com.essage.app.conversation
+
+import com.essage.app.util.TimeFormat
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageStatus
+import com.essage.core.telephony.Recipient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.util.Locale
+
+/** Smart reply eligibility, summary input, schedule defaults and labels. */
+class ConversationLogicTest {
+    private val zone = ZoneOffset.UTC
+
+    private fun message(direction: Direction, body: String, date: Long = 1L) = Message(
+        id = date,
+        threadId = 1L,
+        address = "+15550100",
+        body = body,
+        dateMillis = date,
+        direction = direction,
+        status = if (direction == Direction.Incoming) MessageStatus.Received else MessageStatus.Sent,
+        read = true,
+        isMms = false,
+        subscriptionId = -1,
+    )
+
+    private val oneToOne = ConversationHeader(
+        title = "Ana",
+        subtitle = "+15550100",
+        addresses = listOf("+15550100"),
+        recipients = listOf(Recipient("+15550100", "Ana", null)),
+    )
+    private val group = oneToOne.copy(addresses = listOf("+15550100", "+15550101"))
+
+    @Test
+    fun repliesOnlyToTheLatestIncomingTextOfAOneToOneThread() {
+        val incoming = listOf(message(Direction.Outgoing, "hey", 1), message(Direction.Incoming, "Are you free?", 2))
+        val input = ConversationViewModel.replyInput(incoming, oneToOne)!!
+        assertEquals("Are you free?", input.body)
+        assertTrue(input.senderIsContact)
+        assertTrue(input.isIncoming)
+
+        assertNull(ConversationViewModel.replyInput(incoming, group))
+        assertNull(ConversationViewModel.replyInput(incoming.reversed(), oneToOne))
+        assertNull(ConversationViewModel.replyInput(listOf(message(Direction.Incoming, " ")), oneToOne))
+        assertNull(ConversationViewModel.replyInput(emptyList(), oneToOne))
+    }
+
+    @Test
+    fun summarySkipsMediaOnlyMessages() {
+        val inputs = ConversationViewModel.summaryInputs(
+            listOf(message(Direction.Incoming, "a", 1), message(Direction.Outgoing, "", 2), message(Direction.Outgoing, "b", 3)),
+        )
+        assertEquals(listOf("a", "b"), inputs.map { it.body })
+        assertEquals(listOf(true, false), inputs.map { it.isIncoming })
+    }
+
+    @Test
+    fun dayFirstLocales() {
+        assertFalse(ConversationViewModel.dayFirst(Locale.US))
+        assertTrue(ConversationViewModel.dayFirst(Locale.UK))
+        assertTrue(ConversationViewModel.dayFirst(Locale.forLanguageTag("fa-IR")))
+    }
+
+    @Test
+    fun scheduleDefaults() {
+        val now = LocalDateTime.of(2026, 10, 11, 15, 42)
+        assertEquals(LocalDateTime.of(2026, 10, 11, 17, 0), ScheduleDefaults.suggested(now))
+        val existing = LocalDateTime.of(2026, 10, 20, 8, 15).toInstant(zone).toEpochMilli()
+        assertEquals(LocalDateTime.of(2026, 10, 20, 8, 15), ScheduleDefaults.initial(existing, now, zone))
+        assertEquals(LocalDateTime.of(2026, 10, 11, 17, 0), ScheduleDefaults.initial(null, now, zone))
+    }
+
+    @Test
+    fun scheduleLabels() {
+        val now = LocalDateTime.of(2026, 10, 11, 15, 30).toInstant(zone).toEpochMilli()
+        fun at(m: Int, d: Int, h: Int, y: Int = 2026) = LocalDateTime.of(y, m, d, h, 0).toInstant(zone).toEpochMilli()
+        assertEquals("Today 17:00", TimeFormat.scheduleLabel(at(10, 11, 17), now, zone, Locale.US))
+        assertEquals("Tomorrow 09:00", TimeFormat.scheduleLabel(at(10, 12, 9), now, zone, Locale.US))
+        assertEquals("Wed 14 Oct 09:00", TimeFormat.scheduleLabel(at(10, 14, 9), now, zone, Locale.US))
+        assertEquals("2 Jan 2027 09:00", TimeFormat.scheduleLabel(at(1, 2, 9, 2027), now, zone, Locale.US))
+    }
+}

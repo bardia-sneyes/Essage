@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Essage mark: an E made of three rounded slabs, which also read as lines of text. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/essage_mark"
+        android:pathData="M40.5,36h27a4.5,4.5 0,0 1,0 9h-27a4.5,4.5 0,0 1,0 -9z M40.5,49.5h18a4.5,4.5 0,0 1,0 9h-18a4.5,4.5 0,0 1,0 -9z M40.5,63h27a4.5,4.5 0,0 1,0 9h-27a4.5,4.5 0,0 1,0 -9z" />
+</vector>

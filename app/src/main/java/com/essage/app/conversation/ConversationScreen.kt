@@ -1,0 +1,1243 @@
+package com.essage.app.conversation
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import com.essage.core.designsystem.component.AuroraBackground
+import com.essage.core.designsystem.component.Backdrop
+import com.essage.core.designsystem.component.EmptyState
+import com.essage.core.designsystem.component.GlassSurface
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.backdropSource
+import com.essage.core.designsystem.component.glass
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.rememberBackdrop
+import com.essage.core.designsystem.theme.orSnap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.ActiveConversation
+import com.essage.app.PendingShare
+import com.essage.app.essageApp
+import com.essage.app.ui.BackTopBar
+import com.essage.app.ui.SharedKeys
+import com.essage.app.ui.SharedBounds
+import com.essage.app.ui.SharedElement
+import com.essage.app.util.SharedFiles
+import com.essage.app.util.SmsCounter
+import com.essage.app.util.TimeFormat
+import com.essage.app.util.copyPlain
+import com.essage.app.otp.CodePickSheet
+import com.essage.app.util.copySensitive
+import com.essage.core.otp.SenderOtpRule
+import com.essage.core.designsystem.component.EssageSnackbarHost
+import com.essage.core.designsystem.component.EssageSnackbarHostState
+import com.essage.core.designsystem.component.EssageTextField
+import com.essage.core.designsystem.component.GlyphButton
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.GroupMonogram
+import com.essage.core.designsystem.component.LoadingBar
+import com.essage.core.designsystem.component.Monogram
+import com.essage.core.designsystem.component.Rule
+import com.essage.core.designsystem.component.SnackbarTone
+import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.data.ScheduledMessage
+import com.essage.core.intelligence.ThreadSummary
+import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageStatus
+import com.essage.core.telephony.OutgoingAttachment
+import com.essage.app.attachments.AttachmentSheet
+import com.essage.app.attachments.AttachmentSource
+import com.essage.app.attachments.ComposerFileChip
+import com.essage.app.attachments.LocalAttachmentMedia
+import com.essage.app.attachments.MicButton
+import com.essage.app.attachments.RecordingBar
+import com.essage.app.attachments.VoiceRecording
+import com.essage.app.attachments.rememberAttachmentController
+import com.essage.core.telephony.SimCard
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+@Composable
+fun ConversationScreen(
+    threadId: Long,
+    addresses: List<String>,
+    initialDraft: String?,
+    /** Take the pictures parked in [PendingShare] into the composer. */
+    withShared: Boolean,
+    onBack: () -> Unit,
+    /** Key of a message to scroll to and flash once, e.g. a search hit. */
+    focusKey: String? = null,
+    /** Text to highlight inside the bubbles (the search that led here). */
+    searchQuery: String? = null,
+    titleHint: String? = null,
+    membersHint: Int = 0,
+    /** Shown inside a notification bubble (BubbleActivity): no "Bubble" menu item. */
+    inBubble: Boolean = false,
+    /** Opens the recipient picker with this text and media in the composer (Forward). */
+    onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
+) {
+    val context = LocalContext.current
+    val app = context.essageApp
+    val viewModel: ConversationViewModel = viewModel {
+        ConversationViewModel(
+            threadId = threadId,
+            fallbackAddresses = addresses,
+            titleHint = titleHint,
+            initialDraft = initialDraft,
+            initialAttachments = if (withShared) PendingShare.take() else emptyList(),
+            telephony = app.telephony,
+            preferredSubscriptionId = { app.settings.current.preferredSubscriptionId },
+            prefs = app.data.conversations,
+            blocking = app.data.blocking,
+            spam = app.data.spam,
+            scheduler = app.data.scheduled,
+            otpRules = app.data.otpRules,
+            onThreadDeleted = app.notifier::onThreadDeleted,
+            drafts = app.data.drafts,
+            starred = app.data.starred,
+            persistScope = app.appScope,
+        )
+    }
+    val header by viewModel.header.collectAsStateWithLifecycle()
+    val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val sims by viewModel.sims.collectAsStateWithLifecycle()
+    val subscriptionId by viewModel.subscriptionId.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val mutedUntil by viewModel.mutedUntil.collectAsStateWithLifecycle()
+    val blocked by viewModel.blocked.collectAsStateWithLifecycle()
+    val isSpam by viewModel.isSpam.collectAsStateWithLifecycle()
+    val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
+    val replies by viewModel.replies.collectAsStateWithLifecycle()
+    val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val starredKeys by viewModel.starredKeys.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    var canScheduleExact by remember { mutableStateOf(true) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showMute by remember { mutableStateOf(false) }
+    var showBlock by remember { mutableStateOf(false) }
+    // Schedule the draft (id null) or move an already scheduled message.
+    var scheduling by remember { mutableStateOf<ScheduleTarget?>(null) }
+    val haptics = rememberEssageHaptics()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { EssageSnackbarHostState() }
+    var pickingCode by remember { mutableStateOf<ConversationEntry.Bubble?>(null) }
+    var viewing by remember { mutableStateOf<Attachment?>(null) }
+    // Pending MMS expiry is judged against this; refreshed whenever the list changes.
+    val now = remember(entries) { System.currentTimeMillis() }
+
+    // Gallery, camera, files, contacts, voice notes and location (see AttachmentController).
+    val attach = rememberAttachmentController(
+        maxPictures = ConversationViewModel.MAX_ATTACHMENTS,
+        subscriptionId = { viewModel.subscriptionId.value },
+        current = { viewModel.attachments },
+        onAdd = viewModel::addAttachments,
+        onInsertText = { text ->
+            val draft = viewModel.draft.trimEnd()
+            viewModel.updateDraft(if (draft.isEmpty()) text else "$draft\n$text")
+        },
+        onError = viewModel::showError,
+        onNotice = { message -> scope.launch { snackbar.show(message) } },
+    )
+
+    // Copies an MMS part somewhere another app may read it, then hands it over.
+    fun handOff(attachment: Attachment, share: Boolean) {
+        scope.launch {
+            try {
+                val uri = SharedFiles.export(context, attachment.uri.toUri(), attachment.contentType, attachment.name)
+                val intent = if (share) {
+                    SharedFiles.shareIntent(uri, attachment.contentType)
+                } else {
+                    SharedFiles.viewIntent(uri, attachment.contentType)
+                }
+                context.startActivity(intent)
+            } catch (e: ActivityNotFoundException) {
+                viewModel.showError("No app can open ${kindLabel(attachment.contentType).lowercase()} files")
+            } catch (e: IOException) {
+                Log.w("Conversation", "Could not export attachment", e)
+                viewModel.showError("Can't read this attachment")
+            }
+        }
+    }
+
+    LifecycleResumeEffect(threadId) {
+        ActiveConversation.threadId = threadId
+        viewModel.setVisible(true)
+        viewModel.refreshSims()
+        canScheduleExact = viewModel.canScheduleExact()
+        app.notifier.cancelThread(threadId)
+        onPauseOrDispose {
+            if (ActiveConversation.threadId == threadId) ActiveConversation.threadId = null
+            viewModel.setVisible(false)
+        }
+    }
+
+    // The draft is saved when the thread is left and when the app goes to the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.persistDraft() }
+    DisposableEffect(viewModel) { onDispose { viewModel.persistDraft() } }
+    BackHandler(enabled = viewModel.selection.isActive) { viewModel.clearSelection() }
+
+    LaunchedEffect(error) {
+        val message = error ?: return@LaunchedEffect
+        try {
+            snackbar.show(message, durationMillis = EssageSnackbarHostState.LONG_MILLIS, tone = SnackbarTone.Danger)
+        } finally {
+            // A newer error re-keys this effect; only clear the one that was shown.
+            if (viewModel.error.value == message) viewModel.clearError()
+        }
+    }
+
+    LaunchedEffect(notice) {
+        val message = notice ?: return@LaunchedEffect
+        try {
+            snackbar.show(message)
+        } finally {
+            if (viewModel.notice.value == message) viewModel.clearNotice()
+        }
+    }
+
+    val onChip: (ChipAction) -> Unit = { chip ->
+        haptics.confirm()
+        when (val outcome = performChip(context, chip)) {
+            is ChipOutcome.Copied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                scope.launch { snackbar.show("Copied ${outcome.text}") }
+            }
+            is ChipOutcome.NoApp -> scope.launch { snackbar.show(outcome.message) }
+            ChipOutcome.Launched -> Unit
+        }
+    }
+    val requestSchedule: () -> Unit = {
+        if (viewModel.draft.isBlank() && viewModel.attachments.isEmpty()) {
+            scope.launch { snackbar.show("Type a message to schedule") }
+        } else {
+            scheduling = ScheduleTarget(id = null, currentMillis = null)
+        }
+    }
+    val showExactNotice = scheduled.isNotEmpty() && !canScheduleExact
+    // Rows below the newest message: the scheduled bubbles and their notice.
+    val trailingRows = scheduled.size + if (showExactNotice) 1 else 0
+
+    val listState = rememberLazyListState()
+    val newestKey = entries?.firstOrNull()?.key
+    var focusPending by rememberSaveable { mutableStateOf(focusKey != null) }
+    var flashKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(newestKey) {
+        val list = entries ?: return@LaunchedEffect
+        if (focusPending) {
+            focusPending = false
+            val index = list.indexOfFirst { it.key == focusKey }
+            if (index >= 0) {
+                // Bottom-anchored list: land a couple of rows above the bottom edge, not on it.
+                listState.scrollToItem((index + trailingRows - 2).coerceAtLeast(0))
+                flashKey = focusKey
+                return@LaunchedEffect
+            }
+        }
+        // Stay pinned to the newest message unless the user scrolled back through history.
+        // An instant jump: the new bubble animates itself in from the composer.
+        if (newestKey != null && listState.firstVisibleItemIndex <= 2 + trailingRows) listState.scrollToItem(0)
+    }
+    LaunchedEffect(flashKey) {
+        if (flashKey != null) {
+            delay(FLASH_MILLIS)
+            flashKey = null
+        }
+    }
+
+    CompositionLocalProvider(LocalAttachmentMedia provides attach.media) {
+        ConversationContent(
+            state = ConversationViewState(
+                threadId = threadId,
+                membersHint = membersHint,
+                header = header,
+                entries = entries,
+                sims = sims,
+                subscriptionId = subscriptionId,
+                mutedUntil = mutedUntil,
+                blocked = blocked,
+                scheduled = scheduled,
+                replies = replies,
+                summary = summary,
+                draft = viewModel.draft,
+                attachments = viewModel.attachments,
+                canScheduleExact = canScheduleExact,
+                now = now,
+                searchQuery = searchQuery,
+                flashKey = flashKey,
+                selection = viewModel.selection,
+                starredKeys = starredKeys,
+                attachSheetOpen = attach.sheetOpen,
+                recording = attach.recording,
+            ),
+            listState = listState,
+            snackbar = snackbar,
+            actions = ConversationActions(
+                onBack = onBack,
+                onOpenMenu = { showMenu = true },
+                onUnblock = viewModel::unblock,
+                onAllowExact = {
+                    val intent = viewModel.exactAlarmSettingsIntent()
+                    if (intent != null) {
+                        try {
+                            context.startActivity(intent)
+                        } catch (e: ActivityNotFoundException) {
+                            Log.w("Conversation", "No exact alarm settings", e)
+                        }
+                    }
+                },
+                onSendScheduledNow = { id ->
+                    haptics.confirm()
+                    viewModel.sendScheduledNow(id)
+                },
+                onEditScheduled = { message -> scheduling = ScheduleTarget(message.id, message.sendAtMillis) },
+                onCancelScheduled = viewModel::cancelScheduled,
+                onLongPressMessage = { message ->
+                    haptics.longPress()
+                    viewModel.longPress(message)
+                },
+                onToggleSelect = { message ->
+                    haptics.tick()
+                    viewModel.toggleSelected(message)
+                },
+                selection = SelectionActions(
+                    onClose = viewModel::clearSelection,
+                    onCopy = {
+                        val text = ForwardText.join(viewModel.selectedMessages())
+                        viewModel.clearSelection()
+                        if (text.isEmpty()) {
+                            scope.launch { snackbar.show("Nothing to copy") }
+                        } else {
+                            copyPlain(context, text)
+                            haptics.confirm()
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show("Copied") }
+                        }
+                    },
+                    onForward = {
+                        val picked = viewModel.selectedMessages()
+                        viewModel.clearSelection()
+                        val media = picked.flatMap { it.attachments }
+                            .map { OutgoingAttachment(it.uri.toUri(), it.contentType, it.name) }
+                        onForward(ForwardText.join(picked), media.take(ConversationViewModel.MAX_ATTACHMENTS))
+                    },
+                    onShare = {
+                        val picked = viewModel.selectedMessages()
+                        viewModel.clearSelection()
+                        val text = ForwardText.join(picked)
+                        val media = picked.flatMap { it.attachments }
+                        when {
+                            text.isNotEmpty() -> shareText(context, text)
+                            media.isNotEmpty() -> handOff(media.first(), share = true)
+                        }
+                    },
+                    onStar = viewModel::toggleStarSelected,
+                    onDelete = { confirmDelete = true },
+                    onDetails = {
+                        val message = viewModel.selectedMessages().singleOrNull()
+                        viewModel.clearSelection()
+                        if (message != null) viewModel.showDetails(message)
+                    },
+                ),
+                onRetry = viewModel::retry,
+                onWrongCode = { entry -> pickingCode = entry },
+                onCopyCode = { code ->
+                    copySensitive(context, code)
+                    haptics.confirm()
+                    // Android 13+ confirms copies itself; older versions get ours.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        scope.launch { snackbar.show("Code $code copied") }
+                    }
+                },
+                onOpenAttachment = { attachment ->
+                    if (attachment.isImage) viewing = attachment else handOff(attachment, share = false)
+                },
+                onDownload = viewModel::download,
+                onChip = onChip,
+                onDraftChange = viewModel::updateDraft,
+                onAttach = { attach.sheetOpen = true },
+                onRemoveAttachment = viewModel::removeAttachment,
+                onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
+                onSend = {
+                    haptics.confirm()
+                    viewModel.send()
+                    // Sending is the other moment the conversation shortcut is refreshed.
+                    val sentTo = viewModel.header.value
+                    app.appScope.launch {
+                        app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull())
+                    }
+                },
+                onSchedule = requestSchedule,
+                onReply = viewModel::useReply,
+                onPickAttachment = attach::pick,
+                onDismissAttach = { attach.sheetOpen = false },
+                onVoiceStart = { attach.startVoice() },
+                onVoiceFinish = attach::finishVoice,
+                onVoiceCancel = attach::cancelVoice,
+            ),
+        )
+    }
+
+    if (showMenu) {
+        ConversationMenu(
+            muted = mutedUntil != null,
+            canBlock = header.addresses.size == 1,
+            blocked = blocked,
+            onDismiss = { showMenu = false },
+            onSchedule = {
+                showMenu = false
+                requestSchedule()
+            },
+            onMute = {
+                showMenu = false
+                if (mutedUntil != null) viewModel.unmute() else showMute = true
+            },
+            onBlock = {
+                showMenu = false
+                if (blocked) viewModel.unblock() else showBlock = true
+            },
+            isSpam = isSpam,
+            onSpam = {
+                showMenu = false
+                viewModel.toggleSpam()
+            },
+            onNotifications = {
+                showMenu = false
+                openSystemSettings(context) {
+                    app.notifier.conversations.notificationSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                }
+            },
+            onBubble = if (inBubble) {
+                null
+            } else {
+                {
+                    showMenu = false
+                    openSystemSettings(context) {
+                        app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                    }
+                }
+            },
+        )
+    }
+
+    if (showMute) {
+        MuteDialog(
+            onDismiss = { showMute = false },
+            onPick = { duration ->
+                showMute = false
+                viewModel.mute(duration)
+            },
+        )
+    }
+
+    if (showBlock) {
+        BlockDialog(
+            address = header.addresses.firstOrNull().orEmpty(),
+            onDismiss = { showBlock = false },
+            onBlock = { delete ->
+                showBlock = false
+                viewModel.block(deleteThread = delete, onDeleted = onBack)
+            },
+        )
+    }
+
+    scheduling?.let { target ->
+        SchedulePickerDialog(
+            title = if (target.id == null) "Schedule message" else "Move scheduled message",
+            initialMillis = target.currentMillis,
+            onDismiss = { scheduling = null },
+            onPicked = { millis ->
+                scheduling = null
+                haptics.confirm()
+                if (target.id == null) viewModel.schedule(millis) else viewModel.reschedule(target.id, millis)
+            },
+        )
+    }
+
+    viewing?.let { attachment ->
+        ImageViewer(
+            attachment = attachment,
+            onShare = { handOff(attachment, share = true) },
+            onDismiss = { viewing = null },
+        )
+    }
+
+    pickingCode?.let { entry ->
+        CodePickSheet(
+            body = entry.message.body,
+            currentCode = entry.code?.code,
+            onPick = { index, number ->
+                viewModel.setCodeRule(entry.message.address, SenderOtpRule.Pick(index, number.code.length))
+                copySensitive(context, number.code)
+                haptics.confirm()
+                pickingCode = null
+            },
+            onNoCode = {
+                viewModel.setCodeRule(entry.message.address, SenderOtpRule.Never)
+                pickingCode = null
+            },
+            onDismiss = { pickingCode = null },
+        )
+    }
+
+    if (confirmDelete) {
+        DeleteMessagesDialog(
+            count = viewModel.selection.count,
+            onConfirm = {
+                confirmDelete = false
+                haptics.confirm()
+                viewModel.deleteSelected()
+            },
+            onDismiss = { confirmDelete = false },
+        )
+    }
+
+    viewModel.details?.let { (message, extra) ->
+        val rows = remember(message, extra, header, sims) {
+            MessageDetailRows.build(
+                message = message,
+                details = extra,
+                label = ConversationViewModel.senderLabels(header.recipients),
+                threadAddresses = header.addresses,
+                sims = sims,
+            )
+        }
+        MessageDetailsSheet(
+            rows = rows,
+            preview = message.body.ifEmpty { null },
+            loading = extra == null,
+            onDismiss = viewModel::hideDetails,
+        )
+    }
+}
+
+/** Hands plain text to the system share sheet. */
+private fun shareText(context: android.content.Context, text: String) {
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    try {
+        context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        Log.w("Conversation", "No app to share with", e)
+    }
+}
+
+/** Everything the conversation screen draws, already loaded. */
+internal data class ConversationViewState(
+    val threadId: Long,
+    /** Members known before the thread loads (from the inbox row), for the header monogram. */
+    val membersHint: Int,
+    val header: ConversationHeader,
+    /** Newest first; null while loading. */
+    val entries: List<ConversationEntry>?,
+    val sims: List<SimCard>,
+    val subscriptionId: Int,
+    val mutedUntil: Long?,
+    val blocked: Boolean,
+    val scheduled: List<ScheduledMessage>,
+    val replies: List<String>,
+    val summary: ThreadSummary?,
+    val draft: String,
+    val attachments: List<OutgoingAttachment>,
+    val canScheduleExact: Boolean,
+    /** Pending MMS expiry and scheduled times are judged against this. */
+    val now: Long,
+    /** Text to highlight inside the bubbles. */
+    val searchQuery: String?,
+    /** The message briefly outlined in the accent (a search hit). */
+    val flashKey: String?,
+    /** Messages picked by a long-press; empty when not selecting. */
+    val selection: MessageSelection = MessageSelection.None,
+    /** Keys of starred messages, for the star by their time. */
+    val starredKeys: Set<String> = emptySet(),
+    /** The attachment sheet over the composer. */
+    val attachSheetOpen: Boolean = false,
+    /** A voice note being recorded: the composer shows its time and level. */
+    val recording: VoiceRecording? = null,
+)
+
+/** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
+internal class ConversationActions(
+    val onBack: () -> Unit,
+    val onOpenMenu: () -> Unit,
+    val onUnblock: () -> Unit,
+    val onAllowExact: () -> Unit,
+    val onSendScheduledNow: (Long) -> Unit,
+    val onEditScheduled: (ScheduledMessage) -> Unit,
+    val onCancelScheduled: (Long) -> Unit,
+    val onLongPressMessage: (Message) -> Unit,
+    val onRetry: (Message) -> Unit,
+    val onCopyCode: (String) -> Unit,
+    /** "Not the code?" under a message's code chip. */
+    val onWrongCode: (ConversationEntry.Bubble) -> Unit = {},
+    val onOpenAttachment: (Attachment) -> Unit,
+    val onDownload: (Message) -> Unit,
+    val onChip: (ChipAction) -> Unit,
+    val onDraftChange: (String) -> Unit,
+    val onAttach: () -> Unit,
+    val onRemoveAttachment: (OutgoingAttachment) -> Unit,
+    val onNextSim: () -> Unit,
+    val onSend: () -> Unit,
+    val onSchedule: () -> Unit,
+    val onReply: (String) -> Unit,
+    /** A tap on a bubble while selecting. */
+    val onToggleSelect: (Message) -> Unit = {},
+    /** The selection bar's buttons; null keeps the normal header. */
+    val selection: SelectionActions? = null,
+    val onPickAttachment: (AttachmentSource) -> Unit = {},
+    val onDismissAttach: () -> Unit = {},
+    /** Hold on the mic; null hides the mic (Send stays). */
+    val onVoiceStart: (() -> Unit)? = null,
+    val onVoiceFinish: () -> Unit = {},
+    val onVoiceCancel: () -> Unit = {},
+)
+
+/**
+ * The message list fills the screen and scrolls under a frosted header (with the blocked banner
+ * and summary) and a floating composer, both glass over it. Stateless apart from entrances.
+ */
+@Composable
+internal fun ConversationContent(
+    state: ConversationViewState,
+    listState: LazyListState,
+    snackbar: EssageSnackbarHostState,
+    actions: ConversationActions,
+) {
+    val header = state.header
+    val entries = state.entries
+    val scheduled = state.scheduled
+    val now = state.now
+    val reduced = EssageTheme.reducedMotion
+    val spacing = EssageTheme.spacing
+    val density = LocalDensity.current
+    val simMarkers = remember(state.sims) { SimChoice.markers(state.sims) }
+    val showExactNotice = scheduled.isNotEmpty() && !state.canScheduleExact
+    // Keys on screen when the thread first loaded; anything newer gets an entrance.
+    val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
+    val entered = remember { HashSet<String>() }
+    val backdrop = rememberBackdrop()
+    var topHeight by remember { mutableIntStateOf(0) }
+    var bottomHeight by remember { mutableIntStateOf(0) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(EssageTheme.colors.background),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .backdropSource(backdrop),
+        ) {
+            AuroraBackground(
+                Modifier
+                    .fillMaxWidth()
+                    .height(320.dp),
+                intensity = 0.55f,
+            )
+            val list = entries
+            val topPad = with(density) { topHeight.toDp() }
+            val bottomPad = with(density) { bottomHeight.toDp() }
+            if (list == null) {
+                LoadingBar(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = topPad),
+                )
+            }
+            if (list != null && list.isEmpty()) {
+                EmptyState(
+                    title = "Say hello",
+                    detail = "No messages with ${header.title.ifEmpty { "this conversation" }} yet",
+                    glyph = GlyphType.Sparkle,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = spacing.gutter,
+                    end = spacing.gutter,
+                    top = topPad + spacing.s,
+                    bottom = bottomPad + spacing.s,
+                ),
+            ) {
+                if (showExactNotice) {
+                    item(key = "exact-notice", contentType = "notice") {
+                        ExactAlarmNotice(
+                            onAllow = actions.onAllowExact,
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+                // Newest first in this reversed list: the last to go out sits at the bottom.
+                items(
+                    items = scheduled.asReversed(),
+                    key = { "scheduled-" + it.id },
+                    contentType = { "scheduled" },
+                ) { message ->
+                    Box(Modifier.animateItem()) {
+                        ScheduledBubble(
+                            message = message,
+                            now = now,
+                            onSendNow = { actions.onSendScheduledNow(message.id) },
+                            onEditTime = { actions.onEditScheduled(message) },
+                            onCancel = { actions.onCancelScheduled(message.id) },
+                        )
+                    }
+                }
+                items(
+                    items = list.orEmpty(),
+                    key = { it.key },
+                    contentType = { if (it is ConversationEntry.Day) "day" else "bubble" },
+                ) { entry ->
+                    val placement = Modifier.animateItem(
+                        fadeInSpec = null,
+                        placementSpec = if (reduced) null else EssageMotion.standard(),
+                        fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
+                    )
+                    val isNew = initialKeys != null && entry.key !in initialKeys
+                    val entrance = remember(entry.key) {
+                        Animatable(if (isNew && !reduced && entered.add(entry.key)) 0f else 1f)
+                    }
+                    LaunchedEffect(entrance) {
+                        if (entrance.value < 1f) entrance.animateTo(1f, EssageMotion.expressive())
+                    }
+                    Box(placement.bubbleEntrance(entry, entrance)) {
+                        when (entry) {
+                            is ConversationEntry.Day -> DaySeparator(entry.millis)
+                            is ConversationEntry.Bubble -> MessageBubble(
+                                entry = entry,
+                                simMarkers = simMarkers,
+                                now = now,
+                                flash = entry.key == state.flashKey,
+                                highlight = state.searchQuery,
+                                onLongPress = { actions.onLongPressMessage(entry.message) },
+                                onRetry = { actions.onRetry(entry.message) },
+                                onCopyCode = actions.onCopyCode,
+                                onWrongCode = { actions.onWrongCode(entry) },
+                                onOpenAttachment = actions.onOpenAttachment,
+                                onDownload = { actions.onDownload(entry.message) },
+                                onChip = actions.onChip,
+                                selectionMode = state.selection.isActive,
+                                selected = entry.key in state.selection,
+                                onToggleSelect = { actions.onToggleSelect(entry.message) },
+                                starred = entry.key in state.starredKeys,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { topHeight = it.height },
+        ) {
+            val members = if (header.addresses.isNotEmpty()) header.addresses.size else state.membersHint
+            val muteLabel = remember(state.mutedUntil) { MuteDuration.describe(state.mutedUntil, System.currentTimeMillis()) }
+            val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
+            val lineColor = EssageTheme.colors.lineSubtle
+            GlassSurface(
+                shape = RectangleShape,
+                backdrop = backdrop,
+                border = false,
+                modifier = Modifier.drawBehind {
+                    drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                },
+            ) {
+                val selectionActions = actions.selection
+                val selecting = state.selection.isActive && selectionActions != null
+                val headerSwap by animateFloatAsState(
+                    targetValue = if (selecting) 1f else 0f,
+                    animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+                    label = "headerSwap",
+                )
+                Box {
+                    BackTopBar(
+                        title = header.title.ifEmpty { "Conversation" },
+                        subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
+                        onBack = actions.onBack,
+                        background = Color.Transparent,
+                        actions = {
+                            GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
+                        },
+                        leading = {
+                            SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
+                                if (members > 1) {
+                                    GroupMonogram(count = members, size = 40.dp, modifier = shared)
+                                } else {
+                                    Monogram(name = header.title, size = 40.dp, modifier = shared)
+                                }
+                            }
+                        },
+                        titleWrapper = { title -> SharedBounds(SharedKeys.title(state.threadId)) { shared -> title(shared) } },
+                        // Kept in place under the selection bar so the header keeps its height.
+                        modifier = Modifier
+                            .graphicsLayer { alpha = 1f - headerSwap }
+                            .then(if (selecting) Modifier.clearAndSetSemantics {} else Modifier),
+                    )
+                    if (selectionActions != null) {
+                        SelectionBarOverlay(
+                            selection = state.selection,
+                            starredKeys = state.starredKeys,
+                            actions = selectionActions,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                }
+            }
+            if (state.blocked) {
+                BlockedBanner(onUnblock = actions.onUnblock)
+            }
+            state.summary?.let { SummaryBlock(it) }
+        }
+
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { bottomHeight = it.height },
+        ) {
+            EssageSnackbarHost(snackbar, Modifier.padding(horizontal = spacing.gutter, vertical = spacing.s))
+            Composer(
+                draft = state.draft,
+                onDraftChange = actions.onDraftChange,
+                attachments = state.attachments,
+                onAttach = actions.onAttach,
+                onRemoveAttachment = actions.onRemoveAttachment,
+                mms = state.attachments.isNotEmpty() || header.isGroup,
+                sims = state.sims,
+                subscriptionId = state.subscriptionId,
+                onNextSim = actions.onNextSim,
+                canSend = header.addresses.isNotEmpty(),
+                onSend = actions.onSend,
+                onSchedule = actions.onSchedule,
+                replies = state.replies,
+                onReply = actions.onReply,
+                backdrop = backdrop,
+                recording = state.recording,
+                onVoiceStart = actions.onVoiceStart,
+                onVoiceFinish = actions.onVoiceFinish,
+                onVoiceCancel = actions.onVoiceCancel,
+            )
+        }
+
+        AttachmentSheet(
+            visible = state.attachSheetOpen,
+            backdrop = backdrop,
+            onPick = actions.onPickAttachment,
+            onDismiss = actions.onDismissAttach,
+        )
+    }
+}
+
+@Composable
+private fun DaySeparator(millis: Long) {
+    val spacing = EssageTheme.spacing
+    val now = remember { System.currentTimeMillis() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.m),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = TimeFormat.dayLabel(millis, now),
+            style = EssageTheme.typography.caption.copy(
+                fontFamily = EssageTheme.typography.fonts.semiBold,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = EssageTheme.colors.contentMuted,
+            modifier = Modifier
+                .glass(EssageTheme.shapes.pill, EssageTheme.colors)
+                .padding(horizontal = spacing.m, vertical = spacing.xs + spacing.xxs),
+        )
+    }
+}
+
+@Composable
+private fun Composer(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    attachments: List<OutgoingAttachment>,
+    onAttach: () -> Unit,
+    onRemoveAttachment: (OutgoingAttachment) -> Unit,
+    /** Goes out as MMS (pictures or a group), so the SMS counter doesn't apply. */
+    mms: Boolean,
+    sims: List<SimCard>,
+    subscriptionId: Int,
+    onNextSim: () -> Unit,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    /** Long-press on Send: pick a time instead of sending now. */
+    onSchedule: () -> Unit,
+    /** Suggested replies to the latest incoming message; hidden once the user types. */
+    replies: List<String>,
+    onReply: (String) -> Unit,
+    backdrop: Backdrop,
+    recording: VoiceRecording? = null,
+    /** Hold on the mic; null keeps Send in its place. */
+    onVoiceStart: (() -> Unit)? = null,
+    onVoiceFinish: () -> Unit = {},
+    onVoiceCancel: () -> Unit = {},
+) {
+    var slide by remember { mutableFloatStateOf(0f) }
+    val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
+    val count = remember(draft) { SmsCounter.count(draft) }
+    val fade = colors.background
+    Column(
+        Modifier
+            .fillMaxWidth()
+            // Content dissolves into the canvas under the floating composer.
+            .drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to fade.copy(alpha = 0f),
+                        0.22f to fade.copy(alpha = 0.86f),
+                        1f to fade.copy(alpha = 0.98f),
+                    ),
+                )
+            }
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        if (replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+            ) {
+                replies.forEachIndexed { index, reply ->
+                    SuggestionChip(text = reply, index = index, onClick = { onReply(reply) })
+                }
+            }
+        }
+        if (attachments.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
+            ) {
+                attachments.forEach { attachment ->
+                    val visual = attachment.contentType.startsWith("image/") || attachment.contentType.startsWith("video/")
+                    if (visual) {
+                        ComposerAttachment(
+                            model = attachment.uri,
+                            isVideo = attachment.contentType.startsWith("video/"),
+                            onRemove = { onRemoveAttachment(attachment) },
+                        )
+                    } else {
+                        ComposerFileChip(attachment = attachment, onRemove = { onRemoveAttachment(attachment) })
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.s + spacing.xxs, bottom = spacing.m),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s),
+        ) {
+            GlyphButton(
+                type = GlyphType.Plus,
+                label = "Attach",
+                onClick = onAttach,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+            GlassSurface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                backdrop = backdrop,
+            ) {
+                Column {
+                    if (sims.size > 1) {
+                        val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
+                        SimChip(
+                            sim = sim,
+                            onClick = onNextSim,
+                            modifier = Modifier.padding(start = spacing.m, end = spacing.m, top = spacing.m),
+                        )
+                    }
+                    if (recording != null) {
+                        RecordingBar(recording = recording, slide = slide, onCancel = onVoiceCancel)
+                    } else {
+                        EssageTextField(
+                            value = draft,
+                            onValueChange = onDraftChange,
+                            placeholder = if (mms) "MMS message" else "Message",
+                            singleLine = false,
+                            framed = false,
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp),
+                        )
+                    }
+                    // Only worth showing once the text is long enough to split.
+                    if (!mms && (draft.length > 100 || count.segments > 1)) {
+                        Text(
+                            text = "${count.remaining} left · ${count.segments} SMS" + if (count.unicode) " · Unicode" else "",
+                            style = EssageTheme.typography.caption,
+                            color = colors.contentMuted,
+                            modifier = Modifier.padding(start = spacing.l, bottom = spacing.s),
+                        )
+                    }
+                }
+            }
+            // Nothing typed or attached: the mic takes Send's place (hold to record a voice note).
+            if (onVoiceStart != null && canSend && (recording != null || (draft.isBlank() && attachments.isEmpty()))) {
+                MicButton(
+                    recording = recording,
+                    onStart = onVoiceStart,
+                    onRelease = onVoiceFinish,
+                    onCancel = onVoiceCancel,
+                    onSlide = { slide = it },
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            } else {
+                SendButton(
+                    ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
+                    onSend = onSend,
+                    onSchedule = onSchedule,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Send: a quiet glass disc while there is nothing to send, morphing on a spring into a glowing
+ * brand-gradient disc with the arrow rising into place as soon as there is. Long-press schedules.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val reduced = EssageTheme.reducedMotion
+    val haptics = rememberEssageHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val morph by animateFloatAsState(
+        targetValue = if (ready) 1f else 0f,
+        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
+        label = "sendMorph",
+    )
+    val press by animateFloatAsState(
+        targetValue = if (pressed && ready) 1f else 0f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
+        label = "sendPress",
+    )
+    val brand = colors.brand
+    val m = morph.coerceIn(0f, 1f)
+    // At rest the arrow lies along the reading direction, then rises as the button lights up.
+    val restAngle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
+    Box(
+        modifier
+            .size(44.dp)
+            .graphicsLayer {
+                val s = (0.92f + 0.08f * morph) * (1f - 0.08f * press)
+                scaleX = s
+                scaleY = s
+            }
+            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.3f * m)
+            .glass(CircleShape, colors)
+            .drawBehind { drawCircle(brand, alpha = m) }
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = ready,
+                role = Role.Button,
+                onClickLabel = "Send",
+                onLongClickLabel = "Schedule",
+                onLongClick = {
+                    haptics.longPress()
+                    onSchedule()
+                },
+                // The screen plays a confirm haptic for a send instead of the generic press.
+                onClick = onSend,
+            )
+            .semantics { contentDescription = "Send" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(
+            type = GlyphType.Send,
+            size = 22.dp,
+            color = lerp(colors.contentMuted, colors.onAccent, m),
+            modifier = Modifier.graphicsLayer {
+                rotationZ = (1f - morph) * restAngle
+                translationY = (1f - m) * 1.dp.toPx()
+            },
+        )
+    }
+}
+
+/** The SIM the next message leaves from, as a small pill with the system's SIM color. Tap for the other one. */
+@Composable
+private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val haptics = rememberEssageHaptics()
+    Row(
+        modifier
+            .clip(EssageTheme.shapes.pill)
+            .background(colors.content.copy(alpha = 0.07f))
+            .clickable(role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
+            .semantics { contentDescription = "Sending from ${sim.label}, tap to switch SIM" }
+            .padding(start = spacing.s + spacing.xxs, end = spacing.s, top = spacing.xs, bottom = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .background(colors.content.copy(alpha = 0.7f), CircleShape),
+        )
+        Text(
+            text = SimChoice.slotLabel(sim) + " · " + sim.label,
+            style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.medium, fontWeight = FontWeight.Medium),
+            color = colors.contentMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Glyph(GlyphType.ChevronDown, size = 12.dp, color = colors.contentMuted)
+    }
+}
+
+private const val FLASH_MILLIS = 2_400L
+
+/**
+ * A new bubble's entrance, driven by [progress] 0 -> 1 on a spring. Outgoing bubbles rise out of
+ * the composer below them; incoming ones slide in from their own edge. Read in the draw phase.
+ */
+private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatable<Float, AnimationVector1D>): Modifier {
+    if (entry !is ConversationEntry.Bubble) return this
+    val outgoing = entry.message.direction == Direction.Outgoing
+    return this.graphicsLayer {
+        val p = progress.value
+        val remaining = 1f - p
+        alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
+        if (outgoing) {
+            transformOrigin = TransformOrigin(1f, 1f)
+            translationY = remaining * 72.dp.toPx()
+            val scale = 0.9f + 0.1f * p
+            scaleX = scale
+            scaleY = scale
+        } else {
+            translationX = -remaining * 32.dp.toPx()
+        }
+    }
+}
+
+/** Status label under a run of outgoing messages. */
+internal fun statusLabel(status: MessageStatus): String? = when (status) {
+    MessageStatus.Received -> null
+    MessageStatus.Sending -> "Sending…"
+    MessageStatus.Sent -> "Sent"
+    MessageStatus.Delivered -> "Delivered"
+    MessageStatus.Failed -> "Not sent · Tap to retry"
+}
+
+/** Opens a system settings page built by [intent]; a phone without that page just gets a log line. */
+private fun openSystemSettings(context: Context, intent: () -> Intent) {
+    try {
+        context.startActivity(intent())
+    } catch (e: ActivityNotFoundException) {
+        Log.w("ConversationScreen", "No settings page for this conversation", e)
+    }
+}

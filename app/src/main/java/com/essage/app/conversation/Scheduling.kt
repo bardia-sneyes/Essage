@@ -1,0 +1,276 @@
+package com.essage.app.conversation
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.component.GlyphType
+import androidx.compose.foundation.background
+import com.essage.app.ui.EssageDialog
+import com.essage.app.ui.dashedBorder
+import com.essage.app.util.TimeFormat
+import com.essage.core.data.ScheduleLogic
+import com.essage.core.data.ScheduledMessage
+import com.essage.core.data.ScheduledState
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.theme.EssageTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+
+/** Pure defaults of the schedule picker. */
+object ScheduleDefaults {
+    /** The time first offered: the top of the hour after next ("in about an hour or two"). */
+    fun suggested(now: LocalDateTime): LocalDateTime = now.truncatedTo(ChronoUnit.HOURS).plusHours(2)
+
+    /** The picker's starting point: an existing time when editing, else [suggested]. */
+    fun initial(existingMillis: Long?, now: LocalDateTime, zone: ZoneId): LocalDateTime =
+        existingMillis?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), zone) } ?: suggested(now)
+}
+
+/**
+ * Date, then time. Material's pickers in Essage colors and square corners. Calls [onPicked]
+ * with an absolute time in the future; past times can't be confirmed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SchedulePickerDialog(
+    title: String,
+    initialMillis: Long?,
+    onDismiss: () -> Unit,
+    onPicked: (Long) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = EssageTheme.colors
+    val zone = remember { ZoneId.systemDefault() }
+    val start = remember(initialMillis) { ScheduleDefaults.initial(initialMillis, LocalDateTime.now(), zone) }
+    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val day = pickedDay
+    if (day == null) {
+        val today = remember { LocalDate.now(zone) }
+        val dateState = rememberDatePickerState(
+            initialSelectedDateMillis = start.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = remember(today) {
+                object : SelectableDates {
+                    // The picker hands over UTC midnights of calendar days.
+                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                        !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isBefore(today)
+
+                    override fun isSelectableYear(year: Int): Boolean = year >= today.year
+                }
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = onDismiss,
+            shape = EssageTheme.shapes.xl,
+            colors = DatePickerDefaults.colors(containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface),
+            confirmButton = {
+                EssageButton(
+                    text = "Next",
+                    enabled = dateState.selectedDateMillis != null,
+                    onClick = { pickedDay = dateState.selectedDateMillis },
+                    modifier = Modifier.padding(end = EssageTheme.spacing.s, bottom = EssageTheme.spacing.s),
+                )
+            },
+            dismissButton = {
+                EssageButton(
+                    text = "Cancel",
+                    style = EssageButtonStyle.Outline,
+                    onClick = onDismiss,
+                    modifier = Modifier.padding(end = EssageTheme.spacing.s, bottom = EssageTheme.spacing.s),
+                )
+            },
+        ) {
+            DatePicker(
+                state = dateState,
+                title = {
+                    Text(
+                        title,
+                        style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
+                        color = colors.contentMuted,
+                        modifier = Modifier.padding(start = 24.dp, top = 16.dp),
+                    )
+                },
+                colors = DatePickerDefaults.colors(
+                    containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface,
+                    selectedDayContainerColor = colors.accent,
+                    selectedDayContentColor = colors.onAccent,
+                    todayDateBorderColor = colors.line,
+                    todayContentColor = colors.content,
+                    selectedYearContainerColor = colors.accent,
+                    selectedYearContentColor = colors.onAccent,
+                ),
+            )
+        }
+    } else {
+        val timeState = rememberTimePickerState(
+            initialHour = start.hour,
+            initialMinute = start.minute,
+            is24Hour = DateFormat.is24HourFormat(context),
+        )
+        val date = Instant.ofEpochMilli(day).atZone(ZoneOffset.UTC).toLocalDate()
+        val millis = ScheduleLogic.toEpochMillis(date.atTime(LocalTime.of(timeState.hour, timeState.minute)), zone)
+        val valid = ScheduleLogic.validate(millis, System.currentTimeMillis())
+        EssageDialog(
+            title = TimeFormat.scheduleLabel(millis, System.currentTimeMillis()),
+            message = if (valid) null else "That time has passed. Pick a later one.",
+            onDismiss = onDismiss,
+            content = {
+                TimePicker(
+                    state = timeState,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = if (colors.isDark) colors.surface else colors.surfaceRaised,
+                        selectorColor = colors.accent,
+                        containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface,
+                        timeSelectorSelectedContainerColor = colors.accent,
+                        timeSelectorSelectedContentColor = colors.onAccent,
+                        timeSelectorUnselectedContainerColor = if (colors.isDark) colors.surface else colors.surfaceRaised,
+                        timeSelectorUnselectedContentColor = colors.content,
+                        periodSelectorSelectedContainerColor = colors.accent,
+                        periodSelectorSelectedContentColor = colors.onAccent,
+                        periodSelectorBorderColor = colors.line,
+                    ),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            },
+        ) {
+            EssageButton(text = "Back", style = EssageButtonStyle.Outline, onClick = { pickedDay = null })
+            EssageButton(
+                text = "Schedule",
+                style = EssageButtonStyle.Accent,
+                enabled = valid,
+                onClick = { onPicked(millis) },
+            )
+        }
+    }
+}
+
+/**
+ * A message waiting for its time: dashed outline instead of a solid slab, with what it does
+ * next and the three things the user can do about it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ScheduledBubble(
+    message: ScheduledMessage,
+    now: Long,
+    onSendNow: () -> Unit,
+    onEditTime: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val type = EssageTheme.typography
+    val problem = message.state == ScheduledState.Failed || message.state == ScheduledState.Missed
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.xs),
+        horizontalAlignment = Alignment.End,
+    ) {
+        Column(Modifier.fillMaxWidth(0.82f), horizontalAlignment = Alignment.End) {
+            Column(
+                Modifier
+                    .background(colors.accent.copy(alpha = if (colors.isDark) 0.10f else 0.06f), EssageTheme.shapes.l)
+                    .dashedBorder(1.5.dp, if (problem) colors.danger else colors.accentText.copy(alpha = 0.6f), radius = 20.dp)
+                    .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
+            ) {
+                if (message.text.isNotEmpty()) Text(message.text, style = type.body)
+                if (message.attachments.isNotEmpty()) {
+                    val n = message.attachments.size
+                    Text(
+                        text = "+ $n " + if (n == 1) "attachment" else "attachments",
+                        style = type.label,
+                        color = colors.contentMuted,
+                    )
+                }
+            }
+            Text(
+                text = scheduledStatus(message, now),
+                style = type.caption.copy(fontFamily = type.fonts.semiBold),
+                color = if (problem) colors.danger else colors.contentMuted,
+                // Sits under a right-aligned bubble, so a wrapped second line hugs the same edge.
+                textAlign = TextAlign.End,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = spacing.xs + spacing.xxs, end = spacing.s),
+            )
+            if (message.state != ScheduledState.Sending) {
+                FlowRow(
+                    modifier = Modifier.padding(top = spacing.s),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.chipGap, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                ) {
+                    Tag(text = "Cancel", onClick = onCancel)
+                    Tag(text = "Edit time", glyph = GlyphType.Clock, onClick = onEditTime)
+                    Tag(text = "Send now", accent = true, glyph = GlyphType.Send, onClick = onSendNow)
+                }
+            }
+        }
+    }
+}
+
+/** The status line of a scheduled message. */
+internal fun scheduledStatus(message: ScheduledMessage, now: Long): String {
+    val time = TimeFormat.scheduleLabel(message.sendAtMillis, now)
+    return when (message.state) {
+        ScheduledState.Pending -> "Scheduled · $time"
+        ScheduledState.Sending -> "Sending…"
+        ScheduledState.Failed -> "Not sent" + (message.error?.let { " · $it" } ?: "")
+        ScheduledState.Missed -> "Missed · was due $time"
+    }
+}
+
+/** One line under the scheduled bubbles when Android may delay their alarm. */
+@Composable
+internal fun ExactAlarmNotice(onAllow: () -> Unit, modifier: Modifier = Modifier) {
+    val spacing = EssageTheme.spacing
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = spacing.xs, top = spacing.xs, bottom = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.m),
+    ) {
+        Text(
+            "Scheduled texts may go out a few minutes late",
+            style = EssageTheme.typography.caption,
+            color = EssageTheme.colors.contentMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Tag(text = "Allow exact", onClick = onAllow)
+    }
+}

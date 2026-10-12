@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of MMS attachments handed to other apps (see SharedFiles), and files the composer
+     makes itself: camera shots, voice notes, contact cards (see CaptureFiles). -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+    <cache-path
+        name="captures"
+        path="captures/" />
+</paths>

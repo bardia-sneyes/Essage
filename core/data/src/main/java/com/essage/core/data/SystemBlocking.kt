@@ -1,0 +1,213 @@
+package com.essage.core.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.database.ContentObserver
+import android.os.Handler
+import android.provider.BlockedNumberContract
+import android.provider.BlockedNumberContract.BlockedNumbers
+import android.util.Log
+import com.essage.core.mms.MmsPdu
+import com.essage.core.mms.NotificationInd
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+
+/** [Blocking] over BlockedNumberContract plus the local fallback table. */
+internal class SystemBlocking(
+    context: Context,
+    private val db: DataDatabase,
+) : Blocking {
+
+    private val context = context.applicationContext
+    private val resolver = this.context.contentResolver
+
+    /** Local list: normalized key -> address as entered. */
+    private val local = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    @Volatile private var loaded = false
+
+    private fun ensureLoaded() {
+        if (loaded) return
+        synchronized(this) {
+            if (loaded) return
+            local.value = db.readableDatabase.query(
+                DataDatabase.Blocked.TABLE,
+                arrayOf(DataDatabase.Blocked.KEY, DataDatabase.Blocked.ADDRESS),
+                null, null, null, null, null,
+            ).use { c ->
+                buildMap {
+                    while (c.moveToNext()) put(c.getString(0), c.getString(1))
+                }
+            }
+            loaded = true
+        }
+    }
+
+    override fun blocked(): Flow<List<String>> {
+        val systemChanges = callbackFlow {
+            val observer = object : ContentObserver(null as Handler?) {
+                override fun onChange(selfChange: Boolean) {
+                    trySend(Unit)
+                }
+            }
+            val registered = try {
+                resolver.registerContentObserver(BlockedNumbers.CONTENT_URI, true, observer)
+                true
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Cannot observe the system block list", e)
+                false
+            }
+            awaitClose { if (registered) resolver.unregisterContentObserver(observer) }
+        }.onStart { emit(Unit) }
+
+        val localChanges = flow {
+            ensureLoaded()
+            emitAll(local)
+        }
+        return combine(systemChanges, localChanges) { _, localMap ->
+            (systemList() + localMap.values).distinctBy { ParticipantKey.normalize(it) }.sorted()
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }
+
+    override suspend fun isBlocked(address: String): Boolean = withContext(Dispatchers.IO) {
+        shouldDrop(address)
+    }
+
+    override suspend fun block(address: String): Boolean = withContext(Dispatchers.IO) {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) return@withContext false
+        if (ParticipantKey.isPhoneNumber(trimmed) && blockInSystem(trimmed)) return@withContext true
+        addLocal(trimmed)
+        true
+    }
+
+    override suspend fun unblock(address: String) = withContext(Dispatchers.IO) {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) return@withContext
+        if (ParticipantKey.isPhoneNumber(trimmed)) {
+            try {
+                BlockedNumberContract.unblock(context, trimmed)
+            } catch (e: RuntimeException) {
+                // SecurityException when not allowed; IllegalArgumentException on odd input.
+                Log.w(TAG, "System unblock failed", e)
+            }
+        }
+        removeLocal(trimmed)
+    }
+
+    override fun isSystemListAvailable(): Boolean = try {
+        BlockedNumberContract.canCurrentUserBlockNumbers(context)
+    } catch (e: RuntimeException) {
+        false
+    }
+
+    override fun shouldDrop(address: String?): Boolean {
+        if (address.isNullOrBlank()) return false
+        ensureLoaded()
+        val key = ParticipantKey.normalize(address)
+        if (key.isNotEmpty() && local.value.containsKey(key)) return true
+        if (!ParticipantKey.isPhoneNumber(address)) return false
+        return try {
+            BlockedNumberContract.isBlocked(context, address)
+        } catch (e: RuntimeException) {
+            // SecurityException before we are the default SMS app; treat as not blocked.
+            false
+        }
+    }
+
+    override fun shouldDropSms(intent: Intent): Boolean {
+        val address = try {
+            android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent)
+                ?.firstNotNullOfOrNull { it?.originatingAddress }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unreadable SMS intent", e)
+            null
+        }
+        return shouldDrop(address)
+    }
+
+    override fun shouldDropMms(intent: Intent): Boolean {
+        val data = intent.getByteArrayExtra(WAP_PUSH_DATA) ?: return false
+        val from = try {
+            (MmsPdu.parse(data) as? NotificationInd)?.from
+        } catch (e: Exception) {
+            // Malformed push: let core:telephony decide what to do with it.
+            null
+        }
+        return shouldDrop(from)
+    }
+
+    // region Backup support
+
+    /** Local-list addresses, for backups (the system list is exported via [blocked]). */
+    internal fun localAddresses(): List<String> {
+        ensureLoaded()
+        return local.value.values.sorted()
+    }
+
+    internal fun systemList(): List<String> = try {
+        resolver.query(
+            BlockedNumbers.CONTENT_URI,
+            arrayOf(BlockedNumbers.COLUMN_ORIGINAL_NUMBER),
+            null, null, null,
+        )?.use { c ->
+            buildList { while (c.moveToNext()) c.getString(0)?.let(::add) }
+        } ?: emptyList()
+    } catch (e: RuntimeException) {
+        emptyList()
+    }
+
+    // endregion
+
+    private fun blockInSystem(address: String): Boolean {
+        if (!isSystemListAvailable()) return false
+        return try {
+            val values = ContentValues().apply { put(BlockedNumbers.COLUMN_ORIGINAL_NUMBER, address) }
+            resolver.insert(BlockedNumbers.CONTENT_URI, values) != null
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "System block failed, keeping it locally", e)
+            false
+        }
+    }
+
+    private fun addLocal(address: String) {
+        ensureLoaded()
+        val key = ParticipantKey.normalize(address)
+        synchronized(this) {
+            val values = ContentValues().apply {
+                put(DataDatabase.Blocked.KEY, key)
+                put(DataDatabase.Blocked.ADDRESS, address)
+                put(DataDatabase.Blocked.CREATED_AT, System.currentTimeMillis())
+            }
+            db.writableDatabase.insertWithOnConflict(
+                DataDatabase.Blocked.TABLE, null, values, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+            )
+            local.value = local.value + (key to address)
+        }
+    }
+
+    private fun removeLocal(address: String) {
+        ensureLoaded()
+        val key = ParticipantKey.normalize(address)
+        synchronized(this) {
+            db.writableDatabase.delete(DataDatabase.Blocked.TABLE, "${DataDatabase.Blocked.KEY} = ?", arrayOf(key))
+            local.value = local.value - key
+        }
+    }
+
+    private companion object {
+        /** Extra of WAP_PUSH_DELIVER holding the PDU. */
+        const val WAP_PUSH_DATA = "data"
+    }
+}

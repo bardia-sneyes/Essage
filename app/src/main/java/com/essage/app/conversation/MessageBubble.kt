@@ -1,0 +1,396 @@
+package com.essage.app.conversation
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.essage.app.attachments.LocationPart
+import com.essage.app.search.SearchText
+import com.essage.app.util.TimeFormat
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.glow
+import com.essage.core.designsystem.component.gradientBorder
+import com.essage.core.designsystem.component.softShadow
+import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.EssageShapes
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.intelligence.Extraction
+import com.essage.core.intelligence.ExtractionType
+import com.essage.core.otp.OtpMatch
+import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.MessageStatus
+
+/**
+ * Outgoing: the brand gradient on the end side, glowing softly. Incoming: a raised surface on
+ * the start side. Bubbles of one run hug each other: the corners where they meet tighten, and
+ * the last bubble of a run keeps one sharper corner toward its sender instead of a tail.
+ * A detected code is highlighted in the text and offered as a Copy chip underneath.
+ * MMS media stacks above the text; group threads name the sender above each incoming run.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun MessageBubble(
+    entry: ConversationEntry.Bubble,
+    /** "SIM 1" etc. by subscription id; empty on single-SIM phones. */
+    simMarkers: Map<Int, String>,
+    now: Long,
+    /** Briefly ringed in the accent: the message a search hit pointed at. */
+    flash: Boolean,
+    /** Search text to mark inside the body. */
+    highlight: String?,
+    onLongPress: () -> Unit,
+    onRetry: () -> Unit,
+    onCopyCode: (String) -> Unit,
+    onOpenAttachment: (Attachment) -> Unit,
+    onDownload: () -> Unit,
+    /** A chip under an incoming message was tapped (copy an amount, track a parcel...). */
+    onChip: (ChipAction) -> Unit = {},
+    /** "Not the code?" next to the Copy chip: pick the right number, or say there is none. */
+    onWrongCode: () -> Unit = {},
+    /** Messages are being picked: taps toggle this one instead of opening or retrying. */
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    /** Shows a small star by the time. */
+    starred: Boolean = false,
+) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val type = EssageTheme.typography
+    val message = entry.message
+    val outgoing = message.direction == Direction.Outgoing
+    val failed = message.status == MessageStatus.Failed
+    val align = if (outgoing) Alignment.End else Alignment.Start
+    val code = entry.code
+
+    val codeStyle = SpanStyle(
+        background = colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.14f),
+        color = colors.accentText,
+        fontFamily = type.fonts.semiBold,
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+    )
+    val match = SpanStyle(
+        background = if (outgoing) colors.onAccent.copy(alpha = 0.16f) else colors.accent.copy(alpha = 0.16f),
+        fontFamily = type.fonts.semiBold,
+        fontWeight = FontWeight.SemiBold,
+    )
+    val body = remember(message.body, code, codeStyle, highlight, match, entry.extractions) {
+        annotate(message.body, code, codeStyle, highlight, match, entry.extractions)
+    }
+    val reduced = EssageTheme.reducedMotion
+    val ring by animateFloatAsState(
+        targetValue = if (flash) 1f else 0f,
+        animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
+        label = "bubbleFlash",
+    )
+    val shape = bubbleShape(outgoing, entry.startsRun, entry.endsRun)
+    val picked by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
+        label = "bubbleSelected",
+    )
+    val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
+    val tint = colors.content
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = if (entry.startsRun) spacing.s else 1.5.dp, bottom = if (entry.showMeta) spacing.xs else 1.5.dp)
+            .drawBehind {
+                if (picked > 0f) {
+                    drawRoundRect(
+                        color = tint.copy(alpha = 0.06f * picked.coerceIn(0f, 1f)),
+                        cornerRadius = CornerRadius(18.dp.toPx()),
+                    )
+                }
+            }
+            // While picking, the bubble sits inside its highlight with room on every side.
+            .padding(if (selectionMode) spacing.s else 0.dp)
+            .then(
+                if (selectionMode) {
+                    Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleSelect,
+                        onLongClick = onLongPress,
+                        onClickLabel = if (selected) "Deselect" else "Select",
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .semantics { if (selectionMode) this.selected = selected },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(
+            visible = selectionMode,
+            enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
+            exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
+        ) {
+            SelectionCheck(selected = selected, modifier = Modifier.padding(end = spacing.m))
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .graphicsLayer {
+                    // A picked bubble settles in a touch, on a spring.
+                    val s = 1f - 0.03f * picked
+                    scaleX = s
+                    scaleY = s
+                },
+            horizontalAlignment = align,
+        ) {
+            Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = align) {
+                if (entry.sender != null) {
+                    Text(
+                        text = entry.sender,
+                        style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                        color = colors.contentMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = spacing.bubbleH, end = spacing.bubbleH, bottom = spacing.xs),
+                    )
+                }
+                val pending = message.pendingDownload
+                if (pending != null) {
+                    PendingMmsBlock(pending = pending, now = now, onDownload = onDownload)
+                }
+                // A failed message retries from any of its parts.
+                val openOrRetry: (Attachment) -> Unit = {
+                    when {
+                        selectionMode -> onToggleSelect()
+                        failed -> onRetry()
+                        else -> onOpenAttachment(it)
+                    }
+                }
+                message.attachments.forEach { attachment ->
+                    if (attachment.isImage) {
+                        ImageThumbnail(
+                            model = attachment.uri,
+                            description = attachment.name ?: "Picture",
+                            onClick = { openOrRetry(attachment) },
+                            onLongClick = onLongPress,
+                            modifier = Modifier.padding(bottom = spacing.xs),
+                        )
+                    } else {
+                        Box(Modifier.padding(bottom = spacing.xs)) {
+                            AttachmentTile(
+                                attachment = attachment,
+                                onClick = { openOrRetry(attachment) },
+                                onLongClick = onLongPress,
+                            )
+                        }
+                    }
+                }
+                // A shared location ("📍 lat,lon <maps link>") gets a small map card above its text.
+                LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
+                val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
+                // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
+                if (hasText || (pending == null && message.attachments.isEmpty())) {
+                    val face = when {
+                        failed -> Modifier
+                            .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
+                            .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
+                        outgoing -> Modifier
+                            .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.14f else 0.08f)
+                            .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
+                        else -> Modifier
+                            .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)
+                            .background(colors.incoming, shape)
+                            .border(1.dp, colors.glassBorder, shape)
+                    }
+                    val ink = if (outgoing && !failed) colors.onAccent else colors.content
+                    ReactionOverlay(entry.reactions, outgoing) {
+                    Box(
+                        Modifier
+                            .then(face)
+                            .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
+                            .clip(shape)
+                            .combinedClickable(
+                                onClick = { if (selectionMode || failed) onRetryOrToggle() },
+                                onLongClick = onLongPress,
+                            )
+                            .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
+                    ) {
+                        Column {
+                            val subject = message.subject
+                            if (!subject.isNullOrBlank()) {
+                                Text(text = subject, style = type.bodyStrong, color = ink)
+                            }
+                            if (message.body.isNotEmpty()) {
+                                Text(text = body, style = type.body, color = ink)
+                            }
+                        }
+                    }
+                    }
+                }
+                if (code != null || entry.chips.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.chipGap, if (outgoing) Alignment.End else Alignment.Start),
+                        verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
+                    ) {
+                        if (code != null) {
+                            Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
+                            Tag(text = "Not the code?", onClick = onWrongCode)
+                        }
+                        entry.chips.forEach { chip ->
+                            Tag(text = chip.label, onClick = { onChip(chip) })
+                        }
+                    }
+                }
+                if (entry.showMeta) {
+                    // Flows: with large text the status drops to its own line whole instead of breaking.
+                    FlowRow(
+                        Modifier.padding(top = spacing.xs + spacing.xxs, start = spacing.s, end = spacing.s),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs + spacing.xxs, if (outgoing) Alignment.End else Alignment.Start),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = TimeFormat.clock(message.dateMillis),
+                            style = type.caption,
+                            color = colors.contentMuted,
+                        )
+                        if (starred) StarMark(Modifier.semantics { contentDescription = "Starred" })
+                        val sim = simMarkers[message.subscriptionId]
+                        if (sim != null) {
+                            Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
+                        }
+                        val status = if (outgoing) statusLabel(message.status) else null
+                        if (status != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (message.status == MessageStatus.Delivered) {
+                                    Glyph(GlyphType.Check, size = 13.dp, color = colors.accentText)
+                                }
+                                Text(
+                                    text = status,
+                                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                                    color = when {
+                                        failed -> colors.danger
+                                        message.status == MessageStatus.Delivered -> colors.accentText
+                                        else -> colors.contentMuted
+                                    },
+                                )
+                            }
+                        }
+                    }
+                } else if (starred) {
+                    StarMark(
+                        Modifier
+                            .padding(top = spacing.xs, start = spacing.s, end = spacing.s)
+                            .semantics { contentDescription = "Starred" },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Outgoing fill: mostly electric-to-violet, with only a hint of magenta at the far corner. */
+private fun outgoingBrush(start: Color, mid: Color, end: Color): Brush =
+    Brush.linearGradient(0f to start, 0.7f to mid, 1f to lerp(mid, end, 0.45f))
+
+/** Corners of a bubble from its place in a run (see [MessageBubble]). Mirrors itself in RTL. */
+private fun bubbleShape(outgoing: Boolean, startsRun: Boolean, endsRun: Boolean): RoundedCornerShape {
+    val round: Dp = EssageShapes.BubbleRadius
+    val join: Dp = EssageShapes.BubbleJoin
+    val sideTop = if (startsRun) round else join
+    val sideBottom = if (endsRun) 8.dp else join
+    return if (outgoing) {
+        RoundedCornerShape(topStart = round, topEnd = sideTop, bottomEnd = sideBottom, bottomStart = round)
+    } else {
+        RoundedCornerShape(topStart = sideTop, topEnd = round, bottomEnd = round, bottomStart = sideBottom)
+    }
+}
+
+private val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+""")
+private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
+
+private fun annotate(
+    text: String,
+    code: OtpMatch?,
+    codeStyle: SpanStyle,
+    search: String?,
+    searchStyle: SpanStyle,
+    extractions: List<Extraction>,
+): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (search != null) {
+        SearchText.ranges(text, search).forEach { addStyle(searchStyle, it.first, it.last + 1) }
+    }
+    val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
+    val linked = ArrayList<IntRange>()
+    urlPattern.findAll(text).forEach { match ->
+        val raw = match.value.trimEnd { it in TRAILING_PUNCTUATION }
+        if (raw.isEmpty()) return@forEach
+        val url = if (raw.startsWith("www.", ignoreCase = true)) "https://$raw" else raw
+        val start = match.range.first
+        addLink(LinkAnnotation.Url(url, linkStyle), start, start + raw.length)
+        linked += start until start + raw.length
+    }
+    // What the extractor found beyond plain URLs: bare domains, e-mail addresses, phone numbers.
+    extractions.forEach { found ->
+        val target = when (found.type) {
+            ExtractionType.Url -> found.value
+            ExtractionType.Email -> "mailto:" + found.value
+            ExtractionType.PhoneNumber -> "tel:" + found.value
+            else -> return@forEach
+        }
+        if (found.start < 0 || found.end > text.length || found.start >= found.end) return@forEach
+        if (linked.any { it.first < found.end && found.start <= it.last }) return@forEach
+        addLink(LinkAnnotation.Url(target, linkStyle), found.start, found.end)
+        linked += found.start until found.end
+    }
+    if (code != null && code.start >= 0 && code.end <= text.length && code.start < code.end) {
+        addStyle(codeStyle, code.start, code.end)
+    }
+}
+

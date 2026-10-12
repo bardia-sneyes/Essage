@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors EssagePalette so the window behind Compose matches before the first frame. -->
+    <color name="essage_window">#FFFBFBFC</color>
+    <color name="essage_ink">#FF08090A</color>
+    <color name="essage_mark">#FFF7F8F8</color>
+</resources>

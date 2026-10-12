@@ -1,0 +1,244 @@
+package com.essage.app.conversation
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.essage.app.attachments.MediaPart
+import com.essage.app.util.ByteSize
+import com.essage.core.designsystem.component.Block
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.Glyph
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.LoadingBar
+import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.PendingMms
+
+/** Pictures in a thread are shown at most this wide/high; tiles for other media match the width. */
+internal val AttachmentWidth = 220.dp
+
+/** A received or sent picture: a softly rounded, cropped square on a hairline. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ImageThumbnail(
+    model: Any,
+    description: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = AttachmentWidth,
+) {
+    val colors = EssageTheme.colors
+    AsyncImage(
+        model = model,
+        contentDescription = description,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(EssageTheme.shapes.l)
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.glassBorder, EssageTheme.shapes.l)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    )
+}
+
+/**
+ * Any part that is not a picture: a playable voice note, a contact chip, a file chip, or for a
+ * video a labelled card; tapping a contact card, file or video opens it in another app.
+ */
+@Composable
+internal fun AttachmentTile(
+    attachment: Attachment,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    MediaPart(
+        attachment = attachment,
+        onOpen = onClick,
+        onLongClick = onLongClick,
+        video = { VideoTile(attachment, onClick, onLongClick) },
+    )
+}
+
+/** A video: a labelled card that opens in another app. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VideoTile(
+    attachment: Attachment,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val spacing = EssageTheme.spacing
+    val kind = kindLabel(attachment.contentType)
+    Block(
+        modifier = Modifier
+            .width(AttachmentWidth)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { contentDescription = "$kind ${attachment.name.orEmpty()}, open" },
+        fill = EssageTheme.colors.surfaceRaised,
+        contentPadding = PaddingValues(spacing.m),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+                Text(
+                    text = kind,
+                    style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
+                    color = EssageTheme.colors.onAccent,
+                    modifier = Modifier
+                        .background(EssageTheme.colors.brand, EssageTheme.shapes.pill)
+                        .padding(horizontal = spacing.s, vertical = spacing.xxs),
+                )
+                Text(
+                    text = "Open",
+                    style = EssageTheme.typography.label,
+                    color = EssageTheme.colors.contentMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Glyph(GlyphType.Share, size = 16.dp, color = EssageTheme.colors.contentMuted)
+            }
+            Text(
+                text = attachment.name ?: attachment.contentType,
+                style = EssageTheme.typography.caption,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** An MMS still on the carrier's server: its size and a way to fetch it. */
+@Composable
+internal fun PendingMmsBlock(
+    pending: PendingMms,
+    now: Long,
+    onDownload: () -> Unit,
+) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val expiresAt = pending.expiresAtMillis
+    val expired = expiresAt != null && expiresAt < now
+    Block(
+        modifier = Modifier.width(AttachmentWidth),
+        fill = colors.incoming,
+        border = colors.glassBorder,
+        shape = EssageTheme.shapes.l,
+        contentPadding = PaddingValues(spacing.cardPadding),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+                Glyph(GlyphType.Image, size = 18.dp, color = colors.contentMuted)
+                Text(
+                    text = "Picture message · ${ByteSize.format(pending.sizeBytes)}",
+                    style = EssageTheme.typography.label,
+                )
+            }
+            when {
+                expired -> Text(
+                    text = "Expired on the carrier's server",
+                    style = EssageTheme.typography.caption,
+                    color = colors.danger,
+                )
+                pending.downloading -> {
+                    Text(
+                        text = "Downloading…",
+                        style = EssageTheme.typography.caption,
+                        color = colors.contentMuted,
+                    )
+                    LoadingBar()
+                }
+                else -> EssageButton(
+                    text = "Download",
+                    onClick = onDownload,
+                    style = EssageButtonStyle.Accent,
+                )
+            }
+        }
+    }
+}
+
+/** A picked picture or video in the composer, with a remove corner. */
+@Composable
+internal fun ComposerAttachment(
+    model: Any,
+    isVideo: Boolean,
+    onRemove: () -> Unit,
+) {
+    val colors = EssageTheme.colors
+    Box(Modifier.size(72.dp)) {
+        if (isVideo) {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(EssageTheme.shapes.m)
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Video", style = EssageTheme.typography.label)
+            }
+        } else {
+            AsyncImage(
+                model = model,
+                contentDescription = "Picked picture",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(EssageTheme.shapes.m)
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(EssageTheme.spacing.xs + EssageTheme.spacing.xxs)
+                .size(24.dp)
+                .background(Color(0xCC0A0A0B), CircleShape)
+                .border(1.dp, Color(0x33FFFFFF), CircleShape)
+                .clip(CircleShape)
+                .clickable(onClick = onRemove)
+                .semantics { contentDescription = "Remove attachment" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(GlyphType.Close, size = 14.dp, color = Color.White)
+        }
+    }
+}
+
+internal fun kindLabel(contentType: String): String {
+    val type = contentType.lowercase()
+    return when {
+        type.startsWith("image/") -> "Image"
+        type.startsWith("video/") -> "Video"
+        type.startsWith("audio/") -> "Audio"
+        type == "text/x-vcard" || type == "text/vcard" -> "Contact"
+        type == "text/x-vcalendar" || type == "text/calendar" -> "Event"
+        else -> "File"
+    }
+}
