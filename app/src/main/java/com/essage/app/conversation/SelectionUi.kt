@@ -71,6 +71,8 @@ internal class SelectionActions(
     val onStar: () -> Unit,
     val onDelete: () -> Unit,
     val onDetails: () -> Unit,
+    /** Quote the one picked message in a reply; null hides it. */
+    val onReply: (() -> Unit)? = null,
 )
 
 /**
@@ -129,6 +131,10 @@ internal fun SelectionTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val size = 42.dp
+            val reply = actions.onReply
+            if (count == 1 && reply != null) {
+                MessageGlyphButton(type = MessageGlyph.Reply, label = "Reply", onClick = reply, size = size, bordered = false)
+            }
             GlyphButton(type = GlyphType.Copy, label = "Copy", onClick = actions.onCopy, size = size, bordered = false)
             MessageGlyphButton(type = MessageGlyph.Forward, label = "Forward", onClick = actions.onForward, size = size, bordered = false)
             GlyphButton(type = GlyphType.Share, label = "Share", onClick = actions.onShare, size = size, bordered = false)

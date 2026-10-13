@@ -60,6 +60,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 
+/** The message a reply quotes: its key, its first words and who wrote it. */
+data class ReplyTarget(val key: String, val snippet: String, val author: String)
+
 data class ConversationHeader(
     val title: String,
     val subtitle: String,
@@ -293,6 +296,29 @@ class ConversationViewModel(
     /** Messages picked by a long-press; empty when not selecting. */
     var selection by mutableStateOf(MessageSelection.None)
         private set
+
+    /** The message the next send answers, quoted above the reply; null for a plain message. */
+    var replyTo by mutableStateOf<ReplyTarget?>(null)
+        private set
+
+    /** Quotes [message] in the next send. */
+    fun replyTo(message: Message) {
+        val snippet = Quotes.snippet(message.body).ifEmpty {
+            if (message.attachments.isNotEmpty()) kindLabel(message.attachments.first().contentType) else return
+        }
+        val header = _header.value
+        val author = when {
+            message.direction == Direction.Outgoing -> "You"
+            else -> header.recipients.firstOrNull { Addresses.same(it.address, message.address) }?.label
+                ?: header.title.takeIf { !header.isGroup }
+                ?: message.address
+        }
+        replyTo = ReplyTarget(ConversationEntries.keyOf(message), snippet, author)
+    }
+
+    fun cancelReply() {
+        replyTo = null
+    }
 
     /** The message whose details sheet is open, with what the provider added (null while loading). */
     var details by mutableStateOf<Pair<Message, MessageDetails?>?>(null)
@@ -570,13 +596,16 @@ class ConversationViewModel(
 
     /** Schedules the current draft and attachments for [sendAtMillis] and clears the composer. */
     fun schedule(sendAtMillis: Long) {
-        val body = draft.trim()
+        val typed = draft.trim()
         val media = attachments
         val addresses = _header.value.addresses
-        if ((body.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
+        if ((typed.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
         val subscription = subscriptionId.value
+        val quoting = replyTo?.takeIf { typed.isNotEmpty() }
+        val body = if (quoting != null) Quotes.compose(quoting.snippet, typed) else typed
         draft = ""
         attachments = emptyList()
+        replyTo = null
         clearStoredDraft()
         viewModelScope.launch {
             try {
@@ -585,8 +614,9 @@ class ConversationViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Schedule failed", e)
-                if (draft.isEmpty()) updateDraft(body)
+                if (draft.isEmpty()) updateDraft(typed)
                 if (attachments.isEmpty()) attachments = media
+                if (replyTo == null) replyTo = quoting
                 _error.value = "Couldn't schedule. ${e.message.orEmpty()}".trim()
             }
         }
@@ -653,14 +683,17 @@ class ConversationViewModel(
     val sendsAsMms: Boolean get() = attachments.isNotEmpty() || _header.value.isGroup
 
     fun send() {
-        val body = draft.trim()
+        val typed = draft.trim()
         val media = attachments
         val addresses = _header.value.addresses
-        if ((body.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
+        if ((typed.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
         val subscription = subscriptionId.value
         val mms = sendsAsMms
+        val quoting = replyTo?.takeIf { typed.isNotEmpty() }
+        val body = if (quoting != null) Quotes.compose(quoting.snippet, typed) else typed
         draft = ""
         attachments = emptyList()
+        replyTo = null
         clearStoredDraft()
         viewModelScope.launch {
             try {
@@ -673,8 +706,9 @@ class ConversationViewModel(
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Send failed", e)
                 // Give the message back so nothing typed or picked is lost.
-                if (draft.isEmpty()) updateDraft(body)
+                if (draft.isEmpty()) updateDraft(typed)
                 if (attachments.isEmpty()) attachments = media
+                if (replyTo == null) replyTo = quoting
                 _error.value = sendError(e)
             }
         }

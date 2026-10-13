@@ -17,7 +17,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +106,10 @@ internal fun MessageBubble(
     onToggleSelect: () -> Unit = {},
     /** Shows a small star by the time. */
     starred: Boolean = false,
+    /** The quote above a reply was tapped: show the message it came from. */
+    onQuoteClick: (String) -> Unit = {},
+    /** Drag the bubble toward the end edge to reply to it; null turns the gesture off. */
+    onSwipeReply: (() -> Unit)? = null,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -123,8 +132,8 @@ internal fun MessageBubble(
         fontFamily = type.fonts.semiBold,
         fontWeight = FontWeight.SemiBold,
     )
-    val body = remember(message.body, code, codeStyle, highlight, match, entry.extractions) {
-        annotate(message.body, code, codeStyle, highlight, match, entry.extractions)
+    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions) {
+        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions)
     }
     val reduced = EssageTheme.reducedMotion
     val ring by animateFloatAsState(
@@ -141,6 +150,7 @@ internal fun MessageBubble(
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
     val tint = colors.content
 
+    SwipeToReply(enabled = onSwipeReply != null && !selectionMode, onReply = { onSwipeReply?.invoke() }) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -233,7 +243,7 @@ internal fun MessageBubble(
                 }
                 // A shared location ("📍 lat,lon <maps link>") gets a small map card above its text.
                 LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
-                val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
+                val hasText = entry.text.isNotEmpty() || !message.subject.isNullOrBlank()
                 // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
                 if (hasText || (pending == null && message.attachments.isEmpty())) {
                     val face = when {
@@ -262,11 +272,25 @@ internal fun MessageBubble(
                             .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
                     ) {
                         Column {
+                            val quote = entry.quote
+                            if (quote != null) {
+                                QuoteBlock(
+                                    quote = quote,
+                                    ink = ink,
+                                    onClick = {
+                                        when {
+                                            selectionMode -> onToggleSelect()
+                                            quote.targetKey != null -> onQuoteClick(quote.targetKey)
+                                        }
+                                    },
+                                    modifier = Modifier.padding(bottom = spacing.xs + spacing.xxs),
+                                )
+                            }
                             val subject = message.subject
                             if (!subject.isNullOrBlank()) {
                                 Text(text = subject, style = type.bodyStrong, color = ink)
                             }
-                            if (message.body.isNotEmpty()) {
+                            if (entry.text.isNotEmpty()) {
                                 Text(text = body, style = type.body, color = ink)
                             }
                         }
@@ -333,6 +357,7 @@ internal fun MessageBubble(
             }
         }
     }
+    }
 }
 
 /** Outgoing fill: mostly electric-to-violet, with only a hint of magenta at the far corner. */
@@ -389,3 +414,47 @@ private fun annotate(
     }
 }
 
+
+/**
+ * The quoted message above a reply: a thin bar, who wrote it, and its first words. Taps jump to
+ * the message when it is still in the thread.
+ */
+@Composable
+private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val type = EssageTheme.typography
+    val spacing = EssageTheme.spacing
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(ink.copy(alpha = 0.08f), shape)
+            .then(if (quote.targetKey != null) Modifier.clickable(onClickLabel = "Show the original", onClick = onClick) else Modifier)
+            .height(IntrinsicSize.Min)
+            .padding(end = spacing.s),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(ink.copy(alpha = 0.55f)),
+        )
+        Column(Modifier.padding(start = spacing.s, top = spacing.xs, bottom = spacing.xs)) {
+            if (quote.author != null) {
+                Text(
+                    text = quote.author,
+                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                    color = ink.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = quote.text,
+                style = type.label,
+                color = ink.copy(alpha = 0.72f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

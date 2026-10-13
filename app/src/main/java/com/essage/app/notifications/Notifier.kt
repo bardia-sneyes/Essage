@@ -1,5 +1,6 @@
 package com.essage.app.notifications
 
+import com.essage.app.conversation.Quotes
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -74,10 +75,14 @@ class Notifier(private val context: Context) {
         conversations.publish(threadId, label, address)
     }
 
-    private fun previewText(sms: IncomingSms): String = when {
-        sms.attachmentCount == 0 -> sms.body
-        sms.body.isBlank() -> if (sms.attachmentCount == 1) "Attachment" else "${sms.attachmentCount} attachments"
-        else -> "${sms.body} (+${sms.attachmentCount})"
+    private fun previewText(sms: IncomingSms): String {
+        // A reply's quote line is for the thread; the notification shows what was said.
+        val body = Quotes.parse(sms.body)?.reply ?: sms.body
+        return when {
+            sms.attachmentCount == 0 -> body
+            body.isBlank() -> if (sms.attachmentCount == 1) "Attachment" else "${sms.attachmentCount} attachments"
+            else -> "$body (+${sms.attachmentCount})"
+        }
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */

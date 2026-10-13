@@ -1,5 +1,6 @@
 package com.essage.app.inbox
 
+import com.essage.app.conversation.Quotes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -280,7 +281,8 @@ internal fun ConversationRow(
                         remember(draft, draftLabel) { draftPreview(draft, draftLabel) }
                     } else {
                         remember(conversation.snippet) {
-                            AnnotatedString(ReactionParser.preview(conversation.snippet) ?: conversation.snippet.ifBlank { "Attachment" })
+                            val snippet = Quotes.parse(conversation.snippet)?.reply ?: conversation.snippet
+                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { "Attachment" })
                         }
                     },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),

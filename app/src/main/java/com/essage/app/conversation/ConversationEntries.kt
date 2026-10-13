@@ -35,12 +35,22 @@ sealed interface ConversationEntry {
         val endsRun: Boolean = true,
         /** Reactions other people (or you) left on this message, folded in from tapback texts. */
         val reactions: List<ReactionParser.Chip> = emptyList(),
+        /** A reply to an earlier message: what it quotes, shown above [text]. */
+        val quote: Quote? = null,
+        /** What the bubble shows: the body, less its quote line. */
+        val text: String = message.body,
     ) : ConversationEntry {
         override val key: String get() = ConversationEntries.keyOf(message)
     }
 }
 
+/** The message a reply answers: its quoted words, who wrote it, and its key when it is still here. */
+data class Quote(val text: String, val author: String?, val targetKey: String?)
+
 object ConversationEntries {
+    /** How far back a quote looks for the message it came from. */
+    private const val QUOTE_LOOKBACK = 300
+
     /** Stable list key of a message; SMS and MMS ids overlap, so the kind is part of it. */
     fun keyOf(message: Message): String = (if (message.isMms) "mms-" else "sms-") + message.id
 
@@ -75,7 +85,26 @@ object ConversationEntries {
         val reactionsOf = { message: Message -> byMessage[message].orEmpty() }
         val out = ArrayList<ConversationEntry>(shown.size + 8)
         var lastDay = Long.MIN_VALUE
-        shown.forEachIndexed { index, message ->
+        shown.forEachIndexed { index, rawMessage ->
+            val parsed = Quotes.parse(rawMessage.body)
+            // The quote line is folded away: codes and links are looked for in the reply alone.
+            val message = if (parsed == null) rawMessage else rawMessage.copy(body = parsed.reply)
+            val quote = parsed?.let { p ->
+                val target = (index - 1 downTo maxOf(0, index - QUOTE_LOOKBACK)).asSequence()
+                    .map { shown[it] }
+                    .firstOrNull { Quotes.quotes(p.quote, it.body) }
+                Quote(
+                    text = p.quote,
+                    author = target?.let { t ->
+                        when {
+                            t.direction == Direction.Outgoing -> "You"
+                            senderLabel != null -> senderLabel(t.address)
+                            else -> null
+                        }
+                    },
+                    targetKey = target?.let(::keyOf),
+                )
+            }
             val day = TimeFormat.epochDay(message.dateMillis, zone)
             if (day != lastDay) {
                 out += ConversationEntry.Day(message.dateMillis, day)
@@ -111,7 +140,19 @@ object ConversationEntries {
                 emptyList()
             }
             val actions = if (chips != null && found.isNotEmpty()) chips(message, found) else emptyList()
-            out += ConversationEntry.Bubble(message, code, showMeta, sender, found, actions, startsRun, endsRun, reactionsOf(message))
+            out += ConversationEntry.Bubble(
+                message = rawMessage,
+                code = code,
+                showMeta = showMeta,
+                sender = sender,
+                extractions = found,
+                chips = actions,
+                startsRun = startsRun,
+                endsRun = endsRun,
+                reactions = reactionsOf(rawMessage),
+                quote = quote,
+                text = message.body,
+            )
         }
         return out
     }

@@ -25,6 +25,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.essage.app.ui.MessageGlyph
+import com.essage.app.ui.MessageGlyphIcon
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Backdrop
 import com.essage.core.designsystem.component.EmptyState
@@ -351,6 +361,7 @@ fun ConversationScreen(
                 starredKeys = starredKeys,
                 attachSheetOpen = attach.sheetOpen,
                 recording = attach.recording,
+                replyTo = viewModel.replyTo,
             ),
             listState = listState,
             snackbar = snackbar,
@@ -425,7 +436,29 @@ fun ConversationScreen(
                         viewModel.clearSelection()
                         if (message != null) viewModel.showDetails(message)
                     },
+                    onReply = {
+                        val message = viewModel.selectedMessages().singleOrNull()
+                        viewModel.clearSelection()
+                        if (message != null) viewModel.replyTo(message)
+                    },
                 ),
+                onReplyTo = { message ->
+                    haptics.confirm()
+                    viewModel.replyTo(message)
+                },
+                onCancelReply = viewModel::cancelReply,
+                onJumpTo = { key ->
+                    val list = entries.orEmpty()
+                    val index = list.indexOfFirst { it.key == key }
+                    if (index >= 0) {
+                        scope.launch {
+                            listState.animateScrollToItem((index + trailingRows - 2).coerceAtLeast(0))
+                            flashKey = key
+                        }
+                    } else {
+                        scope.launch { snackbar.show("That message isn't here anymore") }
+                    }
+                },
                 onRetry = viewModel::retry,
                 onWrongCode = { entry -> pickingCode = entry },
                 onCopyCode = { code ->
@@ -648,6 +681,8 @@ internal data class ConversationViewState(
     val attachSheetOpen: Boolean = false,
     /** A voice note being recorded: the composer shows its time and level. */
     val recording: VoiceRecording? = null,
+    /** The message the next send replies to, shown over the composer. */
+    val replyTo: ReplyTarget? = null,
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
@@ -685,6 +720,11 @@ internal class ConversationActions(
     val onVoiceStart: (() -> Unit)? = null,
     val onVoiceFinish: () -> Unit = {},
     val onVoiceCancel: () -> Unit = {},
+    /** Reply to this message (a swipe on its bubble); null turns the gesture off. */
+    val onReplyTo: ((Message) -> Unit)? = null,
+    val onCancelReply: () -> Unit = {},
+    /** Scroll to the message with this key and flash it (a tapped quote). */
+    val onJumpTo: (String) -> Unit = {},
 )
 
 /**
@@ -820,6 +860,8 @@ internal fun ConversationContent(
                                 selected = entry.key in state.selection,
                                 onToggleSelect = { actions.onToggleSelect(entry.message) },
                                 starred = entry.key in state.starredKeys,
+                                onQuoteClick = actions.onJumpTo,
+                                onSwipeReply = actions.onReplyTo?.let { reply -> { reply(entry.message) } },
                             )
                         }
                     }
@@ -916,6 +958,8 @@ internal fun ConversationContent(
                 onSchedule = actions.onSchedule,
                 replies = state.replies,
                 onReply = actions.onReply,
+                replyTo = state.replyTo,
+                onCancelReply = actions.onCancelReply,
                 backdrop = backdrop,
                 recording = state.recording,
                 onVoiceStart = actions.onVoiceStart,
@@ -977,6 +1021,8 @@ private fun Composer(
     replies: List<String>,
     onReply: (String) -> Unit,
     backdrop: Backdrop,
+    replyTo: ReplyTarget? = null,
+    onCancelReply: () -> Unit = {},
     recording: VoiceRecording? = null,
     /** Hold on the mic; null keeps Send in its place. */
     onVoiceStart: (() -> Unit)? = null,
@@ -984,6 +1030,17 @@ private fun Composer(
     onVoiceCancel: () -> Unit = {},
 ) {
     var slide by remember { mutableFloatStateOf(0f) }
+    val focus = remember { FocusRequester() }
+    // Picking a message to reply to puts the cursor in the composer.
+    LaunchedEffect(replyTo?.key) {
+        if (replyTo != null) {
+            try {
+                focus.requestFocus()
+            } catch (e: IllegalStateException) {
+                // The field isn't laid out (a voice note is recording); nothing to focus.
+            }
+        }
+    }
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
     val count = remember(draft) { SmsCounter.count(draft) }
@@ -1004,7 +1061,23 @@ private fun Composer(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        if (replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
+        AnimatedVisibility(
+            visible = replyTo != null,
+            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeIn(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
+            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeOut(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
+        ) {
+            // Keeps showing the last target while it slides away.
+            var shown by remember { mutableStateOf(replyTo) }
+            if (replyTo != null) shown = replyTo
+            shown?.let { target ->
+                ReplyPreview(
+                    target = target,
+                    onCancel = onCancelReply,
+                    modifier = Modifier.padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                )
+            }
+        }
+        if (replyTo == null && replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1078,6 +1151,7 @@ private fun Composer(
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
                             modifier = Modifier
+                                .focusRequester(focus)
                                 .fillMaxWidth()
                                 .heightIn(max = 160.dp),
                         )
@@ -1257,5 +1331,42 @@ private fun openSystemSettings(context: Context, intent: () -> Intent) {
         context.startActivity(intent())
     } catch (e: ActivityNotFoundException) {
         Log.w("ConversationScreen", "No settings page for this conversation", e)
+    }
+}
+
+/** Over the composer while replying: who wrote the message, its first words, and a way out. */
+@Composable
+private fun ReplyPreview(target: ReplyTarget, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val type = EssageTheme.typography
+    val spacing = EssageTheme.spacing
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .glass(shape, colors)
+            .padding(start = spacing.m, end = spacing.xs, top = spacing.xs, bottom = spacing.xs)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
+        MessageGlyphIcon(MessageGlyph.Reply, size = 16.dp, color = colors.contentMuted)
+        Column(Modifier.weight(1f).padding(vertical = spacing.xs)) {
+            Text(
+                text = "Replying to ${target.author}",
+                style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = target.snippet,
+                style = type.label,
+                color = colors.contentMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        GlyphButton(type = GlyphType.Close, label = "Cancel reply", onClick = onCancel, size = 36.dp, bordered = false)
     }
 }
