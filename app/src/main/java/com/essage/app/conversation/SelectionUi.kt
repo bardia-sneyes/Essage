@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import com.essage.core.designsystem.component.glass
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +74,8 @@ internal class SelectionActions(
     val onStar: () -> Unit,
     val onDelete: () -> Unit,
     val onDetails: () -> Unit,
+    /** Quote the one picked message in a reply; null hides it. */
+    val onReply: (() -> Unit)? = null,
 )
 
 /**
@@ -95,7 +100,7 @@ internal fun SelectionTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s),
     ) {
-        GlyphButton(type = GlyphType.Close, label = "Done selecting", onClick = actions.onClose)
+        GlyphButton(type = GlyphType.Close, label = stringResource(R.string.conv_done_selecting), onClick = actions.onClose)
         AnimatedContent(
             targetState = count,
             transitionSpec = {
@@ -129,19 +134,23 @@ internal fun SelectionTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val size = 42.dp
-            GlyphButton(type = GlyphType.Copy, label = "Copy", onClick = actions.onCopy, size = size, bordered = false)
-            MessageGlyphButton(type = MessageGlyph.Forward, label = "Forward", onClick = actions.onForward, size = size, bordered = false)
-            GlyphButton(type = GlyphType.Share, label = "Share", onClick = actions.onShare, size = size, bordered = false)
+            val reply = actions.onReply
+            if (count == 1 && reply != null) {
+                MessageGlyphButton(type = MessageGlyph.Reply, label = stringResource(R.string.conv_reply), onClick = reply, size = size, bordered = false)
+            }
+            GlyphButton(type = GlyphType.Copy, label = stringResource(R.string.conv_copy), onClick = actions.onCopy, size = size, bordered = false)
+            MessageGlyphButton(type = MessageGlyph.Forward, label = stringResource(R.string.conv_forward), onClick = actions.onForward, size = size, bordered = false)
+            GlyphButton(type = GlyphType.Share, label = stringResource(R.string.conv_share), onClick = actions.onShare, size = size, bordered = false)
             MessageGlyphButton(
                 type = if (allStarred) MessageGlyph.StarFilled else MessageGlyph.Star,
-                label = if (allStarred) "Unstar" else "Star",
+                label = stringResource(if (allStarred) R.string.conv_unstar else R.string.conv_star),
                 onClick = actions.onStar,
                 size = size,
                 bordered = false,
             )
-            GlyphButton(type = GlyphType.Trash, label = "Delete", onClick = actions.onDelete, size = size, bordered = false)
+            GlyphButton(type = GlyphType.Trash, label = stringResource(R.string.conv_delete), onClick = actions.onDelete, size = size, bordered = false)
             if (count == 1) {
-                MessageGlyphButton(type = MessageGlyph.Info, label = "Details", onClick = actions.onDetails, size = size, bordered = false)
+                MessageGlyphButton(type = MessageGlyph.Info, label = stringResource(R.string.conv_details), onClick = actions.onDetails, size = size, bordered = false)
             }
         }
     }
@@ -229,9 +238,9 @@ internal fun SelectionCheck(selected: Boolean, modifier: Modifier = Modifier) {
 @Composable
 internal fun DeleteMessagesDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
-        title = if (count == 1) "Delete message?" else "Delete $count messages?",
-        message = if (count == 1) "It's removed from this phone." else "They're removed from this phone.",
-        confirmLabel = "Delete",
+        title = if (count == 1) stringResource(R.string.conv_delete_one_title) else pluralStringResource(R.plurals.conv_delete_many_title, count, count),
+        message = stringResource(if (count == 1) R.string.conv_delete_one_message else R.string.conv_delete_many_message),
+        confirmLabel = stringResource(R.string.conv_delete),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     )
@@ -292,7 +301,7 @@ internal fun MessageDetailsCard(rows: List<DetailRow>, preview: String?, loading
                     .size(width = 36.dp, height = 4.dp)
                     .background(colors.line, RoundedCornerShape(50)),
             )
-            Text("Message details", style = type.title, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.conv_message_details), style = type.title, modifier = Modifier.semantics { heading() })
             if (!preview.isNullOrBlank()) {
                 Text(
                     text = preview,
@@ -340,7 +349,7 @@ internal fun MessageDetailsCard(rows: List<DetailRow>, preview: String?, loading
                 }
                 if (loading) {
                     Text(
-                        "Reading details…",
+                        stringResource(R.string.conv_reading_details),
                         style = type.caption,
                         color = colors.contentMuted,
                         modifier = Modifier.padding(vertical = spacing.s),

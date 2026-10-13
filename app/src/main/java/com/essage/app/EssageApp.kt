@@ -1,5 +1,7 @@
 package com.essage.app
 
+import com.essage.app.util.AppText
+import com.essage.app.linkpreview.LinkPreviews
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -15,6 +17,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.essage.app.agents.ActiveAgentChat
 import com.essage.app.agents.AgentLinkService
 import com.essage.app.agents.AgentNotifier
+import com.essage.app.lock.AppLock
+import com.essage.app.widget.EssageWidget
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import com.essage.app.notifications.Notifier
 import com.essage.core.agents.Agent
 import com.essage.core.agents.AgentEvents
@@ -22,7 +28,10 @@ import com.essage.core.agents.AgentHub
 import com.essage.core.agents.AgentMessage
 import com.essage.core.agents.AgentStore
 import com.essage.core.agents.KeystoreSecretBox
+import com.essage.app.cleanup.MessageCleanup
 import com.essage.app.otp.CodeCleanup
+import com.essage.app.settings.CodeAutoDelete
+import com.essage.app.settings.OldMessagesAutoDelete
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
@@ -43,11 +52,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Process-wide singletons, wired by hand. */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class EssageApp : Application() {
     val telephony: Telephony by lazy { Telephony.create(this) }
     val settings: SettingsStore by lazy { SettingsStore(this) }
-    val notifier: Notifier by lazy { Notifier(this) }
+    val notifier: Notifier by lazy { Notifier(this) { settings.current.notificationPreview } }
     val incomingHandler: IncomingMessageHandler by lazy { IncomingMessageHandler(this) }
+
+    /** Cards under links in threads (Settings > Messages > Link previews). */
+    val linkPreviews: LinkPreviews by lazy { LinkPreviews(this, { settings.current.linkPreviews }, appScope) }
+
+    /** Fingerprint, face or screen lock in front of Essage (Settings > Privacy). */
+    val lock: AppLock by lazy { AppLock({ settings.current }) }
 
     /** Pins, archive, mutes, blocked senders, scheduled messages and backup. */
     val data: EssageData by lazy { EssageData.create(this) }
@@ -68,7 +84,12 @@ class EssageApp : Application() {
             snapshot = InboxSnapshot(File(noBackupFilesDir, "inbox.json")),
             canRead = ::canReadMessages,
             canReadContacts = { granted(Manifest.permission.READ_CONTACTS) },
-        )
+        ).also { source ->
+            // The widget follows the inbox: read, new, deleted or moved threads.
+            appScope.launch {
+                source.lists.filterNotNull().debounce(WIDGET_DEBOUNCE_MILLIS).collect { EssageWidget.refresh(this@EssageApp) }
+            }
+        }
     }
 
     /** Essage may read the message store (it is the SMS app, or was granted READ_SMS). */
@@ -104,22 +125,29 @@ class EssageApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppText.install(this)
         notifier.createChannels()
         agentNotifier.createChannels()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
+                    lock.onForeground()
                     inForeground = true
+                    sweepSpam()
                     syncAgentListening()
                     appScope.launch { syncAgentService() }
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
+                    lock.onBackground()
                     inForeground = false
                     syncAgentListening()
                 }
             },
         )
+        appScope.launch {
+            settings.settings.map { it.appLock }.distinctUntilChanged().collect { lock.onSettingChanged(it) }
+        }
         // Turning "Stay connected" on or off, or adding the first Claude Code agent, takes effect at once.
         appScope.launch {
             settings.settings.map { it.agentsInBackground }.distinctUntilChanged().collect { syncAgentService() }
@@ -129,10 +157,11 @@ class EssageApp : Application() {
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
-        // Auto-delete old codes: re-arm the alarm and sweep once at start and whenever the setting changes.
+        // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and
+        // whenever either setting changes.
         appScope.launch {
-            settings.settings.map { it.otpAutoDelete }.distinctUntilChanged().collect { setting ->
-                CodeCleanup.schedule(this@EssageApp, setting)
+            settings.settings.map { it.otpAutoDelete to it.oldMessagesAutoDelete }.distinctUntilChanged().collect { (codes, old) ->
+                CodeCleanup.schedule(this@EssageApp, enabled = codes != CodeAutoDelete.Off || old != OldMessagesAutoDelete.Off)
                 try {
                     CodeCleanup.run(this@EssageApp)
                 } catch (e: Exception) {
@@ -140,11 +169,27 @@ class EssageApp : Application() {
                 }
             }
         }
+        // A new "Delete spam" age applies at once (the sweep also runs each time Essage opens).
+        appScope.launch {
+            settings.settings.map { it.spamAutoDelete }.distinctUntilChanged().collect { if (inForeground) sweepSpam() }
+        }
         // Keep the telephony layer's options in step with the user's settings.
         appScope.launch {
             settings.settings.collect { current ->
                 telephony.options.deliveryReports = current.deliveryReports
                 telephony.options.autoDownloadMms = current.autoDownloadMms
+            }
+        }
+    }
+
+    /** Deletes old spam, on screen only: it needs the sorted inbox, which a receiver never starts. */
+    private fun sweepSpam() {
+        appScope.launch {
+            try {
+                MessageCleanup.deleteSpam(this@EssageApp)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w("EssageApp", "Spam cleanup failed", e)
             }
         }
     }
@@ -179,3 +224,6 @@ class EssageApp : Application() {
 }
 
 val Context.essageApp: EssageApp get() = applicationContext as EssageApp
+
+/** A burst of inbox changes redraws the widget once. */
+private const val WIDGET_DEBOUNCE_MILLIS = 1_500L

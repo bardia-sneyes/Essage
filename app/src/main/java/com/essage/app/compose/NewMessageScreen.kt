@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -85,7 +87,7 @@ internal fun NewMessageContent(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
 
-    LargeTitleScaffold(title = "New message", onBack = onBack, imeAware = true) { stagger ->
+    LargeTitleScaffold(title = stringResource(R.string.media_new_message), onBack = onBack, imeAware = true) { stagger ->
         item(key = "to", contentType = "to") {
             Row(
                 with(stagger) { Modifier.enter("to", 1) }
@@ -98,7 +100,7 @@ internal fun NewMessageContent(
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 Text(
-                    "To",
+                    stringResource(R.string.media_new_to),
                     style = EssageTheme.typography.label.copy(
                         fontFamily = EssageTheme.typography.fonts.semiBold,
                         fontWeight = FontWeight.SemiBold,
@@ -108,7 +110,7 @@ internal fun NewMessageContent(
                 EssageTextField(
                     value = state.query,
                     onValueChange = onQueryChange,
-                    placeholder = if (state.picked.isEmpty()) "Name or number" else "Add someone",
+                    placeholder = stringResource(if (state.picked.isEmpty()) R.string.media_new_name_or_number else R.string.media_new_add_someone),
                     shape = EssageTheme.shapes.pill,
                     framed = false,
                     modifier = Modifier
@@ -130,17 +132,18 @@ internal fun NewMessageContent(
                         verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         state.picked.forEach { recipient ->
+                            val removeLabel = stringResource(R.string.media_new_remove, recipient.label)
                             Tag(
                                 text = recipient.label,
                                 selected = true,
                                 glyph = GlyphType.Close,
                                 onClick = { onRemove(recipient.address) },
-                                modifier = Modifier.semantics { contentDescription = "Remove ${recipient.label}" },
+                                modifier = Modifier.semantics { contentDescription = removeLabel },
                             )
                         }
                     }
                     EssageButton(
-                        text = if (state.picked.size > 1) "Start group · ${state.picked.size}" else "Open thread",
+                        text = if (state.picked.size > 1) stringResource(R.string.media_new_start_group, state.picked.size) else stringResource(R.string.media_new_open_thread),
                         onClick = onOpenPicked,
                         style = EssageButtonStyle.Accent,
                         enabled = !state.opening,
@@ -153,8 +156,8 @@ internal fun NewMessageContent(
             item(key = "direct", contentType = "direct") {
                 GroupCard(gutter.padding(top = spacing.l).animateItem()) {
                     PickRow(
-                        title = "Text $number",
-                        subtitle = "New number",
+                        title = stringResource(R.string.media_new_text_number, number),
+                        subtitle = stringResource(R.string.media_new_number),
                         accent = true,
                         onClick = { onChoose(number, number) },
                         onAdd = { onAdd(number, number) },
@@ -165,7 +168,7 @@ internal fun NewMessageContent(
         if (state.recents.isNotEmpty()) {
             item(key = "recents", contentType = "list") {
                 Column(with(stagger) { Modifier.enter("recents", 2) }.then(gutter)) {
-                    CardLabel("Recent", glyph = GlyphType.Clock, trailing = state.recents.size.toString())
+                    CardLabel(stringResource(R.string.media_new_recent), glyph = GlyphType.Clock, trailing = state.recents.size.toString())
                     GroupCard {
                         state.recents.forEachIndexed { index, recipient ->
                             PickRow(
@@ -183,7 +186,7 @@ internal fun NewMessageContent(
         if (state.contacts.isNotEmpty()) {
             item(key = "contacts", contentType = "list") {
                 Column(with(stagger) { Modifier.enter("contacts", 3) }.then(gutter)) {
-                    CardLabel("Contacts", trailing = state.contacts.size.toString())
+                    CardLabel(stringResource(R.string.media_new_contacts), trailing = state.contacts.size.toString())
                     GroupCard {
                         state.contacts.forEachIndexed { index, contact ->
                             PickRow(
@@ -200,7 +203,7 @@ internal fun NewMessageContent(
         } else if (!state.contactsAllowed) {
             item(key = "contacts-off") {
                 NoticeCard(
-                    text = "Allow contacts in system settings to search by name.",
+                    text = stringResource(R.string.media_new_contacts_off),
                     glyph = GlyphType.Search,
                     modifier = gutter.padding(top = spacing.l),
                 )
@@ -226,6 +229,6 @@ private fun PickRow(
         dividerInset = 72.dp,
         subtitleMaxLines = 1,
         leading = { Monogram(name = if (accent) "#" else title, accent = accent, size = 44.dp) },
-        trailing = { GlyphButton(type = GlyphType.Plus, label = "Add $title to the group", onClick = onAdd, size = 40.dp) },
+        trailing = { GlyphButton(type = GlyphType.Plus, label = stringResource(R.string.media_new_add_to_group, title), onClick = onAdd, size = 40.dp) },
     )
 }

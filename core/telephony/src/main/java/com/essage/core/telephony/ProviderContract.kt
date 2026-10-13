@@ -21,6 +21,7 @@ internal object SmsColumns {
     const val PROTOCOL = "protocol"
     const val SERVICE_CENTER = "service_center"
     const val REPLY_PATH_PRESENT = "reply_path_present"
+    const val LOCKED = "locked"
 }
 
 internal object SmsType {
@@ -40,6 +41,7 @@ internal object SmsStatus {
 }
 
 internal object MmsColumns {
+    const val LOCKED = "locked"
     const val ID = "_id"
     const val THREAD_ID = "thread_id"
     const val DATE = "date"
@@ -160,4 +162,26 @@ internal object ProviderUris {
     fun mmsParts(messageId: Long) = "content://mms/$messageId/part"
 
     fun mmsMessage(messageId: Long) = "content://mms/$messageId"
+}
+
+/** The WHERE clause of a bulk clean-up; ids are numbers, so they are written inline. Pure. */
+internal object CleanupSelection {
+    fun build(
+        dateColumn: String,
+        cutoff: Long,
+        lockedColumn: String,
+        idColumn: String,
+        threadColumn: String,
+        onlyThreads: Collection<Long>?,
+        keepThreads: Collection<Long>,
+        keepIds: Collection<Long>,
+        extra: String? = null,
+    ): String = buildString {
+        append(dateColumn).append(" < ").append(cutoff)
+        append(" AND ").append(lockedColumn).append(" = 0")
+        if (extra != null) append(" AND (").append(extra).append(')')
+        if (onlyThreads != null) append(" AND ").append(threadColumn).append(" IN (").append(onlyThreads.joinToString(",")).append(')')
+        if (keepThreads.isNotEmpty()) append(" AND ").append(threadColumn).append(" NOT IN (").append(keepThreads.joinToString(",")).append(')')
+        if (keepIds.isNotEmpty()) append(" AND ").append(idColumn).append(" NOT IN (").append(keepIds.joinToString(",")).append(')')
+    }
 }

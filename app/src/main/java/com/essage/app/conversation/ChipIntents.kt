@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.core.net.toUri
+import com.essage.app.R
 import com.essage.app.util.copyPlain
 
 /** Where a chip action ended up, for the screen's snackbar. */
@@ -47,7 +48,7 @@ fun performChip(context: Context, action: ChipAction): ChipOutcome {
             is ChipAction.Copy -> action.text
         }
         copyPlain(context, text, label = "text")
-        ChipOutcome.NoApp("No app for that. Copied instead.")
+        ChipOutcome.NoApp(context.getString(R.string.conv_chip_no_app))
     }
 }
 

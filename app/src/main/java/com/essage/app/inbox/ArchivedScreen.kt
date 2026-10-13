@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageSnackbarHost
@@ -98,14 +101,15 @@ internal fun ArchivedContent(
         if (state.loading) emptyMap() else state.archived.take(EssageMotion.STAGGER_LIMIT).mapIndexed { i, it -> it.threadId to i }.toMap()
     }
     val played = remember { HashSet<Long>() }
+    val unarchiveLabel = stringResource(R.string.inbox_unarchive)
+    val deleteLabel = stringResource(R.string.inbox_delete)
 
     LargeTitleScaffold(
-        title = "Archived",
+        title = stringResource(R.string.inbox_archived_title),
         subtitle = when {
             state.loading -> null
-            count == 0 -> "Nothing tucked away"
-            count == 1 -> "1 conversation"
-            else -> "$count conversations"
+            count == 0 -> stringResource(R.string.inbox_archived_subtitle_empty)
+            else -> pluralStringResource(R.plurals.inbox_conversations, count, count)
         },
         onBack = onBack,
         overlay = { EssageSnackbarHost(state = snackbar) },
@@ -114,8 +118,8 @@ internal fun ArchivedContent(
             state.loading -> item(key = "loading") { SkeletonRows() }
             state.archived.isEmpty() -> item(key = "empty") {
                 EmptyState(
-                    title = "Nothing archived",
-                    detail = "Swipe a thread in the inbox to tuck it away here",
+                    title = stringResource(R.string.inbox_archived_empty_title),
+                    detail = stringResource(R.string.inbox_archived_empty_detail),
                     glyph = GlyphType.Archive,
                     modifier = Modifier.padding(top = EssageTheme.spacing.xl),
                 )
@@ -130,7 +134,7 @@ internal fun ArchivedContent(
                     onLongPress = onLongPress,
                     startAction = { item ->
                         SwipeAction(
-                            label = "Unarchive",
+                            label = unarchiveLabel,
                             glyph = GlyphType.Archive,
                             tone = SwipeTone.Accent,
                             dismisses = true,
@@ -139,7 +143,7 @@ internal fun ArchivedContent(
                     },
                     endAction = { item ->
                         SwipeAction(
-                            label = "Delete",
+                            label = deleteLabel,
                             glyph = GlyphType.Trash,
                             tone = SwipeTone.Danger,
                             dismisses = true,

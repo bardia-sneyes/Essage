@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings screen -->
+    <string name="set_title">تنظیمات</string>
+    <string name="set_lock_turn_on">روشن کردن قفل برنامه</string>
+    <string name="set_lock_turn_off">خاموش کردن قفل برنامه</string>
+    <string name="set_delete_old_title">پیام‌های قدیمی‌تر از %1$s حذف شوند؟</string>
+    <string name="set_delete_old_message">Essage همین حالا آن‌ها را از این گوشی پاک می‌کند و از این به بعد هم پاک خواهد کرد. پیام‌های ستاره‌دار و گفت‌وگوهای سنجاق‌شده می‌مانند.</string>
+    <string name="set_delete">حذف</string>
+
+    <string name="set_section_appearance">ظاهر</string>
+    <string name="set_theme">پوسته</string>
+    <string name="set_theme_detail">مطابق سیستم، یا Essage همیشه روشن یا تیره</string>
+    <string name="set_text_size">اندازهٔ متن</string>
+    <string name="set_text_size_detail">علاوه بر اندازهٔ قلم گوشی، در همه جای Essage</string>
+    <string name="set_language">زبان</string>
+    <string name="set_language_detail">زبان خود Essage، مستقل از زبان گوشی</string>
+
+    <string name="set_section_codes">کدهای یک‌بارمصرف</string>
+    <string name="set_overlay_notice">پنجرهٔ کد به مجوز «نمایش روی برنامه‌های دیگر» نیاز دارد. تا وقتی اجازه ندهید، کدها به‌صورت اعلان می‌رسند.</string>
+    <string name="set_allow_popup">اجازه دادن</string>
+    <string name="set_code_popup">پنجرهٔ کد</string>
+    <string name="set_code_popup_detail">کد را همان لحظه که می‌رسد روی هر برنامه‌ای نشان بده</string>
+    <string name="set_auto_copy">کپی خودکار کدها</string>
+    <string name="set_auto_copy_detail">هر کد تازه را در بریده‌دان بگذار، پنهان از پیش‌نمایش آن</string>
+    <string name="set_hide_codes_lock">پنهان کردن کدها در صفحهٔ قفل</string>
+    <string name="set_hide_codes_lock_detail">تا قفل گوشی را باز نکنید، اعلان فقط فرستنده را نشان می‌دهد</string>
+    <string name="set_clear_clipboard">پاک کردن بریده‌دان پس از کپی</string>
+    <string name="set_clear_clipboard_detail">اگر کد هنوز آخرین چیزی باشد که کپی کرده‌اید، پاکش می‌کند</string>
+    <string name="set_delete_old_codes">حذف کدهای قدیمی</string>
+    <string name="set_delete_old_codes_detail">پیام‌های کد را وقتی به این قدمت برسند از گوشی پاک می‌کند</string>
+    <string name="set_codes_out_of_inbox">کدها در صندوق ورودی نباشند</string>
+    <string name="set_codes_out_of_inbox_detail">گفت‌وگوهای کد از «همه» بیرون می‌روند ولی در «کدها» می‌مانند</string>
+    <string name="set_test_popup">آزمایش پنجره</string>
+    <string name="set_test_popup_detail">همین حالا یک کد نمونه نشان بده</string>
+
+    <string name="set_section_messages">پیام‌ها</string>
+    <string name="set_delivery_reports">گزارش تحویل</string>
+    <string name="set_delivery_reports_detail">از اپراتور بخواه تحویل هر پیامک و ام‌ام‌اس را تأیید کند</string>
+    <string name="set_auto_download_mms">دانلود خودکار ام‌ام‌اس</string>
+    <string name="set_auto_download_mms_detail">عکس‌ها و پیام‌های گروهی را به‌محض رسیدن دریافت کن</string>
+    <string name="set_link_previews">پیش‌نمایش پیوند</string>
+    <string name="set_link_previews_detail">کارتی با عنوان و تصویر صفحه زیر پیوند. هرگز برای هرزنامه.</string>
+    <string name="set_starred">پیام‌های ستاره‌دار</string>
+    <string name="set_starred_detail">پیام‌هایی که ستاره زده‌اید تا دم دستتان باشند</string>
+    <string name="set_default_sim">سیم‌کارت پیش‌فرض</string>
+    <string name="set_default_sim_detail">برای گفت‌وگوهای تازه. پاسخ‌ها روی همان سیم‌کارتی می‌مانند که گفت‌وگو از آن استفاده می‌کند.</string>
+
+    <string name="set_section_agents">عامل‌ها</string>
+    <string name="set_your_agents">عامل‌های شما</string>
+    <string name="set_your_agents_detail">گفت‌وگو با عامل‌ها روی رایانه‌های خودتان، از طریق Tailscale</string>
+
+    <string name="set_section_lock">قفل و اعلان‌ها</string>
+    <string name="set_app_lock">قفل برنامه</string>
+    <string name="set_app_lock_detail">اثر انگشت، چهره یا قفل صفحه برای باز کردن Essage. کدها همچنان نمایش داده می‌شوند.</string>
+    <string name="set_app_lock_needs_screen_lock">اول برای گوشی‌تان قفل صفحه تنظیم کنید</string>
+    <string name="set_lock_again">قفل دوباره پس از</string>
+    <string name="set_lock_again_detail">چه مدت Essage می‌تواند بسته بماند تا دوباره قفل شود</string>
+    <string name="set_notification_text">متن پیام در اعلان‌ها</string>
+    <string name="set_notification_text_detail">متن پنهان تا وقتی Essage را باز کنید «پیام جدید» نوشته می‌شود</string>
+
+    <string name="set_section_cleanup">پاک‌سازی</string>
+    <string name="set_delete_spam">حذف هرزنامه</string>
+    <string name="set_delete_spam_detail">پیام‌های هرزنامه را وقتی به این قدمت برسند پاک می‌کند</string>
+    <string name="set_delete_old_messages">حذف پیام‌های قدیمی</string>
+    <string name="set_delete_old_messages_detail">هر پیامی که از این قدیمی‌تر باشد. پیام‌های ستاره‌دار و گفت‌وگوهای سنجاق‌شده می‌مانند.</string>
+
+    <string name="set_section_privacy">حریم خصوصی و زمان‌بندی</string>
+    <string name="set_blocked_numbers">شماره‌های مسدود</string>
+    <string name="set_blocked_numbers_detail">فرستنده‌هایی که پیامشان هرگز به شما نمی‌رسد</string>
+    <string name="set_spam_filters">فیلترهای هرزنامه</string>
+    <string name="set_spam_filters_detail">فهرست‌هایی که تعیین می‌کنند چه چیزی هرزنامه است</string>
+    <string name="set_scheduled_messages">پیام‌های زمان‌بندی‌شده</string>
+    <string name="set_scheduled_messages_detail">پیام‌هایی که منتظر ارسال‌اند</string>
+
+    <string name="set_section_backup">پشتیبان‌گیری و بازیابی</string>
+
+    <string name="set_section_default">برنامهٔ پیش‌فرض</string>
+    <string name="set_is_default">Essage برنامهٔ پیامک شماست</string>
+    <string name="set_is_default_detail">پیامک‌هایتان را می‌فرستد و دریافت می‌کند</string>
+    <string name="set_not_default">Essage برنامهٔ پیامک شما نیست</string>
+    <string name="set_not_default_detail">فعلاً برنامهٔ دیگری پیامک‌هایتان را مدیریت می‌کند</string>
+    <string name="set_tag_default">پیش‌فرض</string>
+    <string name="set_tag_not_default">پیش‌فرض نیست</string>
+    <string name="set_make_default">تنظیم به‌عنوان پیش‌فرض</string>
+    <string name="set_version">Essage %1$s</string>
+
+    <!-- Setting choices -->
+    <string name="set_option_system">سیستم</string>
+    <string name="set_option_off">خاموش</string>
+    <string name="set_option_on">روشن</string>
+    <string name="set_theme_light">روشن</string>
+    <string name="set_theme_dark">تیره</string>
+    <string name="set_size_small">کوچک</string>
+    <string name="set_size_default">پیش‌فرض</string>
+    <string name="set_size_large">بزرگ</string>
+    <plurals name="set_minutes">
+        <item quantity="one">%d دقیقه</item>
+        <item quantity="other">%d دقیقه</item>
+    </plurals>
+    <plurals name="set_hours">
+        <item quantity="one">%d ساعت</item>
+        <item quantity="other">%d ساعت</item>
+    </plurals>
+    <plurals name="set_days">
+        <item quantity="one">%d روز</item>
+        <item quantity="other">%d روز</item>
+    </plurals>
+    <plurals name="set_months">
+        <item quantity="one">%d ماه</item>
+        <item quantity="other">%d ماه</item>
+    </plurals>
+    <plurals name="set_years">
+        <item quantity="one">%d سال</item>
+        <item quantity="other">%d سال</item>
+    </plurals>
+    <string name="set_lock_right_away">بلافاصله</string>
+    <string name="set_preview_show">نمایش</string>
+    <string name="set_preview_hide_lock">پنهان در صفحهٔ قفل</string>
+    <string name="set_preview_always_hide">همیشه پنهان</string>
+    <string name="set_wifi_only">فقط با وای‌فای</string>
+
+    <!-- Text size preview bubbles -->
+    <string name="set_preview_incoming">شام ساعت هشت؟ میز گوشه را رزرو کردم.</string>
+    <string name="set_preview_outgoing">عالیه، می‌بینمت.</string>
+
+    <!-- Backup -->
+    <string name="set_backup_intro">همهٔ پیامک‌ها و ام‌ام‌اس‌ها، سنجاق‌ها، بی‌صداها و شماره‌های مسدود، در یک فایل که نزد خودتان می‌ماند.</string>
+    <string name="set_backup_include_media">شامل رسانه‌های ام‌ام‌اس</string>
+    <string name="set_backup_include_media_detail">عکس‌ها و ویدیوها هم؛ فایل خیلی بزرگ‌تر می‌شود</string>
+    <string name="set_backup_export">خروجی گرفتن</string>
+    <string name="set_backup_import">وارد کردن</string>
+    <string name="set_backup_exporting">در حال خروجی گرفتن %1$s</string>
+    <string name="set_backup_importing">در حال وارد کردن %1$s</string>
+    <string name="set_backup_stop">توقف</string>
+    <string name="set_backup_failed_tag">ناموفق</string>
+    <string name="set_backup_done">انجام شد</string>
+    <string name="set_ok">باشه</string>
+    <plurals name="set_backup_texts">
+        <item quantity="one">%d پیامک</item>
+        <item quantity="other">%d پیامک</item>
+    </plurals>
+    <plurals name="set_backup_mms">
+        <item quantity="one">%d ام‌ام‌اس</item>
+        <item quantity="other">%d ام‌ام‌اس</item>
+    </plurals>
+    <string name="set_backup_saved">%1$s ذخیره شد</string>
+    <string name="set_backup_saved_with_mms">%1$s و %2$s ذخیره شد</string>
+    <plurals name="set_backup_restored">
+        <item quantity="one">%d پیام بازیابی شد</item>
+        <item quantity="other">%d پیام بازیابی شد</item>
+    </plurals>
+    <string name="set_backup_already_here">%1$d از قبل موجود</string>
+    <plurals name="set_backup_settings">
+        <item quantity="one">%d تنظیم</item>
+        <item quantity="other">%d تنظیم</item>
+    </plurals>
+    <string name="set_backup_failed_count">%1$d ناموفق</string>
+    <string name="set_backup_not_default">برای بازیابی، Essage باید برنامهٔ پیامک پیش‌فرض شما باشد</string>
+    <string name="set_backup_bad_format">این فایل پشتیبان Essage نیست، یا با نسخهٔ جدیدتری ساخته شده (%1$s)</string>
+    <string name="set_backup_cant_open">باز کردن این فایل ممکن نشد</string>
+    <string name="set_backup_no_permission">اجازهٔ خواندن یا نوشتن این فایل وجود ندارد</string>
+    <string name="set_backup_cant_write">نوشتن فایل پشتیبان ممکن نشد</string>
+    <string name="set_backup_cant_read">خواندن فایل پشتیبان ممکن نشد</string>
+    <string name="set_backup_export_failed">خروجی گرفتن ناموفق بود</string>
+    <string name="set_backup_import_failed">وارد کردن ناموفق بود</string>
+    <string name="set_backup_counting">در حال شمارش…</string>
+    <string name="set_backup_cancelled">لغو شد</string>
+
+    <!-- Blocked -->
+    <string name="set_blocked_title">مسدودشده‌ها</string>
+    <string name="set_blocked_subtitle">پیام‌های این فرستنده‌ها پیش از ذخیره شدن کنار گذاشته می‌شوند</string>
+    <string name="set_sender_placeholder">شماره یا نام فرستنده</string>
+    <string name="set_block">مسدود کردن</string>
+    <string name="set_blocked_no_system_list">فهرست مسدودی گوشی در دسترس نیست، پس فقط Essage این‌ها را اعمال می‌کند.</string>
+    <string name="set_blocked_empty_title">کسی مسدود نشده</string>
+    <string name="set_blocked_empty_detail">فرستنده را از همین‌جا یا از منوی گفت‌وگو مسدود کنید</string>
+    <string name="set_blocked_senders">فرستنده‌های مسدود</string>
+    <string name="set_unblock">رفع مسدودی</string>
+    <string name="set_couldnt_block">مسدود کردن %1$s ممکن نشد</string>
+    <string name="set_blocked_done">%1$s مسدود شد</string>
+    <string name="set_couldnt_unblock">رفع مسدودی %1$s ممکن نشد</string>
+
+    <!-- Scheduled -->
+    <string name="set_sched_title">زمان‌بندی‌شده</string>
+    <string name="set_sched_cancel">لغو پیام</string>
+    <string name="set_sched_open">باز کردن گفت‌وگو</string>
+    <string name="set_sched_edit_time">تغییر زمان</string>
+    <string name="set_sched_send_now">ارسال همین حالا</string>
+    <string name="set_sched_too_late">دیر شده: در حال ارسال است</string>
+    <string name="set_sched_move_title">جابه‌جا کردن پیام زمان‌بندی‌شده</string>
+    <string name="set_sched_nothing_waiting">چیزی در انتظار نیست</string>
+    <plurals name="set_sched_waiting">
+        <item quantity="one">%d پیام در انتظار ارسال</item>
+        <item quantity="other">%d پیام در انتظار ارسال</item>
+    </plurals>
+    <string name="set_sched_empty_title">هیچ پیامی زمان‌بندی نشده</string>
+    <string name="set_sched_empty_detail">در گفت‌وگو، دکمهٔ ارسال را نگه دارید تا بعداً فرستاده شود</string>
+    <string name="set_sched_exact_notice">تا وقتی اجازهٔ هشدار دقیق ندهید، پیام‌های زمان‌بندی‌شده ممکن است چند دقیقه دیرتر ارسال شوند.</string>
+    <string name="set_sched_allow_exact">اجازهٔ هشدار دقیق</string>
+    <string name="set_sched_queue">صف</string>
+    <string name="set_sched_sending">در حال ارسال…</string>
+    <string name="set_sched_not_sent">ارسال نشد</string>
+    <string name="set_sched_missed">جا ماند</string>
+    <string name="set_attachment">پیوست</string>
+
+    <!-- Spam filters -->
+    <string name="set_spam_couldnt_add_word">افزودن «%1$s» ممکن نشد</string>
+    <string name="set_spam_couldnt_remove_word">حذف «%1$s» ممکن نشد</string>
+    <string name="set_spam_removed_word">«%1$s» حذف شد</string>
+    <string name="set_undo">واگرد</string>
+    <string name="set_spam_couldnt_restore">بازگرداندن پیش‌فرض‌ها ممکن نشد</string>
+    <string name="set_spam_defaults_listed">همهٔ پیش‌فرض‌ها از قبل در فهرست هستند</string>
+    <string name="set_spam_restored_words">%1$d واژهٔ پیش‌فرض بازگردانده شد</string>
+    <string name="set_spam_not_sender">این شماره یا نام فرستنده نیست</string>
+    <string name="set_spam_couldnt_add">افزودن %1$s ممکن نشد</string>
+    <string name="set_spam_couldnt_remove">حذف %1$s ممکن نشد</string>
+    <string name="set_spam_removed">%1$s حذف شد</string>
+    <string name="set_spam_notify">اعلان برای هرزنامه</string>
+    <string name="set_spam_notify_detail">خاموش: هرزنامه بدون صدا و بنر می‌رسد</string>
+    <string name="set_spam_explainer">هرزنامه بی‌صدا به زبانهٔ هرزنامه می‌رود. چیزی مسدود یا حذف نمی‌شود و همه‌چیز روی همین گوشی می‌ماند.</string>
+    <string name="set_spam_words">واژه‌ها و عبارت‌ها</string>
+    <string name="set_spam_word_placeholder">واژه یا عبارت</string>
+    <string name="set_spam_word_hint">واژه‌های کامل، بدون توجه به بزرگی و کوچکی حروف. شکل‌های فارسی و عربی حروف یکی حساب می‌شوند.</string>
+    <string name="set_spam_no_words">هنوز واژه‌ای نیست. پیام‌ها همچنان با قاعده‌های داخلی بررسی می‌شوند.</string>
+    <string name="set_spam_remove_cd">حذف %1$s</string>
+    <string name="set_spam_tap_hint">برای حذف یک واژه رویش بزنید. واژه‌های خودتان پررنگ شده‌اند.</string>
+    <string name="set_spam_defaults_removed">%1$d واژهٔ پیش‌فرض حذف شده.</string>
+    <string name="set_spam_restore_defaults">بازگرداندن پیش‌فرض‌ها</string>
+    <string name="set_spam_senders">فرستنده‌های هرزنامه</string>
+    <string name="set_spam_prefix_placeholder">شروع با، مثلاً ‎+98990</string>
+    <string name="set_spam_exact">فرستندهٔ دقیق</string>
+    <string name="set_spam_starts_with">شروع با</string>
+    <string name="set_spam_senders_empty">فرستندهٔ هرزنامه‌ای نیست. «گزارش هرزنامه» در یک گفت‌وگو فرستنده‌اش را این‌جا اضافه می‌کند.</string>
+    <string name="set_spam_never">هرگز هرزنامه نیست</string>
+    <string name="set_spam_allowed_hint">پیام‌های این فرستنده‌ها هرگز هرزنامه شناخته نمی‌شوند، نه با قاعده‌ها و نه با واژه‌های شما.</string>
+    <string name="set_spam_allowed_empty">هنوز کسی نیست. «هرزنامه نیست» در یک گفت‌وگو فرستنده‌اش را این‌جا اضافه می‌کند.</string>
+    <string name="set_spam_prefix_row">هر فرستنده‌ای که با %1$s شروع شود</string>
+    <string name="set_spam_exact_row">فقط همین فرستنده</string>
+    <string name="set_remove">حذف</string>
+    <string name="set_add">افزودن</string>
+    <plurals name="set_spam_entries">
+        <item quantity="one">%d مورد</item>
+        <item quantity="other">%d مورد</item>
+    </plurals>
+
+    <!-- App lock -->
+    <string name="set_lock_unlock_prompt">باز کردن قفل Essage</string>
+    <string name="set_lock_title">Essage قفل است</string>
+    <string name="set_lock_body">برای باز کردن پیام‌هایتان از اثر انگشت، چهره یا قفل صفحه استفاده کنید.</string>
+    <string name="set_lock_unlock">باز کردن قفل</string>
+
+    <!-- Onboarding -->
+    <string name="set_onb_setup">راه‌اندازی</string>
+    <string name="set_onb_one_step">۱ مرحله</string>
+    <string name="set_onb_title">Essage را برنامهٔ پیام‌رسان خود کنید</string>
+    <string name="set_onb_body">اندروید فقط به برنامهٔ پیامک پیش‌فرض اجازهٔ دریافت و ارسال پیامک می‌دهد. پیام‌های فعلی‌تان همان‌جا که هستند می‌مانند.</string>
+    <string name="set_onb_not_offered">پیشنهاد نشد؟ تنظیمات برنامه‌های پیش‌فرض را باز کنید</string>
+    <string name="set_onb_sms">دریافت و ارسال پیامک</string>
+    <string name="set_onb_sms_detail">پیامک و ام‌ام‌اس، همراه با همهٔ گفت‌وگوهایی که از قبل دارید</string>
+    <string name="set_onb_codes">کدهای یک‌بارمصرف، فوری</string>
+    <string name="set_onb_codes_detail">کد همان لحظه که می‌رسد ظاهر می‌شود، آمادهٔ کپی</string>
+    <string name="set_onb_private">چیزی از گوشی بیرون نمی‌رود</string>
+    <string name="set_onb_private_detail">دسته‌بندی، خلاصه‌ها و جست‌وجو همه روی خود دستگاه انجام می‌شوند</string>
+
+    <!-- Home screen widget -->
+    <plurals name="set_widget_unread">
+        <item quantity="one">%d خوانده‌نشده</item>
+        <item quantity="other">%d خوانده‌نشده</item>
+    </plurals>
+    <string name="set_widget_empty">هنوز پیامی نیست</string>
+    <string name="set_widget_caught_up">همه را خوانده‌اید</string>
+    <string name="set_copy">کپی</string>
+    <string name="set_unknown">ناشناس</string>
+
+    <!-- Link previews -->
+    <string name="set_open_link">باز کردن پیوند</string>
+</resources>

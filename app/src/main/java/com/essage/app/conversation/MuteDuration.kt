@@ -24,21 +24,24 @@ enum class MuteDuration(val label: String, val millis: Long?) {
     companion object {
         /**
          * The header line of a muted thread: "Muted", "Muted until 17:30" today, else with the
-         * weekday ("Muted until Tue 09:00"). Null when not muted at [nowMillis].
+         * weekday ("Muted until Tue 09:00"). Null when not muted at [nowMillis]. The screen passes
+         * [muted] and [mutedUntil] in the app language; the defaults are English.
          */
         fun describe(
             untilMillis: Long?,
             nowMillis: Long,
             zone: ZoneId = ZoneId.systemDefault(),
             locale: Locale = Locale.getDefault(),
+            muted: String = "Muted",
+            mutedUntil: (String) -> String = { "Muted until $it" },
         ): String? {
             if (untilMillis == null || untilMillis <= nowMillis) return null
-            if (untilMillis == MUTED_FOREVER) return "Muted"
+            if (untilMillis == MUTED_FOREVER) return muted
             val end = Instant.ofEpochMilli(untilMillis).atZone(zone)
             val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(today, end.toLocalDate())
             val pattern = if (days == 0L) "HH:mm" else "EEE HH:mm"
-            return "Muted until " + DateTimeFormatter.ofPattern(pattern, locale).format(end)
+            return mutedUntil(DateTimeFormatter.ofPattern(pattern, locale).format(end))
         }
     }
 }

@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings screen -->
+    <string name="set_title">Settings</string>
+    <string name="set_lock_turn_on">Turn on app lock</string>
+    <string name="set_lock_turn_off">Turn off app lock</string>
+    <string name="set_delete_old_title">Delete messages older than %1$s?</string>
+    <string name="set_delete_old_message">Essage removes them from this phone now and keeps doing so. Starred messages and pinned conversations stay.</string>
+    <string name="set_delete">Delete</string>
+
+    <string name="set_section_appearance">Appearance</string>
+    <string name="set_theme">Theme</string>
+    <string name="set_theme_detail">Follow the system, or keep Essage light or dark</string>
+    <string name="set_text_size">Text size</string>
+    <string name="set_text_size_detail">On top of your phone\'s font size, everywhere in Essage</string>
+    <string name="set_language">Language</string>
+    <string name="set_language_detail">Essage\'s own language, whatever the phone uses</string>
+
+    <string name="set_section_codes">One-time codes</string>
+    <string name="set_overlay_notice">The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.</string>
+    <string name="set_allow_popup">Allow popup</string>
+    <string name="set_code_popup">Code popup</string>
+    <string name="set_code_popup_detail">Show the code on top of any app the moment it arrives</string>
+    <string name="set_auto_copy">Auto-copy codes</string>
+    <string name="set_auto_copy_detail">Put every new code on the clipboard, hidden from its preview</string>
+    <string name="set_hide_codes_lock">Hide codes on lock screen</string>
+    <string name="set_hide_codes_lock_detail">The notification shows only the sender until you unlock</string>
+    <string name="set_clear_clipboard">Clear clipboard after copying</string>
+    <string name="set_clear_clipboard_detail">Wipes the code, if it is still the last thing you copied</string>
+    <string name="set_delete_old_codes">Delete old codes</string>
+    <string name="set_delete_old_codes_detail">Removes code messages from your phone once they are this old</string>
+    <string name="set_codes_out_of_inbox">Keep codes out of the inbox</string>
+    <string name="set_codes_out_of_inbox_detail">Code threads leave All but stay under Codes</string>
+    <string name="set_test_popup">Test popup</string>
+    <string name="set_test_popup_detail">Show a sample code now</string>
+
+    <string name="set_section_messages">Messages</string>
+    <string name="set_delivery_reports">Delivery reports</string>
+    <string name="set_delivery_reports_detail">Ask the carrier to confirm each text and MMS was delivered</string>
+    <string name="set_auto_download_mms">Auto-download MMS</string>
+    <string name="set_auto_download_mms_detail">Fetch pictures and group messages as soon as they arrive</string>
+    <string name="set_link_previews">Link previews</string>
+    <string name="set_link_previews_detail">A card with the page\'s title and picture under a link. Never for spam.</string>
+    <string name="set_starred">Starred messages</string>
+    <string name="set_starred_detail">Texts you starred to keep at hand</string>
+    <string name="set_default_sim">Default SIM</string>
+    <string name="set_default_sim_detail">For new threads. Replies stay on the SIM the thread already uses.</string>
+
+    <string name="set_section_agents">Agents</string>
+    <string name="set_your_agents">Your agents</string>
+    <string name="set_your_agents_detail">Chat with agents on your own computers, over Tailscale</string>
+
+    <string name="set_section_lock">Lock &amp; notifications</string>
+    <string name="set_app_lock">App lock</string>
+    <string name="set_app_lock_detail">Fingerprint, face or screen lock to open Essage. Codes still pop up.</string>
+    <string name="set_app_lock_needs_screen_lock">Set a screen lock on your phone first</string>
+    <string name="set_lock_again">Lock again after</string>
+    <string name="set_lock_again_detail">How long Essage can be away before it asks again</string>
+    <string name="set_notification_text">Message text in notifications</string>
+    <string name="set_notification_text_detail">Hidden text reads “New message” until you open Essage</string>
+
+    <string name="set_section_cleanup">Clean up</string>
+    <string name="set_delete_spam">Delete spam</string>
+    <string name="set_delete_spam_detail">Removes texts judged spam once they are this old</string>
+    <string name="set_delete_old_messages">Delete old messages</string>
+    <string name="set_delete_old_messages_detail">Every message older than this. Starred messages and pinned conversations stay.</string>
+
+    <string name="set_section_privacy">Privacy &amp; later</string>
+    <string name="set_blocked_numbers">Blocked numbers</string>
+    <string name="set_blocked_numbers_detail">Senders whose texts never reach you</string>
+    <string name="set_spam_filters">Spam filters</string>
+    <string name="set_spam_filters_detail">Lists that decide what counts as spam</string>
+    <string name="set_scheduled_messages">Scheduled messages</string>
+    <string name="set_scheduled_messages_detail">Texts waiting to go out</string>
+
+    <string name="set_section_backup">Backup &amp; restore</string>
+
+    <string name="set_section_default">Default app</string>
+    <string name="set_is_default">Essage is your SMS app</string>
+    <string name="set_is_default_detail">It sends and receives your texts</string>
+    <string name="set_not_default">Essage isn\'t your SMS app</string>
+    <string name="set_not_default_detail">Another app handles your texts for now</string>
+    <string name="set_tag_default">Default</string>
+    <string name="set_tag_not_default">Not default</string>
+    <string name="set_make_default">Set as default</string>
+    <string name="set_version">Essage %1$s</string>
+
+    <!-- Setting choices -->
+    <string name="set_option_system">System</string>
+    <string name="set_option_off">Off</string>
+    <string name="set_option_on">On</string>
+    <string name="set_theme_light">Light</string>
+    <string name="set_theme_dark">Dark</string>
+    <string name="set_size_small">Small</string>
+    <string name="set_size_default">Default</string>
+    <string name="set_size_large">Large</string>
+    <plurals name="set_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="set_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="set_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="set_months">
+        <item quantity="one">%d month</item>
+        <item quantity="other">%d months</item>
+    </plurals>
+    <plurals name="set_years">
+        <item quantity="one">%d year</item>
+        <item quantity="other">%d years</item>
+    </plurals>
+    <string name="set_lock_right_away">Right away</string>
+    <string name="set_preview_show">Show</string>
+    <string name="set_preview_hide_lock">Hide on lock screen</string>
+    <string name="set_preview_always_hide">Always hide</string>
+    <string name="set_wifi_only">Wi-Fi only</string>
+
+    <!-- Text size preview bubbles -->
+    <string name="set_preview_incoming">Dinner at eight? I booked the corner table.</string>
+    <string name="set_preview_outgoing">Perfect, see you there.</string>
+
+    <!-- Backup -->
+    <string name="set_backup_intro">Every text and MMS, pins, mutes and blocked numbers, in one file you keep.</string>
+    <string name="set_backup_include_media">Include MMS media</string>
+    <string name="set_backup_include_media_detail">Pictures and video too; the file gets much bigger</string>
+    <string name="set_backup_export">Export</string>
+    <string name="set_backup_import">Import</string>
+    <string name="set_backup_exporting">Exporting %1$s</string>
+    <string name="set_backup_importing">Importing %1$s</string>
+    <string name="set_backup_stop">Stop</string>
+    <string name="set_backup_failed_tag">Failed</string>
+    <string name="set_backup_done">Done</string>
+    <string name="set_ok">OK</string>
+    <plurals name="set_backup_texts">
+        <item quantity="one">%d text</item>
+        <item quantity="other">%d texts</item>
+    </plurals>
+    <plurals name="set_backup_mms">
+        <item quantity="one">%d MMS</item>
+        <item quantity="other">%d MMS</item>
+    </plurals>
+    <string name="set_backup_saved">Saved %1$s</string>
+    <string name="set_backup_saved_with_mms">Saved %1$s and %2$s</string>
+    <plurals name="set_backup_restored">
+        <item quantity="one">Restored %d message</item>
+        <item quantity="other">Restored %d messages</item>
+    </plurals>
+    <string name="set_backup_already_here">%1$d already here</string>
+    <plurals name="set_backup_settings">
+        <item quantity="one">%d setting</item>
+        <item quantity="other">%d settings</item>
+    </plurals>
+    <string name="set_backup_failed_count">%1$d failed</string>
+    <string name="set_backup_not_default">Restoring needs Essage to be your default SMS app</string>
+    <string name="set_backup_bad_format">Not an Essage backup, or made by a newer version (%1$s)</string>
+    <string name="set_backup_cant_open">Couldn\'t open that file</string>
+    <string name="set_backup_no_permission">No permission to read or write that file</string>
+    <string name="set_backup_cant_write">Couldn\'t write the backup</string>
+    <string name="set_backup_cant_read">Couldn\'t read the backup</string>
+    <string name="set_backup_export_failed">Export failed</string>
+    <string name="set_backup_import_failed">Import failed</string>
+    <string name="set_backup_counting">Counting…</string>
+    <string name="set_backup_cancelled">Cancelled</string>
+
+    <!-- Blocked -->
+    <string name="set_blocked_title">Blocked</string>
+    <string name="set_blocked_subtitle">Texts from these senders are dropped before they\'re stored</string>
+    <string name="set_sender_placeholder">Number or sender name</string>
+    <string name="set_block">Block</string>
+    <string name="set_blocked_no_system_list">The phone\'s block list isn\'t available, so only Essage enforces these.</string>
+    <string name="set_blocked_empty_title">Nobody is blocked</string>
+    <string name="set_blocked_empty_detail">Block a sender here or from a conversation\'s menu</string>
+    <string name="set_blocked_senders">Blocked senders</string>
+    <string name="set_unblock">Unblock</string>
+    <string name="set_couldnt_block">Couldn\'t block %1$s</string>
+    <string name="set_blocked_done">Blocked %1$s</string>
+    <string name="set_couldnt_unblock">Couldn\'t unblock %1$s</string>
+
+    <!-- Scheduled -->
+    <string name="set_sched_title">Scheduled</string>
+    <string name="set_sched_cancel">Cancel message</string>
+    <string name="set_sched_open">Open thread</string>
+    <string name="set_sched_edit_time">Edit time</string>
+    <string name="set_sched_send_now">Send now</string>
+    <string name="set_sched_too_late">Too late: it is being sent</string>
+    <string name="set_sched_move_title">Move scheduled message</string>
+    <string name="set_sched_nothing_waiting">Nothing waiting</string>
+    <plurals name="set_sched_waiting">
+        <item quantity="one">%d message waiting to go out</item>
+        <item quantity="other">%d messages waiting to go out</item>
+    </plurals>
+    <string name="set_sched_empty_title">Nothing scheduled</string>
+    <string name="set_sched_empty_detail">Long-press Send in a conversation to send later</string>
+    <string name="set_sched_exact_notice">Scheduled texts may go out a few minutes late until you allow exact alarms.</string>
+    <string name="set_sched_allow_exact">Allow exact alarms</string>
+    <string name="set_sched_queue">Queue</string>
+    <string name="set_sched_sending">Sending…</string>
+    <string name="set_sched_not_sent">Not sent</string>
+    <string name="set_sched_missed">Missed</string>
+    <string name="set_attachment">Attachment</string>
+
+    <!-- Spam filters -->
+    <string name="set_spam_couldnt_add_word">Couldn\'t add “%1$s”</string>
+    <string name="set_spam_couldnt_remove_word">Couldn\'t remove “%1$s”</string>
+    <string name="set_spam_removed_word">Removed “%1$s”</string>
+    <string name="set_undo">Undo</string>
+    <string name="set_spam_couldnt_restore">Couldn\'t restore the defaults</string>
+    <string name="set_spam_defaults_listed">All defaults are already listed</string>
+    <string name="set_spam_restored_words">Restored %1$d default words</string>
+    <string name="set_spam_not_sender">That isn\'t a number or sender name</string>
+    <string name="set_spam_couldnt_add">Couldn\'t add %1$s</string>
+    <string name="set_spam_couldnt_remove">Couldn\'t remove %1$s</string>
+    <string name="set_spam_removed">Removed %1$s</string>
+    <string name="set_spam_notify">Notify for spam</string>
+    <string name="set_spam_notify_detail">Off: spam arrives without a sound or a banner</string>
+    <string name="set_spam_explainer">Spam goes quietly to the Spam tab. Nothing is blocked or deleted, and it all stays on this phone.</string>
+    <string name="set_spam_words">Words and phrases</string>
+    <string name="set_spam_word_placeholder">Word or phrase</string>
+    <string name="set_spam_word_hint">Whole words, any letter case. Persian and Arabic letter forms count as one.</string>
+    <string name="set_spam_no_words">No words yet. Messages are still checked by the built-in rules.</string>
+    <string name="set_spam_remove_cd">Remove %1$s</string>
+    <string name="set_spam_tap_hint">Tap a word to remove it. Your own words are highlighted.</string>
+    <string name="set_spam_defaults_removed">%1$d default words removed.</string>
+    <string name="set_spam_restore_defaults">Restore defaults</string>
+    <string name="set_spam_senders">Spam senders</string>
+    <string name="set_spam_prefix_placeholder">Starts with, e.g. +98990</string>
+    <string name="set_spam_exact">Exact sender</string>
+    <string name="set_spam_starts_with">Starts with</string>
+    <string name="set_spam_senders_empty">No spam senders. “Report spam” on a thread adds its sender here.</string>
+    <string name="set_spam_never">Never spam</string>
+    <string name="set_spam_allowed_hint">Texts from these senders are never marked as spam, by the rules or by your words.</string>
+    <string name="set_spam_allowed_empty">Nobody yet. “Not spam” on a thread adds its sender here.</string>
+    <string name="set_spam_prefix_row">Every sender starting with %1$s</string>
+    <string name="set_spam_exact_row">This sender only</string>
+    <string name="set_remove">Remove</string>
+    <string name="set_add">Add</string>
+    <plurals name="set_spam_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+
+    <!-- App lock -->
+    <string name="set_lock_unlock_prompt">Unlock Essage</string>
+    <string name="set_lock_title">Essage is locked</string>
+    <string name="set_lock_body">Use your fingerprint, face or screen lock to open your messages.</string>
+    <string name="set_lock_unlock">Unlock</string>
+
+    <!-- Onboarding -->
+    <string name="set_onb_setup">Setup</string>
+    <string name="set_onb_one_step">1 step</string>
+    <string name="set_onb_title">Make Essage your messages app</string>
+    <string name="set_onb_body">Android lets only the default SMS app receive and send texts. Your existing messages stay right where they are.</string>
+    <string name="set_onb_not_offered">Not offered? Open default apps settings</string>
+    <string name="set_onb_sms">Receive and send SMS</string>
+    <string name="set_onb_sms_detail">Texts and MMS, with every thread you already have</string>
+    <string name="set_onb_codes">One-time codes, instantly</string>
+    <string name="set_onb_codes_detail">The code pops up the moment it lands, ready to copy</string>
+    <string name="set_onb_private">Nothing leaves the phone</string>
+    <string name="set_onb_private_detail">Sorting, summaries and search all run on the device</string>
+
+    <!-- Home screen widget -->
+    <plurals name="set_widget_unread">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="set_widget_empty">No messages yet</string>
+    <string name="set_widget_caught_up">All caught up</string>
+    <string name="set_copy">Copy</string>
+    <string name="set_unknown">Unknown</string>
+
+    <!-- Link previews -->
+    <string name="set_open_link">Open link</string>
+</resources>

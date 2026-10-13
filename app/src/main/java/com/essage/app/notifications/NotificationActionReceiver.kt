@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.Toast
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.util.copySensitive
 import kotlinx.coroutines.launch
@@ -21,7 +22,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ACTION_COPY_CODE -> {
                 val code = intent.getStringExtra(Notifier.EXTRA_CODE) ?: return
                 copySensitive(context, code)
-                Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.inbox_code_copied), Toast.LENGTH_SHORT).show()
                 if (tag != null) app.notifier.cancel(tag, id)
                 markRead(app, threadId)
             }
@@ -39,7 +40,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     /** Starts fetching a waiting MMS; when it lands it notifies like any new message. */
     private fun download(app: com.essage.app.EssageApp, messageId: Long) {
-        Toast.makeText(app, "Downloading picture message", Toast.LENGTH_SHORT).show()
+        Toast.makeText(app, app.getString(R.string.inbox_notif_downloading_picture), Toast.LENGTH_SHORT).show()
         val pending = goAsync()
         app.appScope.launch {
             try {

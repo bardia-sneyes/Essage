@@ -1,5 +1,7 @@
 package com.essage.app.otp
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -49,7 +51,7 @@ internal fun CodePickPanel(
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-        Text("Which number is the code?", style = if (compact) type.bodyStrong else type.title)
+        Text(stringResource(R.string.inbox_otp_which_number), style = if (compact) type.bodyStrong else type.title)
         if (!compact) {
             Text(
                 text = body,
@@ -70,10 +72,10 @@ internal fun CodePickPanel(
             numbers.forEachIndexed { index, number ->
                 Tag(text = number.code, selected = index == selected, onClick = { onPick(index, number) })
             }
-            Tag(text = "No code here", onClick = onNoCode)
+            Tag(text = stringResource(R.string.inbox_otp_no_code_here), onClick = onNoCode)
         }
         Text(
-            text = "Essage remembers this for this sender.",
+            text = stringResource(R.string.inbox_otp_remembers),
             style = type.caption,
             color = colors.contentMuted,
         )

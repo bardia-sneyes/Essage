@@ -1,5 +1,6 @@
 package com.essage.app.notifications
 
+import com.essage.app.R
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -81,7 +82,7 @@ class ConversationShortcuts(private val context: Context) {
         if (manager.getNotificationChannelCompat(id) == null) {
             val channel = NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName(label)
-                .setDescription("Texts in this conversation")
+                .setDescription(context.getString(R.string.inbox_channel_thread_description))
                 .setConversationId(Notifier.CHANNEL_MESSAGES, ConversationIds.shortcutId(threadId))
                 .build()
             manager.createNotificationChannel(channel)

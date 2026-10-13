@@ -1,5 +1,7 @@
 package com.essage.app.ui
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -85,7 +87,7 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
 ) {
     EssageDialog(title = title, message = message, onDismiss = onDismiss) {
-        EssageButton(text = "Cancel", onClick = onDismiss, style = EssageButtonStyle.Outline)
+        EssageButton(text = stringResource(R.string.inbox_cancel), onClick = onDismiss, style = EssageButtonStyle.Outline)
         EssageButton(text = confirmLabel, onClick = onConfirm)
     }
 }

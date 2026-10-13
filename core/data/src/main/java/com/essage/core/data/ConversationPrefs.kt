@@ -17,6 +17,8 @@ data class ConversationFlags(
     val archivedAtMillis: Long? = null,
     /** Notifications are silenced until this time ([MUTED_FOREVER] for always). */
     val mutedUntilMillis: Long? = null,
+    /** The name the user gave the conversation (groups); null keeps the members' names. */
+    val name: String? = null,
 ) {
     val isPinned: Boolean get() = pinnedAtMillis != null
     val isArchived: Boolean get() = archivedAtMillis != null
@@ -27,6 +29,7 @@ data class ConversationFlags(
 
 /** A conversation of the inbox together with its flags. */
 data class ConversationItem(
+    /** Carries the user's name for it, if any, as [Conversation.customTitle]. */
     val conversation: Conversation,
     val flags: ConversationFlags?,
     /** Muted right now (evaluated when the list was emitted). */
@@ -86,6 +89,15 @@ interface ConversationPrefs {
     suspend fun mute(threadId: Long, addresses: List<String>, untilMillis: Long = MUTED_FOREVER)
 
     suspend fun unmute(threadId: Long)
+
+    /** Names the conversation (a group); a null or blank [name] goes back to the members' names. */
+    suspend fun rename(threadId: Long, addresses: List<String>, name: String?)
+
+    /**
+     * The name the user gave [threadId], for receivers and notifications. Blocking: reads the
+     * database on first use, so call it off the main thread.
+     */
+    fun nameOf(threadId: Long): String?
 
     /** Drops everything stored for a thread; call when the user deletes the conversation. */
     suspend fun forget(threadId: Long)

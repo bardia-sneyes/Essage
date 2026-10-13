@@ -1,5 +1,8 @@
 package com.essage.app.conversation
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
+import com.essage.app.linkpreview.LinkCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -17,7 +20,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.app.attachments.LocationPart
 import com.essage.app.search.SearchText
+import com.essage.app.util.Links
 import com.essage.app.util.TimeFormat
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
@@ -100,6 +109,12 @@ internal fun MessageBubble(
     onToggleSelect: () -> Unit = {},
     /** Shows a small star by the time. */
     starred: Boolean = false,
+    /** The quote above a reply was tapped: show the message it came from. */
+    onQuoteClick: (String) -> Unit = {},
+    /** Drag the bubble toward the end edge to reply to it; null turns the gesture off. */
+    onSwipeReply: (() -> Unit)? = null,
+    /** Show a card for the first link in the text (off for spam). */
+    linkPreview: Boolean = false,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -122,8 +137,8 @@ internal fun MessageBubble(
         fontFamily = type.fonts.semiBold,
         fontWeight = FontWeight.SemiBold,
     )
-    val body = remember(message.body, code, codeStyle, highlight, match, entry.extractions) {
-        annotate(message.body, code, codeStyle, highlight, match, entry.extractions)
+    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions) {
+        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions)
     }
     val reduced = EssageTheme.reducedMotion
     val ring by animateFloatAsState(
@@ -137,9 +152,11 @@ internal fun MessageBubble(
         animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
         label = "bubbleSelected",
     )
+    val starredLabel = stringResource(R.string.conv_starred)
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
     val tint = colors.content
 
+    SwipeToReply(enabled = onSwipeReply != null && !selectionMode, onReply = { onSwipeReply?.invoke() }) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -161,7 +178,7 @@ internal fun MessageBubble(
                         indication = null,
                         onClick = onToggleSelect,
                         onLongClick = onLongPress,
-                        onClickLabel = if (selected) "Deselect" else "Select",
+                        onClickLabel = stringResource(if (selected) R.string.conv_deselect else R.string.conv_select),
                     )
                 } else {
                     Modifier
@@ -215,7 +232,7 @@ internal fun MessageBubble(
                     if (attachment.isImage) {
                         ImageThumbnail(
                             model = attachment.uri,
-                            description = attachment.name ?: "Picture",
+                            description = attachment.name ?: stringResource(R.string.conv_picture),
                             onClick = { openOrRetry(attachment) },
                             onLongClick = onLongPress,
                             modifier = Modifier.padding(bottom = spacing.xs),
@@ -232,7 +249,7 @@ internal fun MessageBubble(
                 }
                 // A shared location ("📍 lat,lon <maps link>") gets a small map card above its text.
                 LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
-                val hasText = message.body.isNotEmpty() || !message.subject.isNullOrBlank()
+                val hasText = entry.text.isNotEmpty() || !message.subject.isNullOrBlank()
                 // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
                 if (hasText || (pending == null && message.attachments.isEmpty())) {
                     val face = when {
@@ -261,16 +278,36 @@ internal fun MessageBubble(
                             .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
                     ) {
                         Column {
+                            val quote = entry.quote
+                            if (quote != null) {
+                                QuoteBlock(
+                                    quote = quote,
+                                    ink = ink,
+                                    onClick = {
+                                        when {
+                                            selectionMode -> onToggleSelect()
+                                            quote.targetKey != null -> onQuoteClick(quote.targetKey)
+                                        }
+                                    },
+                                    modifier = Modifier.padding(bottom = spacing.xs + spacing.xxs),
+                                )
+                            }
                             val subject = message.subject
                             if (!subject.isNullOrBlank()) {
                                 Text(text = subject, style = type.bodyStrong, color = ink)
                             }
-                            if (message.body.isNotEmpty()) {
+                            if (entry.text.isNotEmpty()) {
                                 Text(text = body, style = type.body, color = ink)
                             }
                         }
                     }
                     }
+                }
+                val previewUrl = remember(entry.text, linkPreview, failed) {
+                    if (linkPreview && !failed) Links.first(entry.text) else null
+                }
+                if (previewUrl != null) {
+                    LinkCard(url = previewUrl, onLongClick = onLongPress, modifier = Modifier.padding(top = spacing.xs))
                 }
                 if (code != null || entry.chips.isNotEmpty()) {
                     FlowRow(
@@ -279,8 +316,8 @@ internal fun MessageBubble(
                         verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         if (code != null) {
-                            Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
-                            Tag(text = "Not the code?", onClick = onWrongCode)
+                            Tag(text = stringResource(R.string.conv_copy_code, code.code), accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
+                            Tag(text = stringResource(R.string.conv_not_the_code), onClick = onWrongCode)
                         }
                         entry.chips.forEach { chip ->
                             Tag(text = chip.label, onClick = { onChip(chip) })
@@ -299,7 +336,7 @@ internal fun MessageBubble(
                             style = type.caption,
                             color = colors.contentMuted,
                         )
-                        if (starred) StarMark(Modifier.semantics { contentDescription = "Starred" })
+                        if (starred) StarMark(Modifier.semantics { contentDescription = starredLabel })
                         val sim = simMarkers[message.subscriptionId]
                         if (sim != null) {
                             Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
@@ -326,11 +363,12 @@ internal fun MessageBubble(
                     StarMark(
                         Modifier
                             .padding(top = spacing.xs, start = spacing.s, end = spacing.s)
-                            .semantics { contentDescription = "Starred" },
+                            .semantics { contentDescription = starredLabel },
                     )
                 }
             }
         }
+    }
     }
 }
 
@@ -351,8 +389,6 @@ private fun bubbleShape(outgoing: Boolean, startsRun: Boolean, endsRun: Boolean)
     }
 }
 
-private val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+""")
-private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
 
 private fun annotate(
     text: String,
@@ -368,13 +404,9 @@ private fun annotate(
     }
     val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
     val linked = ArrayList<IntRange>()
-    urlPattern.findAll(text).forEach { match ->
-        val raw = match.value.trimEnd { it in TRAILING_PUNCTUATION }
-        if (raw.isEmpty()) return@forEach
-        val url = if (raw.startsWith("www.", ignoreCase = true)) "https://$raw" else raw
-        val start = match.range.first
-        addLink(LinkAnnotation.Url(url, linkStyle), start, start + raw.length)
-        linked += start until start + raw.length
+    Links.find(text).forEach { link ->
+        addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
+        linked += link.start until link.end
     }
     // What the extractor found beyond plain URLs: bare domains, e-mail addresses, phone numbers.
     extractions.forEach { found ->
@@ -394,3 +426,47 @@ private fun annotate(
     }
 }
 
+
+/**
+ * The quoted message above a reply: a thin bar, who wrote it, and its first words. Taps jump to
+ * the message when it is still in the thread.
+ */
+@Composable
+private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val type = EssageTheme.typography
+    val spacing = EssageTheme.spacing
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(ink.copy(alpha = 0.08f), shape)
+            .then(if (quote.targetKey != null) Modifier.clickable(onClickLabel = stringResource(R.string.conv_show_original), onClick = onClick) else Modifier)
+            .height(IntrinsicSize.Min)
+            .padding(end = spacing.s),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(ink.copy(alpha = 0.55f)),
+        )
+        Column(Modifier.padding(start = spacing.s, top = spacing.xs, bottom = spacing.xs)) {
+            if (quote.author != null) {
+                Text(
+                    text = quote.author,
+                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                    color = ink.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = quote.text,
+                style = type.label,
+                color = ink.copy(alpha = 0.72f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.intelligence.ReactionParser
@@ -63,7 +65,10 @@ internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modif
     LaunchedEffect(Unit) {
         if (!reduced) scale.animateTo(1f, spring)
     }
-    val description = reactions.joinToString(", ") { if (it.count > 1) "${it.emoji} ${it.count}" else it.emoji }
+    val description = stringResource(
+        R.string.conv_reaction_desc,
+        reactions.joinToString(", ") { if (it.count > 1) "${it.emoji} ${it.count}" else it.emoji },
+    )
     Row(
         modifier
             .graphicsLayer {
@@ -73,7 +78,7 @@ internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modif
             .background(colors.surface, shape)
             .border(1.dp, colors.glassBorder, shape)
             .padding(horizontal = EssageTheme.spacing.s, vertical = EssageTheme.spacing.xxs + 1.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Reaction: $description" },
+            .semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         reactions.forEachIndexed { index, chip ->

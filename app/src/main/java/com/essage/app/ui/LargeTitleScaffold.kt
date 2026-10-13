@@ -1,5 +1,7 @@
 package com.essage.app.ui
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -139,7 +141,7 @@ fun LargeTitleScaffold(
             title = title,
             collapse = { collapse },
             backdrop = backdrop,
-            navigation = onBack?.let { back -> { GlyphButton(type = GlyphType.Back, label = "Back", onClick = back) } },
+            navigation = onBack?.let { back -> { GlyphButton(type = GlyphType.Back, label = stringResource(R.string.inbox_back), onClick = back) } },
             actions = actions,
         )
         Box(

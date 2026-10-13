@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
 import com.essage.app.ui.EssageDialog
@@ -156,10 +158,13 @@ fun AgentChatScreen(
     // Anything that lands while the chat is open is read.
     LaunchedEffect(entries?.firstOrNull()?.key) { viewModel.markRead() }
 
+    val copiedLabel = stringResource(R.string.agent_copied)
+    val newSessionText = newSessionNotice(agent?.kind)
+
     fun copy(text: String, what: String) {
         copyPlain(context, text, what)
         haptics.confirm()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show("Copied") }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(copiedLabel) }
     }
 
     AgentChatContent(
@@ -205,32 +210,32 @@ fun AgentChatScreen(
 
     if (showMenu) {
         val current = agent
-        EssageDialog(title = current?.name ?: "Agent", onDismiss = { showMenu = false }) {
-            EssageButton(text = "Settings", style = EssageButtonStyle.Outline, onClick = {
+        EssageDialog(title = current?.name ?: stringResource(R.string.agent_fallback_name), onDismiss = { showMenu = false }) {
+            EssageButton(text = stringResource(R.string.agent_settings), style = EssageButtonStyle.Outline, onClick = {
                 showMenu = false
                 onEditAgent(agentId)
             })
-            EssageButton(text = if (current?.muted == true) "Unmute" else "Mute", style = EssageButtonStyle.Outline, onClick = {
+            EssageButton(text = stringResource(if (current?.muted == true) R.string.agent_unmute else R.string.agent_mute), style = EssageButtonStyle.Outline, onClick = {
                 showMenu = false
                 viewModel.setMuted(current?.muted != true)
             })
-            EssageButton(text = "Clear chat", style = EssageButtonStyle.Outline, onClick = {
+            EssageButton(text = stringResource(R.string.agent_clear_chat), style = EssageButtonStyle.Outline, onClick = {
                 showMenu = false
                 confirmClear = true
             })
-            EssageButton(text = "New session", onClick = {
+            EssageButton(text = stringResource(R.string.agent_new_session), onClick = {
                 showMenu = false
                 viewModel.newSession()
-                scope.launch { snackbar.show(newSessionNotice(current?.kind)) }
+                scope.launch { snackbar.show(newSessionText) }
             })
         }
     }
 
     if (confirmClear) {
         ConfirmDialog(
-            title = "Clear this chat?",
-            message = "Every message here is removed from this phone. ${agent?.name ?: "The agent"} keeps whatever it saved on its side.",
-            confirmLabel = "Clear",
+            title = stringResource(R.string.agent_clear_title),
+            message = stringResource(R.string.agent_clear_message, agent?.name ?: stringResource(R.string.agent_the_agent)),
+            confirmLabel = stringResource(R.string.agent_clear),
             onConfirm = {
                 confirmClear = false
                 viewModel.clear()
@@ -241,19 +246,19 @@ fun AgentChatScreen(
 
     pressed?.let { message ->
         val text = if (message.role == Role.Permission) permissionText(message.permission) else message.text
-        EssageDialog(title = "Message", onDismiss = { pressed = null }) {
-            EssageButton(text = "Delete", style = EssageButtonStyle.Outline, onClick = {
+        EssageDialog(title = stringResource(R.string.agent_message_title), onDismiss = { pressed = null }) {
+            EssageButton(text = stringResource(R.string.agent_delete), style = EssageButtonStyle.Outline, onClick = {
                 pressed = null
                 viewModel.delete(message)
             })
             if (message.state == MessageState.Failed && message.role != Role.Notice) {
-                EssageButton(text = "Try again", style = EssageButtonStyle.Outline, onClick = {
+                EssageButton(text = stringResource(R.string.agent_try_again), style = EssageButtonStyle.Outline, onClick = {
                     pressed = null
                     viewModel.retry(message)
                 })
             }
             if (text.isNotBlank()) {
-                EssageButton(text = "Copy", onClick = {
+                EssageButton(text = stringResource(R.string.agent_copy), onClick = {
                     pressed = null
                     copy(text, "message")
                 })
@@ -262,9 +267,10 @@ fun AgentChatScreen(
     }
 }
 
+@Composable
 private fun newSessionNotice(kind: AgentKind?) = when (kind) {
-    AgentKind.ClaudeCode -> "Marked a new session here. Claude Code keeps its own context on your computer."
-    else -> "New session. Earlier messages stay here but aren't sent again."
+    AgentKind.ClaudeCode -> stringResource(R.string.agent_new_session_notice_claude)
+    else -> stringResource(R.string.agent_new_session_notice)
 }
 
 private fun permissionText(request: PermissionRequest?): String =
@@ -421,7 +427,7 @@ fun AgentChatContent(
                 },
             ) {
                 BackTopBar(
-                    title = agent?.name ?: "Agent",
+                    title = agent?.name ?: stringResource(R.string.agent_fallback_name),
                     subtitle = agent?.let { headerSubtitle(it, state.busy, state.link) },
                     onBack = actions.onBack,
                     background = Color.Transparent,
@@ -437,7 +443,7 @@ fun AgentChatContent(
                         }
                     },
                     actions = {
-                        GlyphButton(type = GlyphType.More, label = "Agent options", onClick = actions.onMenu)
+                        GlyphButton(type = GlyphType.More, label = stringResource(R.string.agent_options), onClick = actions.onMenu)
                     },
                 )
             }
@@ -463,7 +469,7 @@ fun AgentChatContent(
             AgentComposer(
                 draft = state.draft,
                 onDraftChange = actions.onDraftChange,
-                placeholder = agent?.let { "Message ${it.name}" } ?: "Message",
+                placeholder = agent?.let { stringResource(R.string.agent_composer_placeholder, it.name) } ?: stringResource(R.string.agent_message_title),
                 suggestions = if (empty && state.draft.isEmpty() && agent != null) starters(agent.kind) else emptyList(),
                 onSuggestion = actions.onSuggestion,
                 // A stateless agent's reply can be stopped; Claude Code takes new messages while it works.
@@ -477,9 +483,18 @@ fun AgentChatContent(
     }
 }
 
+@Composable
 private fun starters(kind: AgentKind): List<String> = when (kind) {
-    AgentKind.ClaudeCode -> listOf("What are you working on?", "Run the tests", "Summarize today's changes")
-    else -> listOf("What can you do?", "Plan my day", "Explain something simply")
+    AgentKind.ClaudeCode -> listOf(
+        stringResource(R.string.agent_starter_claude_working_on),
+        stringResource(R.string.agent_starter_claude_run_tests),
+        stringResource(R.string.agent_starter_claude_summarize),
+    )
+    else -> listOf(
+        stringResource(R.string.agent_starter_what_can_you_do),
+        stringResource(R.string.agent_starter_plan_day),
+        stringResource(R.string.agent_starter_explain),
+    )
 }
 
 /** Online / connecting / offline as a small dot on the avatar; quiet for stateless agents. */
@@ -492,16 +507,17 @@ private fun linkTone(agent: Agent, link: LinkState?): LinkTone = when {
     else -> LinkTone.Waiting
 }
 
+@Composable
 internal fun headerSubtitle(agent: Agent, busy: Boolean, link: LinkState?): String {
     val host = TailnetGuard.hostOf(agent.baseUrl).orEmpty()
     return when {
-        busy -> if (agent.kind == AgentKind.ClaudeCode) "Working…" else "Writing…"
+        busy -> stringResource(if (agent.kind == AgentKind.ClaudeCode) R.string.agent_working else R.string.agent_writing)
         agent.kind == AgentKind.ClaudeCode -> when (link) {
-            LinkState.Online -> "Online · $host"
-            is LinkState.Offline -> "Offline · retrying"
-            else -> "Connecting to $host"
+            LinkState.Online -> stringResource(R.string.agent_header_online, host)
+            is LinkState.Offline -> stringResource(R.string.agent_header_offline_retrying)
+            else -> stringResource(R.string.agent_header_connecting, host)
         }
-        else -> listOf(agent.model.ifBlank { agent.kind.label }, host).filter { it.isNotBlank() }.joinToString(" · ")
+        else -> listOf(agent.model.ifBlank { kindLabel(agent.kind) }, host).filter { it.isNotBlank() }.joinToString(" · ")
     }
 }
 
@@ -515,6 +531,13 @@ private fun LinkDot(state: LinkTone, modifier: Modifier = Modifier) {
     } else {
         1f
     }
+    val description = stringResource(
+        when (state) {
+            LinkTone.Online -> R.string.agent_link_connected
+            LinkTone.Offline -> R.string.agent_link_offline
+            else -> R.string.agent_link_connecting
+        },
+    )
     val fill = when (state) {
         LinkTone.Online -> colors.content
         LinkTone.Offline -> colors.danger
@@ -528,11 +551,7 @@ private fun LinkDot(state: LinkTone, modifier: Modifier = Modifier) {
             .alpha(alpha)
             .background(fill, CircleShape)
             .semantics {
-                contentDescription = when (state) {
-                    LinkTone.Online -> "Connected"
-                    LinkTone.Offline -> "Offline"
-                    else -> "Connecting"
-                }
+                contentDescription = description
             },
     )
 }
@@ -549,7 +568,7 @@ private fun OfflineBanner(error: String, onEdit: () -> Unit) {
             .clip(shape)
             .background(colors.danger.copy(alpha = if (colors.isDark) 0.14f else 0.08f))
             .border(1.dp, colors.danger.copy(alpha = 0.35f), shape)
-            .clickable(onClickLabel = "Agent settings", onClick = onEdit)
+            .clickable(onClickLabel = stringResource(R.string.agent_settings_label), onClick = onEdit)
             .padding(horizontal = spacing.cardPadding, vertical = spacing.m)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
@@ -557,9 +576,9 @@ private fun OfflineBanner(error: String, onEdit: () -> Unit) {
     ) {
         Glyph(GlyphType.Refresh, size = 18.dp, color = colors.danger)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Can't reach it right now", style = EssageTheme.typography.bodyStrong, color = colors.content)
+            Text(stringResource(R.string.agent_offline_title), style = EssageTheme.typography.bodyStrong, color = colors.content)
             Text(
-                text = error.ifBlank { "Retrying in the background." },
+                text = error.ifBlank { stringResource(R.string.agent_offline_retrying) },
                 style = EssageTheme.typography.caption,
                 color = colors.contentMuted,
                 maxLines = 3,
@@ -586,9 +605,9 @@ private fun AgentWelcome(agent: Agent, modifier: Modifier = Modifier) {
         Text(agent.name, style = EssageTheme.typography.title, textAlign = TextAlign.Center)
         Text(
             text = when (agent.kind) {
-                AgentKind.ClaudeCode -> "Talk to the Claude Code session on $host. It can ask to run tools; you approve each one here."
-                AgentKind.OpenClaw -> "Your OpenClaw agent on $host. It remembers this conversation on its side."
-                AgentKind.OpenAi -> "Chat with ${agent.model.ifBlank { "your model" }} on $host."
+                AgentKind.ClaudeCode -> stringResource(R.string.agent_welcome_claude, host)
+                AgentKind.OpenClaw -> stringResource(R.string.agent_welcome_openclaw, host)
+                AgentKind.OpenAi -> stringResource(R.string.agent_welcome_openai, agent.model.ifBlank { stringResource(R.string.agent_your_model) }, host)
             },
             style = EssageTheme.typography.body,
             color = colors.contentMuted,
@@ -600,7 +619,7 @@ private fun AgentWelcome(agent: Agent, modifier: Modifier = Modifier) {
         ) {
             Glyph(GlyphType.Key, size = 13.dp, color = colors.contentMuted)
             Text(
-                text = "Over your tailnet only. It can't see your texts.",
+                text = stringResource(R.string.agent_welcome_privacy),
                 style = EssageTheme.typography.caption,
                 color = colors.contentMuted,
             )
@@ -702,7 +721,7 @@ private fun UserBubble(entry: AgentEntry.Bubble, actions: AgentChatActions) {
                     .combinedClickable(
                         onClick = { if (failed) actions.onRetry(message) },
                         onLongClick = { actions.onLongPress(message) },
-                        onClickLabel = if (failed) "Try again" else null,
+                        onClickLabel = if (failed) stringResource(R.string.agent_try_again) else null,
                     )
                     .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
             ) {
@@ -711,8 +730,8 @@ private fun UserBubble(entry: AgentEntry.Bubble, actions: AgentChatActions) {
         }
         if (entry.endsRun || failed || message.state == MessageState.Pending) {
             val status = when (message.state) {
-                MessageState.Pending -> "Sending…"
-                MessageState.Failed -> message.error?.let { "Not sent · $it" } ?: "Not sent · Tap to try again"
+                MessageState.Pending -> stringResource(R.string.agent_sending)
+                MessageState.Failed -> message.error?.let { stringResource(R.string.agent_not_sent_reason, it) } ?: stringResource(R.string.agent_not_sent_tap_retry)
                 else -> null
             }
             FlowRow(
@@ -777,9 +796,9 @@ private fun AssistantBubble(entry: AgentEntry.Bubble, agent: Agent?, live: Strin
                 verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Tag(text = "Try again", glyph = GlyphType.Refresh, onClick = { actions.onRetry(message) })
+                Tag(text = stringResource(R.string.agent_try_again), glyph = GlyphType.Refresh, onClick = { actions.onRetry(message) })
                 Text(
-                    text = message.error ?: "${agent?.name ?: "The agent"} didn't answer.",
+                    text = message.error ?: stringResource(R.string.agent_didnt_answer, agent?.name ?: stringResource(R.string.agent_the_agent)),
                     style = type.caption,
                     color = colors.danger,
                     modifier = Modifier
@@ -790,7 +809,7 @@ private fun AssistantBubble(entry: AgentEntry.Bubble, agent: Agent?, live: Strin
         } else if (entry.endsRun && !writing) {
             val meta = listOfNotNull(
                 TimeFormat.clock(message.createdAt),
-                if (message.state == MessageState.Stopped) "Stopped" else null,
+                if (message.state == MessageState.Stopped) stringResource(R.string.agent_stopped) else null,
             ).joinToString(" · ")
             Text(
                 text = meta,
@@ -810,6 +829,7 @@ private fun TypingBubble(padded: Boolean = true) {
     val shape = agentShape(startsRun = true, endsRun = true)
     val reduced = EssageTheme.reducedMotion
     val transition = rememberInfiniteTransition(label = "typing")
+    val typingDescription = stringResource(R.string.agent_typing_description)
     Row(
         Modifier
             .padding(vertical = if (padded) spacing.s else 0.dp)
@@ -817,7 +837,7 @@ private fun TypingBubble(padded: Boolean = true) {
             .background(colors.incoming, shape)
             .border(1.dp, colors.glassBorder, shape)
             .padding(horizontal = spacing.bubbleH + 4.dp, vertical = spacing.bubbleV + 6.dp)
-            .semantics { contentDescription = "Writing a reply" },
+            .semantics { contentDescription = typingDescription },
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -884,7 +904,7 @@ private fun PermissionCard(message: AgentMessage, request: PermissionRequest, ag
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "${agent?.name ?: "Claude Code"} wants to use ${request.toolName.ifBlank { "a tool" }}",
+                    text = stringResource(R.string.agent_wants_to_use, agent?.name ?: "Claude Code", request.toolName.ifBlank { stringResource(R.string.agent_a_tool) }),
                     style = type.bodyStrong,
                     color = colors.content,
                 )
@@ -911,14 +931,14 @@ private fun PermissionCard(message: AgentMessage, request: PermissionRequest, ag
         if (decided == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
                 EssageButton(
-                    text = "Deny",
+                    text = stringResource(R.string.agent_deny),
                     style = EssageButtonStyle.Outline,
                     onClick = { actions.onDecide(request, false) },
                     modifier = Modifier.weight(1f),
                     pressHaptic = false,
                 )
                 EssageButton(
-                    text = "Allow",
+                    text = stringResource(R.string.agent_allow),
                     onClick = { actions.onDecide(request, true) },
                     modifier = Modifier.weight(1f),
                     pressHaptic = false,
@@ -928,7 +948,7 @@ private fun PermissionCard(message: AgentMessage, request: PermissionRequest, ag
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(if (decided == Decision.Allow) GlyphType.Check else GlyphType.Close, size = 14.dp, color = colors.contentMuted)
                 Text(
-                    text = if (decided == Decision.Allow) "Allowed" else "Denied",
+                    text = stringResource(if (decided == Decision.Allow) R.string.agent_allowed else R.string.agent_denied),
                     style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.contentMuted,
                 )
@@ -954,7 +974,7 @@ private fun SessionDivider() {
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(colors.lineSubtle))
         Text(
-            text = "New session",
+            text = stringResource(R.string.agent_new_session),
             style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
             color = colors.contentMuted,
         )
@@ -1066,7 +1086,7 @@ private fun StarterChip(text: String, index: Int, onClick: () -> Unit) {
             .entrance({ appear.value }, distance = 10.dp, scaleFrom = 0.9f)
             .glass(EssageTheme.shapes.pill, colors)
             .clip(EssageTheme.shapes.pill)
-            .clickable(role = SemanticsRole.Button, onClickLabel = "Send", onClick = onClick)
+            .clickable(role = SemanticsRole.Button, onClickLabel = stringResource(R.string.agent_send), onClick = onClick)
             .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.s + EssageTheme.spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1089,6 +1109,7 @@ private fun ActionDisc(stop: Boolean, ready: Boolean, onSend: () -> Unit, onStop
         animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
         label = "discLit",
     )
+    val label = stringResource(if (stop) R.string.agent_stop else R.string.agent_send)
     val brand = colors.brand
     val m = lit.coerceIn(0f, 1f)
     Box(
@@ -1106,10 +1127,10 @@ private fun ActionDisc(stop: Boolean, ready: Boolean, onSend: () -> Unit, onStop
             .clickable(
                 enabled = ready || stop,
                 role = SemanticsRole.Button,
-                onClickLabel = if (stop) "Stop" else "Send",
+                onClickLabel = label,
                 onClick = if (stop) onStop else onSend,
             )
-            .semantics { contentDescription = if (stop) "Stop" else "Send" },
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Glyph(

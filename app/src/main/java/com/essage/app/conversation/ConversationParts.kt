@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import com.essage.app.ui.EssageDialog
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -56,12 +59,13 @@ internal fun SuggestionChip(text: String, index: Int, onClick: () -> Unit) {
     val haptics = rememberEssageHaptics()
     val colors = EssageTheme.colors
     val appear = rememberEntrance(text, index, play = true)
+    val useLabel = stringResource(R.string.conv_use_reply)
     Row(
         Modifier
             .entrance({ appear.value }, distance = 10.dp, scaleFrom = 0.9f)
             .glass(EssageTheme.shapes.pill, colors)
             .clip(EssageTheme.shapes.pill)
-            .clickable(role = Role.Button, onClickLabel = "Use reply") {
+            .clickable(role = Role.Button, onClickLabel = useLabel) {
                 haptics.tick()
                 onClick()
             }
@@ -95,12 +99,12 @@ internal fun BlockedBanner(onUnblock: () -> Unit) {
     ) {
         Glyph(GlyphType.Block, size = 18.dp, color = colors.danger)
         Text(
-            "Blocked. New texts from this number are dropped.",
+            stringResource(R.string.conv_blocked_banner),
             style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
             color = colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
-        Tag(text = "Unblock", onClick = onUnblock)
+        Tag(text = stringResource(R.string.conv_unblock), onClick = onUnblock)
     }
 }
 
@@ -117,14 +121,16 @@ internal fun SummaryBlock(summary: ThreadSummary) {
         animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
         label = "summaryChevron",
     )
+    val toggleLabel = stringResource(if (open) R.string.conv_hide_summary else R.string.conv_show_summary)
+    val stateLabel = stringResource(if (open) R.string.conv_expanded else R.string.conv_collapsed)
     Column(
         Modifier
             .padding(horizontal = spacing.gutter, vertical = spacing.s)
             .fillMaxWidth()
             .glass(EssageTheme.shapes.l, colors, solid = true)
             .clip(EssageTheme.shapes.l)
-            .clickable(onClickLabel = if (open) "Hide summary" else "Show summary") { open = !open }
-            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .clickable(onClickLabel = toggleLabel) { open = !open }
+            .semantics { stateDescription = stateLabel }
             .animateContentSize(EssageMotion.standard<IntSize>().orSnap(reduced)),
     ) {
         Row(
@@ -136,7 +142,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
         ) {
             Glyph(GlyphType.Sparkle, size = 15.dp, color = colors.accentText)
             Text(
-                "Summary",
+                stringResource(R.string.conv_summary),
                 style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                 color = colors.accentText,
             )
@@ -194,33 +200,38 @@ internal fun ConversationMenu(
     onNotifications: (() -> Unit)? = null,
     /** Opens the system's bubble setting for this conversation; null hides it (e.g. inside a bubble). */
     onBubble: (() -> Unit)? = null,
+    /** Opens the conversation's details screen. */
+    onDetails: (() -> Unit)? = null,
 ) {
-    EssageDialog(title = "Conversation", onDismiss = onDismiss) {
-        if (canBlock) {
-            EssageButton(text = if (blocked) "Unblock" else "Block", style = EssageButtonStyle.Outline, onClick = onBlock)
-            EssageButton(text = if (isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)
+    EssageDialog(title = stringResource(R.string.conv_conversation), onDismiss = onDismiss) {
+        if (onDetails != null) {
+            EssageButton(text = stringResource(R.string.conv_details), style = EssageButtonStyle.Outline, onClick = onDetails)
         }
-        EssageButton(text = if (muted) "Unmute" else "Mute", style = EssageButtonStyle.Outline, onClick = onMute)
+        if (canBlock) {
+            EssageButton(text = stringResource(if (blocked) R.string.conv_unblock else R.string.conv_block), style = EssageButtonStyle.Outline, onClick = onBlock)
+            EssageButton(text = stringResource(if (isSpam) R.string.conv_not_spam else R.string.conv_report_spam), style = EssageButtonStyle.Outline, onClick = onSpam)
+        }
+        EssageButton(text = stringResource(if (muted) R.string.conv_unmute else R.string.conv_mute), style = EssageButtonStyle.Outline, onClick = onMute)
         if (onNotifications != null) {
-            EssageButton(text = "Notifications", style = EssageButtonStyle.Outline, onClick = onNotifications)
+            EssageButton(text = stringResource(R.string.conv_notifications), style = EssageButtonStyle.Outline, onClick = onNotifications)
         }
         if (onBubble != null) {
-            EssageButton(text = "Bubble", style = EssageButtonStyle.Outline, onClick = onBubble)
+            EssageButton(text = stringResource(R.string.conv_bubble), style = EssageButtonStyle.Outline, onClick = onBubble)
         }
-        EssageButton(text = "Schedule message", onClick = onSchedule)
+        EssageButton(text = stringResource(R.string.conv_schedule_message), onClick = onSchedule)
     }
 }
 
 @Composable
 internal fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
     EssageDialog(
-        title = "Mute notifications",
-        message = "No sound or banner for new texts here. One-time codes still pop up.",
+        title = stringResource(R.string.conv_mute_title),
+        message = stringResource(R.string.conv_mute_message),
         onDismiss = onDismiss,
     ) {
         MuteDuration.entries.forEach { duration ->
             EssageButton(
-                text = duration.label,
+                text = duration.displayLabel(),
                 style = if (duration == MuteDuration.Always) EssageButtonStyle.Solid else EssageButtonStyle.Outline,
                 onClick = { onPick(duration) },
             )
@@ -232,13 +243,21 @@ internal fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
 @Composable
 internal fun BlockDialog(address: String, onDismiss: () -> Unit, onBlock: (deleteThread: Boolean) -> Unit) {
     EssageDialog(
-        title = "Block $address?",
-        message = "New texts from this number are dropped without a notification. " +
-            "Phone numbers are also blocked for calls.",
+        title = stringResource(R.string.conv_block_title, address),
+        message = stringResource(R.string.conv_block_message),
         onDismiss = onDismiss,
     ) {
-        EssageButton(text = "Cancel", style = EssageButtonStyle.Outline, onClick = onDismiss)
-        EssageButton(text = "Block & delete", style = EssageButtonStyle.Outline, onClick = { onBlock(true) })
-        EssageButton(text = "Block", onClick = { onBlock(false) })
+        EssageButton(text = stringResource(R.string.conv_cancel), style = EssageButtonStyle.Outline, onClick = onDismiss)
+        EssageButton(text = stringResource(R.string.conv_block_delete), style = EssageButtonStyle.Outline, onClick = { onBlock(true) })
+        EssageButton(text = stringResource(R.string.conv_block), onClick = { onBlock(false) })
     }
+}
+
+/** [MuteDuration]'s button label in the app language. */
+@Composable
+fun MuteDuration.displayLabel(): String = when (this) {
+    MuteDuration.OneHour -> pluralStringResource(R.plurals.conv_mute_hours, 1, 1)
+    MuteDuration.EightHours -> pluralStringResource(R.plurals.conv_mute_hours, 8, 8)
+    MuteDuration.OneDay -> pluralStringResource(R.plurals.conv_mute_days, 1, 1)
+    MuteDuration.Always -> stringResource(R.string.conv_mute_always)
 }

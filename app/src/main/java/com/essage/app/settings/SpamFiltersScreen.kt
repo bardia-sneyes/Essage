@@ -21,9 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -72,8 +75,10 @@ internal class SpamFilterActions(
  */
 @Composable
 fun SpamFiltersScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.essageApp
+    val context = LocalContext.current
+    val app = context.essageApp
     val lists = app.data.spam
+    val undo = stringResource(R.string.set_undo)
     val flow = remember(lists) {
         lists.changes().catch { e ->
             Log.w(TAG, "Could not read the spam lists", e)
@@ -104,45 +109,45 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
         onBack = onBack,
         actions = SpamFilterActions(
             onNotifySpamChange = { on -> app.settings.update { it.copy(notifySpam = on) } },
-            onAddWord = { word -> run("Couldn't add “$word”") { lists.addWord(word) } },
+            onAddWord = { word -> run(context.getString(R.string.set_spam_couldnt_add_word, word)) { lists.addWord(word) } },
             onRemoveWord = { word ->
-                run("Couldn't remove “${word.phrase}”") {
+                run(context.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
                     lists.removeWord(word.phrase)
-                    if (snackbar.show("Removed “${word.phrase}”", "Undo")) lists.addWord(word.phrase)
+                    if (snackbar.show(context.getString(R.string.set_spam_removed_word, word.phrase), undo)) lists.addWord(word.phrase)
                 }
             },
             onRestoreDefaults = {
-                run("Couldn't restore the defaults") {
+                run(context.getString(R.string.set_spam_couldnt_restore)) {
                     val added = lists.restoreDefaultWords()
-                    snackbar.show(if (added == 0) "All defaults are already listed" else "Restored $added default words")
+                    snackbar.show(if (added == 0) context.getString(R.string.set_spam_defaults_listed) else context.getString(R.string.set_spam_restored_words, added))
                 }
             },
             onAddSender = { text, prefix ->
                 val pattern = SenderPattern.parse(text, prefix)
                 if (pattern == null) {
-                    scope.launch { snackbar.show("That isn't a number or sender name", tone = SnackbarTone.Danger) }
+                    scope.launch { snackbar.show(context.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run("Couldn't add ${pattern.label}") { lists.addSender(pattern) }
+                    run(context.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addSender(pattern) }
                 }
             },
             onRemoveSender = { pattern ->
-                run("Couldn't remove ${pattern.label}") {
+                run(context.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
                     lists.removeSender(pattern)
-                    if (snackbar.show("Removed ${pattern.label}", "Undo")) lists.addSender(pattern)
+                    if (snackbar.show(context.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addSender(pattern)
                 }
             },
             onAddAllowed = { text ->
                 val pattern = SenderPattern.parse(text)
                 if (pattern == null) {
-                    scope.launch { snackbar.show("That isn't a number or sender name", tone = SnackbarTone.Danger) }
+                    scope.launch { snackbar.show(context.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run("Couldn't add ${pattern.label}") { lists.addAllowed(pattern) }
+                    run(context.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addAllowed(pattern) }
                 }
             },
             onRemoveAllowed = { pattern ->
-                run("Couldn't remove ${pattern.label}") {
+                run(context.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
                     lists.removeAllowed(pattern)
-                    if (snackbar.show("Removed ${pattern.label}", "Undo")) lists.addAllowed(pattern)
+                    if (snackbar.show(context.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addAllowed(pattern)
                 }
             },
         ),
@@ -166,7 +171,7 @@ internal fun SpamFiltersContent(
     var allowed by rememberSaveable { mutableStateOf("") }
 
     LargeTitleScaffold(
-        title = "Spam filters",
+        title = stringResource(R.string.set_spam_filters),
         onBack = onBack,
         imeAware = true,
         overlay = {
@@ -177,14 +182,14 @@ internal fun SpamFiltersContent(
             Section(stagger, "notify", 1) {
                 GroupCard {
                     CardRow(
-                        title = "Notify for spam",
-                        subtitle = "Off: spam arrives without a sound or a banner",
+                        title = stringResource(R.string.set_spam_notify),
+                        subtitle = stringResource(R.string.set_spam_notify_detail),
                         leading = { IconTile(GlyphType.Mute) },
                         trailing = { EssageSwitch(checked = notifySpam, onCheckedChange = actions.onNotifySpamChange) },
                     )
                 }
                 Muted(
-                    "Spam goes quietly to the Spam tab. Nothing is blocked or deleted, and it all stays on this phone.",
+                    stringResource(R.string.set_spam_explainer),
                     Modifier.padding(start = spacing.xs, end = spacing.xs, top = spacing.s),
                 )
             }
@@ -197,16 +202,16 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- words
         item(key = "words") {
-            Section(stagger, "words", 2, "Words and phrases", count(state.words.size)) {
+            Section(stagger, "words", 2, stringResource(R.string.set_spam_words), count(state.words.size)) {
                 AddRow(
                     value = word,
                     onValueChange = { word = it },
-                    placeholder = "Word or phrase",
+                    placeholder = stringResource(R.string.set_spam_word_placeholder),
                     onAdd = {
                         actions.onAddWord(word.trim())
                         word = ""
                     },
-                    hint = "Whole words, any letter case. Persian and Arabic letter forms count as one.",
+                    hint = stringResource(R.string.set_spam_word_hint),
                 )
                 GroupCard(Modifier.padding(top = spacing.m)) {
                     Column(
@@ -214,19 +219,20 @@ internal fun SpamFiltersContent(
                         verticalArrangement = Arrangement.spacedBy(spacing.m),
                     ) {
                         if (state.words.isEmpty()) {
-                            Muted("No words yet. Messages are still checked by the built-in rules.")
+                            Muted(stringResource(R.string.set_spam_no_words))
                         } else {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
                                 verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                             ) {
                                 state.words.forEach { w ->
+                                    val removeLabel = stringResource(R.string.set_spam_remove_cd, w.phrase)
                                     Tag(
                                         text = w.phrase,
                                         glyph = GlyphType.Close,
                                         accent = !w.isDefault,
                                         onClick = { actions.onRemoveWord(w) },
-                                        modifier = Modifier.semantics { contentDescription = "Remove ${w.phrase}" },
+                                        modifier = Modifier.semantics { contentDescription = removeLabel },
                                     )
                                 }
                             }
@@ -237,14 +243,14 @@ internal fun SpamFiltersContent(
                         ) {
                             Muted(
                                 if (state.removedDefaults.isEmpty()) {
-                                    "Tap a word to remove it. Your own words are highlighted."
+                                    stringResource(R.string.set_spam_tap_hint)
                                 } else {
-                                    "${state.removedDefaults.size} default words removed."
+                                    stringResource(R.string.set_spam_defaults_removed, state.removedDefaults.size)
                                 },
                                 Modifier.weight(1f),
                             )
                             EssageButton(
-                                text = "Restore defaults",
+                                text = stringResource(R.string.set_spam_restore_defaults),
                                 style = EssageButtonStyle.Outline,
                                 enabled = state.removedDefaults.isNotEmpty(),
                                 onClick = actions.onRestoreDefaults,
@@ -257,11 +263,11 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- senders
         item(key = "senders") {
-            Section(stagger, "senders", 3, "Spam senders", count(state.senders.size)) {
+            Section(stagger, "senders", 3, stringResource(R.string.set_spam_senders), count(state.senders.size)) {
                 AddRow(
                     value = sender,
                     onValueChange = { sender = it },
-                    placeholder = if (senderPrefix) "Starts with, e.g. +98990" else "Number or sender name",
+                    placeholder = stringResource(if (senderPrefix) R.string.set_spam_prefix_placeholder else R.string.set_sender_placeholder),
                     onAdd = {
                         actions.onAddSender(sender.trim(), senderPrefix)
                         sender = ""
@@ -273,12 +279,12 @@ internal fun SpamFiltersContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 ) {
-                    Tag(text = "Exact sender", selected = !senderPrefix, onClick = { senderPrefix = false })
-                    Tag(text = "Starts with", selected = senderPrefix, onClick = { senderPrefix = true })
+                    Tag(text = stringResource(R.string.set_spam_exact), selected = !senderPrefix, onClick = { senderPrefix = false })
+                    Tag(text = stringResource(R.string.set_spam_starts_with), selected = senderPrefix, onClick = { senderPrefix = true })
                 }
                 SenderCard(
                     entries = state.senders,
-                    empty = "No spam senders. “Report spam” on a thread adds its sender here.",
+                    empty = stringResource(R.string.set_spam_senders_empty),
                     onRemove = actions.onRemoveSender,
                 )
             }
@@ -286,20 +292,20 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- allow list
         item(key = "allowed") {
-            Section(stagger, "allowed", 4, "Never spam", count(state.allowed.size)) {
+            Section(stagger, "allowed", 4, stringResource(R.string.set_spam_never), count(state.allowed.size)) {
                 AddRow(
                     value = allowed,
                     onValueChange = { allowed = it },
-                    placeholder = "Number or sender name",
+                    placeholder = stringResource(R.string.set_sender_placeholder),
                     onAdd = {
                         actions.onAddAllowed(allowed.trim())
                         allowed = ""
                     },
-                    hint = "Texts from these senders are never marked as spam, by the rules or by your words.",
+                    hint = stringResource(R.string.set_spam_allowed_hint),
                 )
                 SenderCard(
                     entries = state.allowed,
-                    empty = "Nobody yet. “Not spam” on a thread adds its sender here.",
+                    empty = stringResource(R.string.set_spam_allowed_empty),
                     onRemove = actions.onRemoveAllowed,
                     exactGlyph = GlyphType.Check,
                     modifier = Modifier.padding(top = spacing.m),
@@ -340,12 +346,13 @@ private fun SenderCard(
     }
     // Opaque, so the swipe action behind a row never shows through the card's faint fill.
     val rowBackground = cardFill().compositeOver(EssageTheme.colors.background)
+    val remove = stringResource(R.string.set_remove)
     GroupCard(modifier) {
         entries.forEachIndexed { index, pattern ->
             key("${pattern.key}") {
                 SwipeActionsBox(
                     endAction = SwipeAction(
-                        label = "Remove",
+                        label = remove,
                         glyph = GlyphType.Trash,
                         onSwipe = { onRemove(pattern) },
                         tone = SwipeTone.Danger,
@@ -355,9 +362,9 @@ private fun SenderCard(
                 ) {
                     CardRow(
                         title = pattern.label,
-                        subtitle = if (pattern.isPrefix) "Every sender starting with ${pattern.value}" else "This sender only",
+                        subtitle = if (pattern.isPrefix) stringResource(R.string.set_spam_prefix_row, pattern.value) else stringResource(R.string.set_spam_exact_row),
                         leading = { IconTile(if (pattern.isPrefix) GlyphType.Search else exactGlyph) },
-                        trailing = { Tag(text = "Remove", onClick = { onRemove(pattern) }) },
+                        trailing = { Tag(text = remove, onClick = { onRemove(pattern) }) },
                         divider = index > 0,
                     )
                 }
@@ -386,7 +393,7 @@ private fun AddRow(
                 placeholder = placeholder,
                 modifier = Modifier.weight(1f),
             )
-            EssageButton(text = "Add", enabled = value.isNotBlank(), onClick = onAdd)
+            EssageButton(text = stringResource(R.string.set_add), enabled = value.isNotBlank(), onClick = onAdd)
         }
         if (hint != null) Muted(hint, Modifier.padding(horizontal = spacing.xs))
     }
@@ -397,6 +404,7 @@ private fun Muted(text: String, modifier: Modifier = Modifier) {
     Text(text, style = EssageTheme.typography.caption, color = EssageTheme.colors.contentMuted, modifier = modifier)
 }
 
-private fun count(n: Int): String = if (n == 1) "1 entry" else "$n entries"
+@Composable
+private fun count(n: Int): String = pluralStringResource(R.plurals.set_spam_entries, n, n)
 
 private const val TAG = "SpamFilters"

@@ -12,15 +12,18 @@ import com.essage.app.settings.CodeAutoDelete
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.essage.app.cleanup.MessageCleanup
 
 /** Which stored messages "Auto-delete codes" removes. Pure. */
 object CodeCleanupSelection {
 
     /**
      * The messages of [messages] to delete at [now]: received, older than [maxAgeMillis], and a
-     * one-time code ([isCode]). Anything [isStarred] is kept (there is no starring yet; the
-     * parameter is where it plugs in). A [maxAgeMillis] of 0 means the feature is off.
+     * one-time code ([isCode]). Anything [isStarred] is kept. A [maxAgeMillis] of 0 means the
+     * feature is off.
      */
     fun select(
         messages: List<Message>,
@@ -44,11 +47,14 @@ object CodeCleanup {
     private const val INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
     private const val BATCH = 500
 
-    /** Arms (or cancels) the repeating alarm for [setting]. Inexact: a code lingers a little longer, no permission needed. */
-    fun schedule(context: Context, setting: CodeAutoDelete) {
+    /**
+     * Arms the repeating alarm while any clean-up is [enabled] (old codes or old messages), or
+     * cancels it. Inexact: a message lingers a little longer, no permission needed.
+     */
+    fun schedule(context: Context, enabled: Boolean) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val intent = pendingIntent(context)
-        if (setting == CodeAutoDelete.Off) {
+        if (!enabled) {
             alarms.cancel(intent)
         } else {
             alarms.setInexactRepeating(
@@ -67,10 +73,22 @@ object CodeCleanup {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** Deletes what the current setting says is too old; returns how many messages went. */
+    /** Deletes old codes and old messages as the settings say; returns how many messages went. */
     suspend fun run(app: EssageApp, now: Long = System.currentTimeMillis()): Int {
+        val old = try {
+            MessageCleanup.deleteOld(app, now)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not delete old messages", e)
+            0
+        }
+        return old + runCodes(app, now)
+    }
+
+    private suspend fun runCodes(app: EssageApp, now: Long): Int {
         val setting = app.settings.current.otpAutoDelete
         if (setting == CodeAutoDelete.Off) return 0
+        val starred = app.data.starred.changes().first().filter { !it.isMms }.mapTo(HashSet()) { it.messageId }
         val repository = app.telephony.repository
         val rules = app.data.otpRules.current()
         val spam = app.data.spam.filter()
@@ -85,6 +103,7 @@ object CodeCleanup {
                 !spammy && OtpDetector.detect(m.body, m.address, rules.ruleFor(m.address))
                     ?.let { it.confidence >= OtpDetector.POPUP_THRESHOLD } == true
             },
+            isStarred = { it.id in starred },
         )
         for (m in doomed) {
             try {

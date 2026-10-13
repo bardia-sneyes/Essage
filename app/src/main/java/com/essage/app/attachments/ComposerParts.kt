@@ -1,6 +1,7 @@
 package com.essage.app.attachments
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.core.designsystem.component.Backdrop
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
@@ -67,14 +70,14 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.telephony.OutgoingAttachment
 
 /** What the attachment sheet offers. */
-enum class AttachmentSource(val label: String, val icon: AttachIcon) {
-    Gallery("Gallery", AttachIcon.Gallery),
-    Camera("Camera", AttachIcon.Camera),
-    Video("Video", AttachIcon.Video),
-    File("File", AttachIcon.File),
-    Contact("Contact", AttachIcon.Contact),
-    Location("Location", AttachIcon.Location),
-    Voice("Voice note", AttachIcon.Mic),
+enum class AttachmentSource(@StringRes val label: Int, val icon: AttachIcon) {
+    Gallery(R.string.media_source_gallery, AttachIcon.Gallery),
+    Camera(R.string.media_source_camera, AttachIcon.Camera),
+    Video(R.string.media_source_video, AttachIcon.Video),
+    File(R.string.media_file, AttachIcon.File),
+    Contact(R.string.media_contact, AttachIcon.Contact),
+    Location(R.string.media_source_location, AttachIcon.Location),
+    Voice(R.string.media_voice_note, AttachIcon.Mic),
 }
 
 // region Sheet
@@ -130,7 +133,7 @@ fun BoxScope.AttachmentSheet(
                     .background(colors.content.copy(alpha = 0.18f), CircleShape),
             )
             Text(
-                text = "Attach",
+                text = stringResource(R.string.media_attach),
                 style = EssageTheme.typography.title,
                 modifier = Modifier.padding(top = spacing.m, bottom = spacing.m),
             )
@@ -177,7 +180,7 @@ private fun SheetTile(source: AttachmentSource, onClick: () -> Unit, modifier: M
     ) {
         SheenTile(source.icon, size = 54.dp)
         Text(
-            text = source.label,
+            text = stringResource(source.label),
             style = EssageTheme.typography.caption.copy(fontWeight = FontWeight.Medium),
             color = EssageTheme.colors.content,
             textAlign = TextAlign.Center,
@@ -198,11 +201,12 @@ fun ComposerFileChip(attachment: OutgoingAttachment, onRemove: () -> Unit) {
     val spacing = EssageTheme.spacing
     val type = attachment.contentType.lowercase()
     val (icon, title, detail) = when {
-        type.startsWith("audio/") -> Triple(AttachIcon.Mic, "Voice note", "Audio")
+        type.startsWith("audio/") -> Triple(AttachIcon.Mic, stringResource(R.string.media_voice_note), stringResource(R.string.media_audio))
         type == "text/x-vcard" || type == "text/vcard" ->
-            Triple(AttachIcon.Contact, attachment.name?.removeSuffix(".vcf") ?: "Contact", "Contact card")
-        else -> Triple(AttachIcon.File, attachment.name ?: "File", fileKind(attachment.name, attachment.contentType))
+            Triple(AttachIcon.Contact, attachment.name?.removeSuffix(".vcf") ?: stringResource(R.string.media_contact), stringResource(R.string.media_contact_card))
+        else -> Triple(AttachIcon.File, attachment.name ?: stringResource(R.string.media_file), fileKindLabel(attachment.name, attachment.contentType))
     }
+    val removeLabel = stringResource(R.string.media_remove_attachment)
     Box(Modifier.height(72.dp)) {
         Row(
             Modifier
@@ -230,7 +234,7 @@ fun ComposerFileChip(attachment: OutgoingAttachment, onRemove: () -> Unit) {
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)
                 .clip(CircleShape)
                 .clickable(onClick = onRemove)
-                .semantics { contentDescription = "Remove attachment" },
+                .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.Center,
         ) {
             Glyph(GlyphType.Close, size = 14.dp, color = Color.White)
@@ -276,7 +280,7 @@ fun RecordingBar(recording: VoiceRecording, slide: Float, onCancel: () -> Unit, 
         LevelMeter(recording.levels, Modifier.weight(1f).height(24.dp))
         if (recording.locked) {
             Text(
-                text = "Cancel",
+                text = stringResource(R.string.media_cancel),
                 style = EssageTheme.typography.label.copy(fontWeight = FontWeight.Medium),
                 color = colors.contentMuted,
                 modifier = Modifier
@@ -294,7 +298,7 @@ fun RecordingBar(recording: VoiceRecording, slide: Float, onCancel: () -> Unit, 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Glyph(GlyphType.Back, size = 14.dp, color = colors.contentMuted)
-                Text("Slide to cancel", style = EssageTheme.typography.caption, color = colors.contentMuted, maxLines = 1)
+                Text(stringResource(R.string.media_slide_to_cancel), style = EssageTheme.typography.caption, color = colors.contentMuted, maxLines = 1)
             }
         }
     }
@@ -355,8 +359,10 @@ fun MicButton(
     )
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val brand = Brush.verticalGradient(colors.brandColors)
+    val doneLabel = stringResource(R.string.media_done)
+    val micLabel = stringResource(if (locked) R.string.media_finish_voice_note else R.string.media_hold_to_record)
     val gesture = if (locked) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "Done") { onRelease() }
+        Modifier.clickable(role = Role.Button, onClickLabel = doneLabel) { onRelease() }
     } else {
         Modifier.pointerInput(rtl) {
             val threshold = 96.dp.toPx()
@@ -413,7 +419,7 @@ fun MicButton(
                 .background(brand, CircleShape, alpha = swell.coerceIn(0f, 1f))
                 .clip(CircleShape)
                 .then(gesture)
-                .semantics { contentDescription = if (locked) "Finish voice note" else "Hold to record a voice note" },
+                .semantics { contentDescription = micLabel },
             contentAlignment = Alignment.Center,
         ) {
             val ink = androidx.compose.ui.graphics.lerp(colors.contentMuted, colors.onAccent, swell.coerceIn(0f, 1f))

@@ -1,5 +1,7 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.ui.res.stringResource
+import com.essage.core.designsystem.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -137,13 +139,14 @@ fun LoadingBar(modifier: Modifier = Modifier, delayMillis: Long = PLACEHOLDER_DE
     val reduced = EssageTheme.reducedMotion
     val track = colors.lineSubtle
     val glow = colors.glowColors
+    val loadingLabel = stringResource(R.string.ds_loading)
     val barModifier = modifier
         .graphicsLayer { alpha = appear.value }
         .fillMaxWidth()
         .height(2.dp)
         // The sweep starts and ends outside the track: keep it inside, off the container's edge.
         .clip(RoundedCornerShape(50))
-        .semantics { contentDescription = "Loading" }
+        .semantics { contentDescription = loadingLabel }
     val position = if (reduced) {
         remember { mutableFloatStateOf(0.5f) }
     } else {

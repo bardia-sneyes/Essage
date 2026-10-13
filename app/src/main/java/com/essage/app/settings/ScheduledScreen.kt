@@ -15,11 +15,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.conversation.SchedulePickerDialog
 import com.essage.app.conversation.scheduledStatus
 import com.essage.app.essageApp
@@ -85,6 +88,7 @@ fun ScheduledScreen(
     var selected by remember { mutableStateOf<ScheduledMessage?>(null) }
     var moving by remember { mutableStateOf<ScheduledMessage?>(null) }
     val now = remember(messages) { System.currentTimeMillis() }
+    val tooLate = stringResource(R.string.set_sched_too_late)
 
     fun run(failure: String, action: suspend () -> Boolean) {
         scope.launch {
@@ -126,15 +130,15 @@ fun ScheduledScreen(
             onDismiss = { selected = null },
         ) {
             EssageButton(
-                text = "Cancel message",
+                text = stringResource(R.string.set_sched_cancel),
                 style = EssageButtonStyle.Outline,
                 onClick = {
                     selected = null
-                    run("Too late: it is being sent") { scheduler.cancel(message.id) }
+                    run(tooLate) { scheduler.cancel(message.id) }
                 },
             )
             EssageButton(
-                text = "Open thread",
+                text = stringResource(R.string.set_sched_open),
                 style = EssageButtonStyle.Outline,
                 onClick = {
                     selected = null
@@ -143,7 +147,7 @@ fun ScheduledScreen(
             )
             if (message.state != ScheduledState.Sending) {
                 EssageButton(
-                    text = "Edit time",
+                    text = stringResource(R.string.set_sched_edit_time),
                     style = EssageButtonStyle.Outline,
                     onClick = {
                         selected = null
@@ -151,11 +155,11 @@ fun ScheduledScreen(
                     },
                 )
                 EssageButton(
-                    text = "Send now",
+                    text = stringResource(R.string.set_sched_send_now),
                     style = EssageButtonStyle.Accent,
                     onClick = {
                         selected = null
-                        run("Too late: it is being sent") { scheduler.sendNow(message.id) }
+                        run(tooLate) { scheduler.sendNow(message.id) }
                     },
                 )
             }
@@ -164,12 +168,12 @@ fun ScheduledScreen(
 
     moving?.let { message ->
         SchedulePickerDialog(
-            title = "Move scheduled message",
+            title = stringResource(R.string.set_sched_move_title),
             initialMillis = message.sendAtMillis,
             onDismiss = { moving = null },
             onPicked = { millis ->
                 moving = null
-                run("Too late: it is being sent") { scheduler.update(message.id, sendAtMillis = millis) != null }
+                run(tooLate) { scheduler.update(message.id, sendAtMillis = millis) != null }
             },
         )
     }
@@ -192,12 +196,11 @@ internal fun ScheduledContent(
     val list = messages
     val pending = list.orEmpty().count { it.state == ScheduledState.Pending }
     LargeTitleScaffold(
-        title = "Scheduled",
+        title = stringResource(R.string.set_sched_title),
         subtitle = when {
             list == null -> null
-            list.isEmpty() -> "Nothing waiting"
-            pending == 1 -> "1 message waiting to go out"
-            else -> "$pending messages waiting to go out"
+            list.isEmpty() -> stringResource(R.string.set_sched_nothing_waiting)
+            else -> pluralStringResource(R.plurals.set_sched_waiting, pending, pending)
         },
         onBack = onBack,
         overlay = { EssageSnackbarHost(state = snackbar) },
@@ -209,8 +212,8 @@ internal fun ScheduledContent(
         if (list.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    title = "Nothing scheduled",
-                    detail = "Long-press Send in a conversation to send later",
+                    title = stringResource(R.string.set_sched_empty_title),
+                    detail = stringResource(R.string.set_sched_empty_detail),
                     glyph = GlyphType.Clock,
                     modifier = Modifier.padding(top = spacing.xl),
                 )
@@ -220,19 +223,20 @@ internal fun ScheduledContent(
         if (!canExact) {
             item(key = "exact") {
                 NoticeCard(
-                    text = "Scheduled texts may go out a few minutes late until you allow exact alarms.",
+                    text = stringResource(R.string.set_sched_exact_notice),
                     glyph = GlyphType.Clock,
                     modifier = with(stagger) { Modifier.enter("exact", 1) }
                         .padding(horizontal = EssageTheme.spacing.gutter)
                         .padding(top = spacing.s, bottom = spacing.xs),
                 ) {
-                    EssageButton(text = "Allow exact alarms", style = EssageButtonStyle.Outline, onClick = onAllowExact)
+                    EssageButton(text = stringResource(R.string.set_sched_allow_exact), style = EssageButtonStyle.Outline, onClick = onAllowExact)
                 }
             }
         }
         item(key = "list") {
             Column(with(stagger) { Modifier.enter("list", 2) }.padding(horizontal = EssageTheme.spacing.gutter)) {
-                CardLabel("Queue", glyph = GlyphType.Clock)
+                CardLabel(stringResource(R.string.set_sched_queue), glyph = GlyphType.Clock)
+                val attachment = stringResource(R.string.set_attachment)
                 GroupCard {
                     list.forEachIndexed { index, message ->
                         val to = message.addresses.joinToString(", ") { labels[it] ?: it }
@@ -241,7 +245,7 @@ internal fun ScheduledContent(
                             title = to,
                             subtitle = listOfNotNull(
                                 message.error?.takeIf { problem },
-                                message.text.ifEmpty { "Attachment" },
+                                message.text.ifEmpty { attachment },
                             ).joinToString(" · "),
                             subtitleMaxLines = 2,
                             divider = index > 0,
@@ -257,9 +261,9 @@ internal fun ScheduledContent(
                                 Text(
                                     text = when (message.state) {
                                         ScheduledState.Pending -> TimeFormat.scheduleLabel(message.sendAtMillis, now)
-                                        ScheduledState.Sending -> "Sending…"
-                                        ScheduledState.Failed -> "Not sent"
-                                        ScheduledState.Missed -> "Missed"
+                                        ScheduledState.Sending -> stringResource(R.string.set_sched_sending)
+                                        ScheduledState.Failed -> stringResource(R.string.set_sched_not_sent)
+                                        ScheduledState.Missed -> stringResource(R.string.set_sched_missed)
                                     },
                                     style = EssageTheme.typography.caption.copy(
                                         fontFamily = EssageTheme.typography.fonts.semiBold,

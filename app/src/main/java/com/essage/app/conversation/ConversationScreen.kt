@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
+import com.essage.app.linkpreview.LocalLinkPreviews
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -25,6 +27,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.essage.app.ui.MessageGlyph
+import com.essage.app.ui.MessageGlyphIcon
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Backdrop
 import com.essage.core.designsystem.component.EmptyState
@@ -91,6 +103,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.ActiveConversation
+import com.essage.app.R
+import com.essage.app.util.AppText
+import androidx.compose.ui.res.stringResource
 import com.essage.app.PendingShare
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
@@ -155,6 +170,8 @@ fun ConversationScreen(
     inBubble: Boolean = false,
     /** Opens the recipient picker with this text and media in the composer (Forward). */
     onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
+    /** Opens the conversation's details (people, shared media, settings); null hides the way in. */
+    onOpenDetails: ((threadId: Long, title: String, members: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -232,10 +249,10 @@ fun ConversationScreen(
                 }
                 context.startActivity(intent)
             } catch (e: ActivityNotFoundException) {
-                viewModel.showError("No app can open ${kindLabel(attachment.contentType).lowercase()} files")
+                viewModel.showError(context.getString(R.string.conv_no_app_for_files, kindLabel(attachment.contentType).lowercase()))
             } catch (e: IOException) {
                 Log.w("Conversation", "Could not export attachment", e)
-                viewModel.showError("Can't read this attachment")
+                viewModel.showError(context.getString(R.string.conv_cant_read_attachment))
             }
         }
     }
@@ -280,7 +297,7 @@ fun ConversationScreen(
         haptics.confirm()
         when (val outcome = performChip(context, chip)) {
             is ChipOutcome.Copied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                scope.launch { snackbar.show("Copied ${outcome.text}") }
+                scope.launch { snackbar.show(context.getString(R.string.conv_copied_text, outcome.text)) }
             }
             is ChipOutcome.NoApp -> scope.launch { snackbar.show(outcome.message) }
             ChipOutcome.Launched -> Unit
@@ -288,7 +305,7 @@ fun ConversationScreen(
     }
     val requestSchedule: () -> Unit = {
         if (viewModel.draft.isBlank() && viewModel.attachments.isEmpty()) {
-            scope.launch { snackbar.show("Type a message to schedule") }
+            scope.launch { snackbar.show(context.getString(R.string.conv_type_to_schedule)) }
         } else {
             scheduling = ScheduleTarget(id = null, currentMillis = null)
         }
@@ -325,7 +342,8 @@ fun ConversationScreen(
         }
     }
 
-    CompositionLocalProvider(LocalAttachmentMedia provides attach.media) {
+    val linkPreviewsOn = app.settings.settings.collectAsStateWithLifecycle().value.linkPreviews != LinkPreviewsSetting.Off
+    CompositionLocalProvider(LocalAttachmentMedia provides attach.media, LocalLinkPreviews provides app.linkPreviews) {
         ConversationContent(
             state = ConversationViewState(
                 threadId = threadId,
@@ -349,12 +367,20 @@ fun ConversationScreen(
                 starredKeys = starredKeys,
                 attachSheetOpen = attach.sheetOpen,
                 recording = attach.recording,
+                replyTo = viewModel.replyTo,
+                linkPreviews = linkPreviewsOn && !isSpam,
             ),
             listState = listState,
             snackbar = snackbar,
             actions = ConversationActions(
                 onBack = onBack,
                 onOpenMenu = { showMenu = true },
+                onOpenDetails = onOpenDetails?.let { open ->
+                    {
+                        val current = viewModel.header.value
+                        open(threadId, current.title, current.addresses.size.takeIf { it > 0 } ?: membersHint)
+                    }
+                },
                 onUnblock = viewModel::unblock,
                 onAllowExact = {
                     val intent = viewModel.exactAlarmSettingsIntent()
@@ -386,11 +412,11 @@ fun ConversationScreen(
                         val text = ForwardText.join(viewModel.selectedMessages())
                         viewModel.clearSelection()
                         if (text.isEmpty()) {
-                            scope.launch { snackbar.show("Nothing to copy") }
+                            scope.launch { snackbar.show(context.getString(R.string.conv_nothing_to_copy)) }
                         } else {
                             copyPlain(context, text)
                             haptics.confirm()
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show("Copied") }
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(context.getString(R.string.conv_copied)) }
                         }
                     },
                     onForward = {
@@ -417,7 +443,29 @@ fun ConversationScreen(
                         viewModel.clearSelection()
                         if (message != null) viewModel.showDetails(message)
                     },
+                    onReply = {
+                        val message = viewModel.selectedMessages().singleOrNull()
+                        viewModel.clearSelection()
+                        if (message != null) viewModel.replyTo(message)
+                    },
                 ),
+                onReplyTo = { message ->
+                    haptics.confirm()
+                    viewModel.replyTo(message)
+                },
+                onCancelReply = viewModel::cancelReply,
+                onJumpTo = { key ->
+                    val list = entries.orEmpty()
+                    val index = list.indexOfFirst { it.key == key }
+                    if (index >= 0) {
+                        scope.launch {
+                            listState.animateScrollToItem((index + trailingRows - 2).coerceAtLeast(0))
+                            flashKey = key
+                        }
+                    } else {
+                        scope.launch { snackbar.show(context.getString(R.string.conv_message_gone)) }
+                    }
+                },
                 onRetry = viewModel::retry,
                 onWrongCode = { entry -> pickingCode = entry },
                 onCopyCode = { code ->
@@ -425,7 +473,7 @@ fun ConversationScreen(
                     haptics.confirm()
                     // Android 13+ confirms copies itself; older versions get ours.
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                        scope.launch { snackbar.show("Code $code copied") }
+                        scope.launch { snackbar.show(context.getString(R.string.conv_code_copied, code)) }
                     }
                 },
                 onOpenAttachment = { attachment ->
@@ -459,6 +507,12 @@ fun ConversationScreen(
 
     if (showMenu) {
         ConversationMenu(
+            onDetails = onOpenDetails?.let { open ->
+                {
+                    showMenu = false
+                    open(threadId, header.title, header.addresses.size.takeIf { it > 0 } ?: membersHint)
+                }
+            },
             muted = mutedUntil != null,
             canBlock = header.addresses.size == 1,
             blocked = blocked,
@@ -522,7 +576,7 @@ fun ConversationScreen(
 
     scheduling?.let { target ->
         SchedulePickerDialog(
-            title = if (target.id == null) "Schedule message" else "Move scheduled message",
+            title = stringResource(if (target.id == null) R.string.conv_schedule_message else R.string.conv_move_scheduled),
             initialMillis = target.currentMillis,
             onDismiss = { scheduling = null },
             onPicked = { millis ->
@@ -579,6 +633,7 @@ fun ConversationScreen(
                 label = ConversationViewModel.senderLabels(header.recipients),
                 threadAddresses = header.addresses,
                 sims = sims,
+                labels = DetailLabels.localized(),
             )
         }
         MessageDetailsSheet(
@@ -634,12 +689,17 @@ internal data class ConversationViewState(
     val attachSheetOpen: Boolean = false,
     /** A voice note being recorded: the composer shows its time and level. */
     val recording: VoiceRecording? = null,
+    /** The message the next send replies to, shown over the composer. */
+    val replyTo: ReplyTarget? = null,
+    /** Cards under links (the setting is on and the thread isn't spam). */
+    val linkPreviews: Boolean = false,
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
 internal class ConversationActions(
     val onBack: () -> Unit,
     val onOpenMenu: () -> Unit,
+    val onOpenDetails: (() -> Unit)? = null,
     val onUnblock: () -> Unit,
     val onAllowExact: () -> Unit,
     val onSendScheduledNow: (Long) -> Unit,
@@ -670,6 +730,11 @@ internal class ConversationActions(
     val onVoiceStart: (() -> Unit)? = null,
     val onVoiceFinish: () -> Unit = {},
     val onVoiceCancel: () -> Unit = {},
+    /** Reply to this message (a swipe on its bubble); null turns the gesture off. */
+    val onReplyTo: ((Message) -> Unit)? = null,
+    val onCancelReply: () -> Unit = {},
+    /** Scroll to the message with this key and flash it (a tapped quote). */
+    val onJumpTo: (String) -> Unit = {},
 )
 
 /**
@@ -690,7 +755,8 @@ internal fun ConversationContent(
     val reduced = EssageTheme.reducedMotion
     val spacing = EssageTheme.spacing
     val density = LocalDensity.current
-    val simMarkers = remember(state.sims) { SimChoice.markers(state.sims) }
+    val simName = rememberSimName()
+    val simMarkers = remember(state.sims, simName) { SimChoice.markers(state.sims, simName) }
     val showExactNotice = scheduled.isNotEmpty() && !state.canScheduleExact
     // Keys on screen when the thread first loaded; anything newer gets an entrance.
     val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
@@ -727,8 +793,12 @@ internal fun ConversationContent(
             }
             if (list != null && list.isEmpty()) {
                 EmptyState(
-                    title = "Say hello",
-                    detail = "No messages with ${header.title.ifEmpty { "this conversation" }} yet",
+                    title = stringResource(R.string.conv_say_hello),
+                    detail = if (header.title.isEmpty()) {
+                        stringResource(R.string.conv_empty_unnamed)
+                    } else {
+                        stringResource(R.string.conv_empty_named, header.title)
+                    },
                     glyph = GlyphType.Sparkle,
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -805,6 +875,9 @@ internal fun ConversationContent(
                                 selected = entry.key in state.selection,
                                 onToggleSelect = { actions.onToggleSelect(entry.message) },
                                 starred = entry.key in state.starredKeys,
+                                onQuoteClick = actions.onJumpTo,
+                                onSwipeReply = actions.onReplyTo?.let { reply -> { reply(entry.message) } },
+                                linkPreview = state.linkPreviews,
                             )
                         }
                     }
@@ -819,7 +892,11 @@ internal fun ConversationContent(
                 .onSizeChanged { topHeight = it.height },
         ) {
             val members = if (header.addresses.isNotEmpty()) header.addresses.size else state.membersHint
-            val muteLabel = remember(state.mutedUntil) { MuteDuration.describe(state.mutedUntil, System.currentTimeMillis()) }
+            val muted = stringResource(R.string.conv_muted)
+            val mutedUntil = stringResource(R.string.conv_muted_until)
+            val muteLabel = remember(state.mutedUntil, muted, mutedUntil) {
+                MuteDuration.describe(state.mutedUntil, System.currentTimeMillis(), muted = muted, mutedUntil = { mutedUntil.format(it) })
+            }
             val baseSubtitle = header.subtitle.takeIf { it.isNotEmpty() && it != header.title }
             val lineColor = EssageTheme.colors.lineSubtle
             GlassSurface(
@@ -839,12 +916,14 @@ internal fun ConversationContent(
                 )
                 Box {
                     BackTopBar(
-                        title = header.title.ifEmpty { "Conversation" },
+                        title = header.title.ifEmpty { stringResource(R.string.conv_conversation) },
                         subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
                         onBack = actions.onBack,
+                        onTitleClick = actions.onOpenDetails,
+                        titleClickLabel = stringResource(R.string.conv_details),
                         background = Color.Transparent,
                         actions = {
-                            GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)
+                            GlyphButton(type = GlyphType.More, label = stringResource(R.string.conv_options), onClick = actions.onOpenMenu)
                         },
                         leading = {
                             SharedElement(SharedKeys.monogram(state.threadId)) { shared ->
@@ -899,6 +978,8 @@ internal fun ConversationContent(
                 onSchedule = actions.onSchedule,
                 replies = state.replies,
                 onReply = actions.onReply,
+                replyTo = state.replyTo,
+                onCancelReply = actions.onCancelReply,
                 backdrop = backdrop,
                 recording = state.recording,
                 onVoiceStart = actions.onVoiceStart,
@@ -960,6 +1041,8 @@ private fun Composer(
     replies: List<String>,
     onReply: (String) -> Unit,
     backdrop: Backdrop,
+    replyTo: ReplyTarget? = null,
+    onCancelReply: () -> Unit = {},
     recording: VoiceRecording? = null,
     /** Hold on the mic; null keeps Send in its place. */
     onVoiceStart: (() -> Unit)? = null,
@@ -967,6 +1050,17 @@ private fun Composer(
     onVoiceCancel: () -> Unit = {},
 ) {
     var slide by remember { mutableFloatStateOf(0f) }
+    val focus = remember { FocusRequester() }
+    // Picking a message to reply to puts the cursor in the composer.
+    LaunchedEffect(replyTo?.key) {
+        if (replyTo != null) {
+            try {
+                focus.requestFocus()
+            } catch (e: IllegalStateException) {
+                // The field isn't laid out (a voice note is recording); nothing to focus.
+            }
+        }
+    }
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
     val count = remember(draft) { SmsCounter.count(draft) }
@@ -987,7 +1081,23 @@ private fun Composer(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        if (replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
+        AnimatedVisibility(
+            visible = replyTo != null,
+            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeIn(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
+            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeOut(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
+        ) {
+            // Keeps showing the last target while it slides away.
+            var shown by remember { mutableStateOf(replyTo) }
+            if (replyTo != null) shown = replyTo
+            shown?.let { target ->
+                ReplyPreview(
+                    target = target,
+                    onCancel = onCancelReply,
+                    modifier = Modifier.padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
+                )
+            }
+        }
+        if (replyTo == null && replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1031,7 +1141,7 @@ private fun Composer(
         ) {
             GlyphButton(
                 type = GlyphType.Plus,
-                label = "Attach",
+                label = stringResource(R.string.conv_attach),
                 onClick = onAttach,
                 modifier = Modifier.padding(bottom = 2.dp),
             )
@@ -1055,12 +1165,13 @@ private fun Composer(
                         EssageTextField(
                             value = draft,
                             onValueChange = onDraftChange,
-                            placeholder = if (mms) "MMS message" else "Message",
+                            placeholder = stringResource(if (mms) R.string.conv_mms_placeholder else R.string.conv_message_placeholder),
                             singleLine = false,
                             framed = false,
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(horizontal = spacing.l, vertical = 11.dp),
                             modifier = Modifier
+                                .focusRequester(focus)
                                 .fillMaxWidth()
                                 .heightIn(max = 160.dp),
                         )
@@ -1068,7 +1179,11 @@ private fun Composer(
                     // Only worth showing once the text is long enough to split.
                     if (!mms && (draft.length > 100 || count.segments > 1)) {
                         Text(
-                            text = "${count.remaining} left · ${count.segments} SMS" + if (count.unicode) " · Unicode" else "",
+                            text = stringResource(
+                                if (count.unicode) R.string.conv_sms_counter_unicode else R.string.conv_sms_counter,
+                                count.remaining,
+                                count.segments,
+                            ),
                             style = EssageTheme.typography.caption,
                             color = colors.contentMuted,
                             modifier = Modifier.padding(start = spacing.l, bottom = spacing.s),
@@ -1120,6 +1235,8 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
         animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
         label = "sendPress",
     )
+    val sendLabel = stringResource(R.string.conv_send)
+    val scheduleLabel = stringResource(R.string.conv_schedule)
     val brand = colors.brand
     val m = morph.coerceIn(0f, 1f)
     // At rest the arrow lies along the reading direction, then rises as the button lights up.
@@ -1141,8 +1258,8 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
                 indication = null,
                 enabled = ready,
                 role = Role.Button,
-                onClickLabel = "Send",
-                onLongClickLabel = "Schedule",
+                onClickLabel = sendLabel,
+                onLongClickLabel = scheduleLabel,
                 onLongClick = {
                     haptics.longPress()
                     onSchedule()
@@ -1150,7 +1267,7 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
                 // The screen plays a confirm haptic for a send instead of the generic press.
                 onClick = onSend,
             )
-            .semantics { contentDescription = "Send" },
+            .semantics { contentDescription = sendLabel },
         contentAlignment = Alignment.Center,
     ) {
         Glyph(
@@ -1171,6 +1288,8 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val haptics = rememberEssageHaptics()
+    val switchLabel = stringResource(R.string.conv_sim_switch, sim.label)
+    val simName = rememberSimName()
     Row(
         modifier
             .clip(EssageTheme.shapes.pill)
@@ -1179,7 +1298,7 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
                 haptics.tick()
                 onClick()
             }
-            .semantics { contentDescription = "Sending from ${sim.label}, tap to switch SIM" }
+            .semantics { contentDescription = switchLabel }
             .padding(start = spacing.s + spacing.xxs, end = spacing.s, top = spacing.xs, bottom = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1190,7 +1309,7 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
                 .background(colors.content.copy(alpha = 0.7f), CircleShape),
         )
         Text(
-            text = SimChoice.slotLabel(sim) + " · " + sim.label,
+            text = SimChoice.slotLabel(sim, simName) + " · " + sim.label,
             style = EssageTheme.typography.caption.copy(fontFamily = EssageTheme.typography.fonts.medium, fontWeight = FontWeight.Medium),
             color = colors.contentMuted,
             maxLines = 1,
@@ -1228,10 +1347,17 @@ private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatab
 /** Status label under a run of outgoing messages. */
 internal fun statusLabel(status: MessageStatus): String? = when (status) {
     MessageStatus.Received -> null
-    MessageStatus.Sending -> "Sending…"
-    MessageStatus.Sent -> "Sent"
-    MessageStatus.Delivered -> "Delivered"
-    MessageStatus.Failed -> "Not sent · Tap to retry"
+    MessageStatus.Sending -> AppText.get(R.string.conv_status_sending)
+    MessageStatus.Sent -> AppText.get(R.string.conv_status_sent)
+    MessageStatus.Delivered -> AppText.get(R.string.conv_status_delivered)
+    MessageStatus.Failed -> AppText.get(R.string.conv_status_failed_retry)
+}
+
+/** Names a SIM slot ("SIM 1") in the app language, for [SimChoice.slotLabel]. */
+@Composable
+private fun rememberSimName(): (Int) -> String {
+    val context = LocalContext.current
+    return remember(context) { { slot: Int -> context.getString(R.string.conv_sim_slot, slot) } }
 }
 
 /** Opens a system settings page built by [intent]; a phone without that page just gets a log line. */
@@ -1240,5 +1366,42 @@ private fun openSystemSettings(context: Context, intent: () -> Intent) {
         context.startActivity(intent())
     } catch (e: ActivityNotFoundException) {
         Log.w("ConversationScreen", "No settings page for this conversation", e)
+    }
+}
+
+/** Over the composer while replying: who wrote the message, its first words, and a way out. */
+@Composable
+private fun ReplyPreview(target: ReplyTarget, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val type = EssageTheme.typography
+    val spacing = EssageTheme.spacing
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .glass(shape, colors)
+            .padding(start = spacing.m, end = spacing.xs, top = spacing.xs, bottom = spacing.xs)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
+        MessageGlyphIcon(MessageGlyph.Reply, size = 16.dp, color = colors.contentMuted)
+        Column(Modifier.weight(1f).padding(vertical = spacing.xs)) {
+            Text(
+                text = stringResource(R.string.conv_replying_to, target.author),
+                style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = target.snippet,
+                style = type.label,
+                color = colors.contentMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        GlyphButton(type = GlyphType.Close, label = stringResource(R.string.conv_cancel_reply), onClick = onCancel, size = 36.dp, bordered = false)
     }
 }

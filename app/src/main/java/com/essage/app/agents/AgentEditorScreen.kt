@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -40,10 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.ConfirmDialog
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.util.AppText
 import com.essage.app.util.copyPlain
 import com.essage.core.agents.AgentDraft
 import com.essage.core.agents.AgentHub
@@ -134,7 +138,7 @@ class AgentEditorViewModel(
     /** The address as it will be saved, or null with what's wrong. */
     fun resolvedAddress(): Pair<String?, String?> {
         val normalized = TailnetGuard.normalize(form.address)
-            ?: return null to "Type the computer's address, like my-mac or 100.101.102.103."
+            ?: return null to AppText.get(R.string.agent_address_invalid)
         return withDefaultPort(normalized, form.kind) to null
     }
 
@@ -164,7 +168,7 @@ class AgentEditorViewModel(
             return
         }
         val draft = AgentDraft(
-            name = form.name.trim().ifBlank { form.kind.defaultName },
+            name = form.name.trim().ifBlank { defaultAgentName(form.kind) },
             kind = form.kind,
             baseUrl = address,
             model = if (form.kind.usesModel) form.model.trim() else "",
@@ -258,9 +262,9 @@ fun AgentEditorScreen(
 
     if (confirmDelete) {
         ConfirmDialog(
-            title = "Remove ${viewModel.form.name.ifBlank { "this agent" }}?",
-            message = "Its chat is deleted from this phone. Nothing changes on the computer it runs on.",
-            confirmLabel = "Remove",
+            title = stringResource(R.string.agent_remove_title, viewModel.form.name.ifBlank { stringResource(R.string.agent_this_agent) }),
+            message = stringResource(R.string.agent_remove_message),
+            confirmLabel = stringResource(R.string.agent_remove),
             onConfirm = {
                 confirmDelete = false
                 viewModel.delete(onDeleted)
@@ -288,20 +292,20 @@ fun AgentEditorContent(
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
     LargeTitleScaffold(
-        title = if (isNew) "Add agent" else form.name.ifBlank { "Agent" },
+        title = if (isNew) stringResource(R.string.agent_add_agent) else form.name.ifBlank { stringResource(R.string.agent_fallback_name) },
         onBack = onBack,
         imeAware = true,
         overlay = { EssageSnackbarHost(state = snackbar) },
     ) { stagger ->
         item(key = "kind") {
-            Section(stagger, "kind", 1, "Kind") {
+            Section(stagger, "kind", 1, stringResource(R.string.agent_kind_section)) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 ) {
                     AgentKind.entries.forEach { kind ->
                         Tag(
-                            text = kind.label,
+                            text = kindLabel(kind),
                             selected = form.kind == kind,
                             glyph = agentGlyph(kind),
                             onClick = { onChange { it.copy(kind = kind) } },
@@ -312,17 +316,17 @@ fun AgentEditorContent(
             }
         }
         item(key = "connection") {
-            Section(stagger, "connection", 2, "Connection") {
+            Section(stagger, "connection", 2, stringResource(R.string.agent_connection_section)) {
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
-                    FieldLabel("Name")
+                    FieldLabel(stringResource(R.string.agent_field_name))
                     EssageTextField(
                         value = form.name,
                         onValueChange = { v -> onChange { it.copy(name = v) } },
-                        placeholder = form.kind.defaultName,
+                        placeholder = defaultNameHint(form.kind),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    FieldLabel("Address")
+                    FieldLabel(stringResource(R.string.agent_field_address))
                     EssageTextField(
                         value = form.address,
                         onValueChange = { v -> onChange { it.copy(address = v) } },
@@ -331,17 +335,17 @@ fun AgentEditorContent(
                         textStyle = EssageTheme.typography.mono.copy(fontSize = EssageTheme.typography.body.fontSize * 0.92f),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    FieldLabel(if (form.kind == AgentKind.OpenAi) "API key (optional)" else "Token")
+                    FieldLabel(stringResource(if (form.kind == AgentKind.OpenAi) R.string.agent_field_api_key else R.string.agent_field_token))
                     EssageTextField(
                         value = form.token,
                         onValueChange = { v -> onChange { it.copy(token = v) } },
-                        placeholder = if (form.hasSavedToken) "Saved. Type to replace it" else tokenHint(form.kind),
+                        placeholder = if (form.hasSavedToken) stringResource(R.string.agent_token_saved_hint) else tokenHint(form.kind),
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (form.kind.usesModel) {
-                        FieldLabel("Model")
+                        FieldLabel(stringResource(R.string.agent_field_model))
                         EssageTextField(
                             value = form.model,
                             onValueChange = { v -> onChange { it.copy(model = v) } },
@@ -363,11 +367,11 @@ fun AgentEditorContent(
                         }
                     }
                     if (form.kind == AgentKind.OpenAi) {
-                        FieldLabel("Instructions (optional)")
+                        FieldLabel(stringResource(R.string.agent_field_instructions))
                         EssageTextField(
                             value = form.systemPrompt,
                             onValueChange = { v -> onChange { it.copy(systemPrompt = v) } },
-                            placeholder = "How it should answer, sent before every chat",
+                            placeholder = stringResource(R.string.agent_instructions_hint),
                             singleLine = false,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -386,14 +390,14 @@ fun AgentEditorContent(
                     TestResult(test)
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
                         EssageButton(
-                            text = if (test == TestState.Running) "Testing…" else "Test connection",
+                            text = stringResource(if (test == TestState.Running) R.string.agent_testing else R.string.agent_test_connection),
                             style = EssageButtonStyle.Outline,
                             enabled = test != TestState.Running && form.address.isNotBlank(),
                             onClick = onTest,
                             modifier = Modifier.weight(1f),
                         )
                         EssageButton(
-                            text = if (isNew) "Add agent" else "Save",
+                            text = stringResource(if (isNew) R.string.agent_add_agent else R.string.agent_save),
                             style = EssageButtonStyle.Accent,
                             enabled = form.address.isNotBlank(),
                             onClick = onSave,
@@ -404,7 +408,7 @@ fun AgentEditorContent(
             }
         }
         item(key = "setup") {
-            Section(stagger, "setup", 4, "Set up on your computer") {
+            Section(stagger, "setup", 4, stringResource(R.string.agent_setup_section)) {
                 GroupCard {
                     Column(
                         Modifier.padding(spacing.cardPadding),
@@ -422,7 +426,7 @@ fun AgentEditorContent(
             item(key = "delete") {
                 Section(stagger, "delete", 5) {
                     EssageButton(
-                        text = "Remove agent",
+                        text = stringResource(R.string.agent_remove_agent),
                         style = EssageButtonStyle.Outline,
                         onClick = onDelete,
                         modifier = Modifier
@@ -430,7 +434,7 @@ fun AgentEditorContent(
                             .padding(top = spacing.xl),
                     )
                     Text(
-                        text = "Agents can't read or send your texts.",
+                        text = stringResource(R.string.agent_remove_note),
                         style = EssageTheme.typography.caption,
                         color = colors.contentMuted,
                         modifier = Modifier.padding(start = spacing.xs, top = spacing.s),
@@ -479,16 +483,16 @@ private fun TestResult(test: TestState) {
         ) {
             Glyph(if (ok) GlyphType.Check else GlyphType.Close, size = 20.dp, color = tint)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (ok) "Connected" else "Couldn't connect", style = EssageTheme.typography.bodyStrong, color = tint)
+                Text(stringResource(if (ok) R.string.agent_link_connected else R.string.agent_test_failed), style = EssageTheme.typography.bodyStrong, color = tint)
                 Text(
                     text = when (result) {
                         is ProbeResult.Ok -> when (val session = result.session) {
                             null -> if (result.models.isNotEmpty()) {
-                                "It offers ${result.models.size} model${if (result.models.size == 1) "" else "s"}. Pick one below the model field."
+                                pluralStringResource(R.plurals.agent_test_models, result.models.size, result.models.size)
                             } else {
-                                "The server answered and accepted the token."
+                                stringResource(R.string.agent_test_ok)
                             }
-                            else -> "Claude Code is listening. Session ${session.take(8)}."
+                            else -> stringResource(R.string.agent_test_claude_ok, session.take(8))
                         }
                         is ProbeResult.Failed -> result.error
                     },
@@ -521,36 +525,38 @@ private fun Command(text: String, onCopy: (String) -> Unit) {
                 .horizontalScroll(rememberScrollState())
                 .padding(start = spacing.m, top = spacing.m, bottom = spacing.m),
         )
-        GlyphButton(type = GlyphType.Copy, label = "Copy command", onClick = { onCopy(text) }, bordered = false, size = 40.dp)
+        GlyphButton(type = GlyphType.Copy, label = stringResource(R.string.agent_copy_command), onClick = { onCopy(text) }, bordered = false, size = 40.dp)
     }
 }
 
 private data class SetupStep(val text: String, val command: String? = null)
 
+@Composable
 private fun setupSteps(kind: AgentKind): List<SetupStep> = when (kind) {
     AgentKind.ClaudeCode -> listOf(
-        SetupStep("Get the essage-channel bridge (in the Essage repository under tools/) and install it:", "cd tools/essage-channel && npm install"),
-        SetupStep("Register it with Claude Code for all your projects (run it in that same folder):", "claude mcp add --scope user essage -- node \"\$PWD/essage-channel.mjs\""),
-        SetupStep("Start Claude Code with the channel, inside tmux so it keeps running:", "claude --dangerously-load-development-channels server:essage"),
-        SetupStep("Make it reachable on your tailnet:", "tailscale serve --bg --https=8790 http://127.0.0.1:8790"),
-        SetupStep("Then the address is https://<computer>.<tailnet>.ts.net:8790. The token:", "node essage-channel.mjs --print-token"),
+        SetupStep(stringResource(R.string.agent_setup_claude_1), "cd tools/essage-channel && npm install"),
+        SetupStep(stringResource(R.string.agent_setup_claude_2), "claude mcp add --scope user essage -- node \"\$PWD/essage-channel.mjs\""),
+        SetupStep(stringResource(R.string.agent_setup_claude_3), "claude --dangerously-load-development-channels server:essage"),
+        SetupStep(stringResource(R.string.agent_setup_claude_4), "tailscale serve --bg --https=8790 http://127.0.0.1:8790"),
+        SetupStep(stringResource(R.string.agent_setup_claude_5), "node essage-channel.mjs --print-token"),
     )
     AgentKind.OpenClaw -> listOf(
-        SetupStep("Turn on the gateway's chat endpoint in your OpenClaw config (gateway.http.endpoints.chatCompletions.enabled = true), then restart the gateway."),
-        SetupStep("Make the gateway reachable on your tailnet:", "tailscale serve --bg --https=18789 http://127.0.0.1:18789"),
-        SetupStep("Address: https://<computer>.<tailnet>.ts.net:18789. Token: your gateway token. Model openclaw/default talks to your main agent; openclaw/<id> picks another."),
+        SetupStep(stringResource(R.string.agent_setup_openclaw_1)),
+        SetupStep(stringResource(R.string.agent_setup_openclaw_2), "tailscale serve --bg --https=18789 http://127.0.0.1:18789"),
+        SetupStep(stringResource(R.string.agent_setup_openclaw_3)),
     )
     AgentKind.OpenAi -> listOf(
-        SetupStep("Any server with an OpenAI-style /v1/chat/completions works: Ollama, LM Studio, llama.cpp, vLLM, LiteLLM, or your own harness."),
-        SetupStep("For Ollama, make it reachable on your tailnet:", "tailscale serve --bg --https=11434 http://127.0.0.1:11434"),
-        SetupStep("Address: https://<computer>.<tailnet>.ts.net:11434, then Test connection to pick a model."),
+        SetupStep(stringResource(R.string.agent_setup_openai_1)),
+        SetupStep(stringResource(R.string.agent_setup_openai_2), "tailscale serve --bg --https=11434 http://127.0.0.1:11434"),
+        SetupStep(stringResource(R.string.agent_setup_openai_3)),
     )
 }
 
+@Composable
 private fun kindBlurb(kind: AgentKind) = when (kind) {
-    AgentKind.ClaudeCode -> "A Claude Code session on your computer, through the essage-channel bridge. Approve its tool use from here."
-    AgentKind.OpenClaw -> "Your OpenClaw gateway. It keeps the conversation and memory on its side."
-    AgentKind.OpenAi -> "Ollama, LM Studio, vLLM or any harness that speaks the OpenAI chat API."
+    AgentKind.ClaudeCode -> stringResource(R.string.agent_kind_blurb_claude)
+    AgentKind.OpenClaw -> stringResource(R.string.agent_kind_blurb_openclaw)
+    AgentKind.OpenAi -> stringResource(R.string.agent_kind_blurb_openai)
 }
 
 private fun addressHint(kind: AgentKind) = when (kind) {
@@ -559,8 +565,22 @@ private fun addressHint(kind: AgentKind) = when (kind) {
     AgentKind.OpenAi -> "100.101.102.103:11434"
 }
 
+@Composable
 private fun tokenHint(kind: AgentKind) = when (kind) {
-    AgentKind.ClaudeCode -> "From --print-token"
-    AgentKind.OpenClaw -> "Gateway token"
-    AgentKind.OpenAi -> "Only if the server asks for one"
+    AgentKind.ClaudeCode -> stringResource(R.string.agent_token_hint_claude)
+    AgentKind.OpenClaw -> stringResource(R.string.agent_token_hint_openclaw)
+    AgentKind.OpenAi -> stringResource(R.string.agent_token_hint_openai)
+}
+
+/** The name placeholder; "Assistant" is a word, the other kinds are named after the product. */
+@Composable
+private fun defaultNameHint(kind: AgentKind) = when (kind) {
+    AgentKind.OpenAi -> stringResource(R.string.agent_default_name_assistant)
+    else -> kind.defaultName
+}
+
+/** What a nameless agent is saved as, matching [defaultNameHint]. */
+private fun defaultAgentName(kind: AgentKind) = when (kind) {
+    AgentKind.OpenAi -> AppText.get(R.string.agent_default_name_assistant).ifBlank { kind.defaultName }
+    else -> kind.defaultName
 }

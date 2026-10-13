@@ -51,6 +51,8 @@ class InboxViewModel(
     private val spam: SpamLists,
     private val commitScope: CoroutineScope,
     private val onThreadDeleted: (Long) -> Unit = {},
+    /** After "Mark all read": drop the threads' notifications. */
+    private val onAllRead: () -> Unit = {},
     /** Drafts of deleted threads go with them; null keeps them. */
     private val drafts: Drafts? = null,
 ) : ViewModel() {
@@ -85,7 +87,7 @@ class InboxViewModel(
         val pinned = lists.pinned.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val inbox = lists.inbox.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromInbox }
         val archived = lists.archived.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromArchive }
-        val filters = InboxClassifier.available(pinned + inbox)
+        val filters = InboxClassifier.available(pinned + inbox, selected)
         val filter = InboxClassifier.effective(selected, filters)
         return InboxUiState(
             loading = false,
@@ -183,6 +185,14 @@ class InboxViewModel(
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Read toggle failed", e)
             }
+        }
+    }
+
+    /** Every thread read at once, archived and spam included; their notifications go too. */
+    fun markAllRead() {
+        write("Mark all read") {
+            repository.markAllRead()
+            onAllRead()
         }
     }
 

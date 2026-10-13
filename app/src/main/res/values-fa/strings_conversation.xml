@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Attachments -->
+    <string name="conv_attachment_open_desc">%1$s %2$s، باز کردن</string>
+    <string name="conv_open">باز کردن</string>
+    <string name="conv_picture_message_size">پیام تصویری · %1$s</string>
+    <string name="conv_mms_expired">در سرور اپراتور منقضی شده است</string>
+    <string name="conv_downloading">در حال دریافت…</string>
+    <string name="conv_download">دریافت</string>
+    <string name="conv_picked_picture">تصویر انتخاب‌شده</string>
+    <string name="conv_remove_attachment">حذف پیوست</string>
+    <string name="conv_kind_image">تصویر</string>
+    <string name="conv_kind_video">ویدیو</string>
+    <string name="conv_kind_audio">صدا</string>
+    <string name="conv_kind_contact">مخاطب</string>
+    <string name="conv_kind_event">رویداد</string>
+    <string name="conv_kind_file">فایل</string>
+    <string name="conv_picture">تصویر</string>
+
+    <!-- Chips under messages -->
+    <string name="conv_chip_no_app">برنامه‌ای برای این کار نیست. به‌جایش کپی شد.</string>
+    <string name="conv_chip_copy">کپی %1$s</string>
+    <string name="conv_chip_track">پیگیری</string>
+    <string name="conv_chip_open">باز کردن %1$s</string>
+    <string name="conv_chip_call">تماس با %1$s</string>
+    <string name="conv_chip_copy_number">کپی شماره</string>
+    <string name="conv_chip_email">ایمیل به %1$s</string>
+    <string name="conv_chip_add_event">افزودن %1$s به تقویم</string>
+    <string name="conv_copy_code">کپی %1$s</string>
+    <string name="conv_not_the_code">کد این نیست؟</string>
+
+    <!-- Conversation parts -->
+    <string name="conv_you">شما</string>
+    <string name="conv_use_reply">استفاده از این پاسخ</string>
+    <string name="conv_blocked_banner">مسدود شده. پیام‌های جدید این شماره دریافت نمی‌شوند.</string>
+    <string name="conv_unblock">رفع مسدودی</string>
+    <string name="conv_block">مسدود کردن</string>
+    <string name="conv_hide_summary">پنهان کردن خلاصه</string>
+    <string name="conv_show_summary">نمایش خلاصه</string>
+    <string name="conv_expanded">باز</string>
+    <string name="conv_collapsed">بسته</string>
+    <string name="conv_summary">خلاصه</string>
+    <string name="conv_conversation">گفت‌وگو</string>
+    <string name="conv_details">جزئیات</string>
+    <string name="conv_not_spam">هرزنامه نیست</string>
+    <string name="conv_report_spam">گزارش هرزنامه</string>
+    <string name="conv_mute">بی‌صدا کردن</string>
+    <string name="conv_unmute">لغو بی‌صدا</string>
+    <string name="conv_notifications">اعلان‌ها</string>
+    <string name="conv_bubble">حباب</string>
+    <string name="conv_schedule_message">زمان‌بندی پیام</string>
+    <string name="conv_mute_title">بی‌صدا کردن اعلان‌ها</string>
+    <string name="conv_mute_message">برای پیام‌های جدید این گفت‌وگو صدا و بنری نمی‌آید. کدهای یک‌بارمصرف همچنان نمایش داده می‌شوند.</string>
+    <plurals name="conv_mute_hours">
+        <item quantity="one">%d ساعت</item>
+        <item quantity="other">%d ساعت</item>
+    </plurals>
+    <plurals name="conv_mute_days">
+        <item quantity="one">%d روز</item>
+        <item quantity="other">%d روز</item>
+    </plurals>
+    <string name="conv_mute_always">همیشه</string>
+    <string name="conv_muted">بی‌صدا</string>
+    <string name="conv_muted_until">بی‌صدا تا %1$s</string>
+    <string name="conv_block_title">%1$s مسدود شود؟</string>
+    <string name="conv_block_message">پیام‌های جدید این شماره بدون اعلان کنار گذاشته می‌شوند. تماس‌های شماره‌های تلفن هم مسدود می‌شوند.</string>
+    <string name="conv_cancel">لغو</string>
+    <string name="conv_block_delete">مسدود کردن و حذف</string>
+
+    <!-- Screen -->
+    <string name="conv_no_app_for_files">برنامه‌ای برای باز کردن فایل‌های %1$s نیست</string>
+    <string name="conv_cant_read_attachment">این پیوست خوانده نمی‌شود</string>
+    <string name="conv_copied_text">%1$s کپی شد</string>
+    <string name="conv_type_to_schedule">برای زمان‌بندی، اول پیامی بنویسید</string>
+    <string name="conv_nothing_to_copy">چیزی برای کپی نیست</string>
+    <string name="conv_copied">کپی شد</string>
+    <string name="conv_message_gone">آن پیام دیگر اینجا نیست</string>
+    <string name="conv_code_copied">کد %1$s کپی شد</string>
+    <string name="conv_move_scheduled">تغییر زمان پیام زمان‌بندی‌شده</string>
+    <string name="conv_say_hello">سلام کنید</string>
+    <string name="conv_empty_named">هنوز پیامی با %1$s ندارید</string>
+    <string name="conv_empty_unnamed">هنوز پیامی در این گفت‌وگو نیست</string>
+    <string name="conv_options">گزینه‌های گفت‌وگو</string>
+    <string name="conv_attach">پیوست</string>
+    <string name="conv_mms_placeholder">پیام چندرسانه‌ای</string>
+    <string name="conv_message_placeholder">پیام</string>
+    <string name="conv_sms_counter">%1$d نویسه مانده · %2$d پیامک</string>
+    <string name="conv_sms_counter_unicode">%1$d نویسه مانده · %2$d پیامک · یونیکد</string>
+    <string name="conv_send">ارسال</string>
+    <string name="conv_schedule">زمان‌بندی</string>
+    <string name="conv_sim_switch">ارسال از %1$s، برای تغییر سیم‌کارت ضربه بزنید</string>
+    <string name="conv_sim_slot">سیم‌کارت %1$d</string>
+    <string name="conv_status_sending">در حال ارسال…</string>
+    <string name="conv_status_sent">ارسال شد</string>
+    <string name="conv_status_delivered">تحویل شد</string>
+    <string name="conv_status_failed_retry">ارسال نشد · برای تلاش دوباره ضربه بزنید</string>
+    <string name="conv_replying_to">پاسخ به %1$s</string>
+    <string name="conv_cancel_reply">لغو پاسخ</string>
+
+    <!-- Notices and errors -->
+    <string name="conv_star">ستاره‌دار کردن</string>
+    <string name="conv_unstar">برداشتن ستاره</string>
+    <string name="conv_starred">ستاره‌دار</string>
+    <plurals name="conv_starred_many">
+        <item quantity="one">%d پیام ستاره‌دار شد</item>
+        <item quantity="other">%d پیام ستاره‌دار شد</item>
+    </plurals>
+    <string name="conv_unstarred">ستاره برداشته شد</string>
+    <plurals name="conv_unstarred_many">
+        <item quantity="one">ستارهٔ %d پیام برداشته شد</item>
+        <item quantity="other">ستارهٔ %d پیام برداشته شد</item>
+    </plurals>
+    <string name="conv_delete">حذف</string>
+    <string name="conv_block_failed_address">%1$s مسدود نشد</string>
+    <string name="conv_blocked_address">%1$s مسدود شد</string>
+    <string name="conv_block_failed">مسدود نشد. %1$s</string>
+    <string name="conv_unblocked_address">%1$s از مسدودی خارج شد</string>
+    <string name="conv_marked_not_spam">%1$s به‌عنوان غیرهرزنامه علامت خورد</string>
+    <string name="conv_reported_spam">%1$s به‌عنوان هرزنامه گزارش شد</string>
+    <string name="conv_scheduled_for">زمان‌بندی شد برای %1$s</string>
+    <string name="conv_schedule_failed">زمان‌بندی نشد. %1$s</string>
+    <string name="conv_reschedule">تغییر زمان</string>
+    <string name="conv_send_now">ارسال فوری</string>
+    <string name="conv_already_on_way">این پیام در حال ارسال است</string>
+    <string name="conv_cancel_scheduled">لغو زمان‌بندی</string>
+    <string name="conv_too_late">دیر شد: پیام در حال ارسال است</string>
+    <string name="conv_action_failed">%1$s انجام نشد. %2$s</string>
+    <string name="conv_max_attachments">حداکثر %1$d پیوست برای هر پیام</string>
+    <string name="conv_download_failed">دریافت نشد. %1$s</string>
+    <string name="conv_attachment_too_large">پیوست بیش از حد بزرگ است</string>
+    <string name="conv_send_failed">ارسال نشد. %1$s</string>
+
+    <!-- Image viewer and bubbles -->
+    <string name="conv_close">بستن</string>
+    <string name="conv_share">هم‌رسانی</string>
+    <string name="conv_select">انتخاب</string>
+    <string name="conv_deselect">لغو انتخاب</string>
+    <string name="conv_show_original">نمایش پیام اصلی</string>
+    <string name="conv_reaction_desc">واکنش: %1$s</string>
+
+    <!-- Message details -->
+    <string name="conv_detail_type">نوع</string>
+    <string name="conv_detail_to">گیرنده</string>
+    <string name="conv_detail_from">فرستنده</string>
+    <string name="conv_detail_sent">ارسال</string>
+    <string name="conv_detail_received">دریافت</string>
+    <string name="conv_detail_delivered">تحویل</string>
+    <string name="conv_detail_sim">سیم‌کارت</string>
+    <string name="conv_detail_size">حجم</string>
+    <string name="conv_detail_status">وضعیت</string>
+    <string name="conv_type_mms">پیام چندرسانه‌ای</string>
+    <string name="conv_type_sms">پیامک</string>
+    <string name="conv_state_received">دریافت شد</string>
+    <string name="conv_state_sending">در حال ارسال</string>
+    <string name="conv_state_sent">ارسال شد</string>
+    <string name="conv_state_delivered">تحویل شد</string>
+    <string name="conv_state_not_sent">ارسال نشد</string>
+    <string name="conv_message_details">جزئیات پیام</string>
+    <string name="conv_reading_details">در حال خواندن جزئیات…</string>
+
+    <!-- Scheduling -->
+    <string name="conv_next">بعدی</string>
+    <string name="conv_time_passed">این زمان گذشته است. زمان دیرتری انتخاب کنید.</string>
+    <string name="conv_back">بازگشت</string>
+    <plurals name="conv_attachments_count">
+        <item quantity="one">+ %d پیوست</item>
+        <item quantity="other">+ %d پیوست</item>
+    </plurals>
+    <string name="conv_edit_time">تغییر زمان</string>
+    <string name="conv_sched_pending">زمان‌بندی‌شده · %1$s</string>
+    <string name="conv_sched_failed_reason">ارسال نشد · %1$s</string>
+    <string name="conv_sched_missed">جا ماند · قرار بود %1$s ارسال شود</string>
+    <string name="conv_exact_notice">پیام‌های زمان‌بندی‌شده ممکن است چند دقیقه دیرتر ارسال شوند</string>
+    <string name="conv_allow_exact">اجازهٔ زمان دقیق</string>
+
+    <!-- Selection -->
+    <string name="conv_done_selecting">پایان انتخاب</string>
+    <string name="conv_reply">پاسخ</string>
+    <string name="conv_copy">کپی</string>
+    <string name="conv_forward">بازارسال</string>
+    <string name="conv_delete_one_title">پیام حذف شود؟</string>
+    <plurals name="conv_delete_many_title">
+        <item quantity="one">%d پیام حذف شود؟</item>
+        <item quantity="other">%d پیام حذف شود؟</item>
+    </plurals>
+    <string name="conv_delete_one_message">از این گوشی حذف می‌شود.</string>
+    <string name="conv_delete_many_message">این پیام‌ها از این گوشی حذف می‌شوند.</string>
+</resources>

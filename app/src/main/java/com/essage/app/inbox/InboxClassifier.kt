@@ -1,5 +1,7 @@
 package com.essage.app.inbox
 
+import androidx.annotation.StringRes
+import com.essage.app.R
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
@@ -8,18 +10,21 @@ import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.ThreadSample
 
 /** The smart inbox chips, in display order. [category] null means "everything but spam". */
-enum class InboxFilter(val label: String, val category: MessageCategory?) {
-    All("All", null),
+enum class InboxFilter(@StringRes val label: Int, val category: MessageCategory?) {
+    All(R.string.inbox_filter_all, null),
 
     /** Your agents only (Settings > Agents); offered when there is at least one. */
-    Agents("Agents", null),
-    Personal("Personal", MessageCategory.Personal),
-    Codes("Codes", MessageCategory.Otp),
-    Transactions("Transactions", MessageCategory.Transaction),
-    Deliveries("Deliveries", MessageCategory.Delivery),
-    Promotions("Promotions", MessageCategory.Promotion),
-    Alerts("Alerts", MessageCategory.Alert),
-    Spam("Spam", MessageCategory.Spam),
+    Agents(R.string.inbox_filter_agents, null),
+
+    /** Threads with unread messages (spam left out, as under All); offered while there are any. */
+    Unread(R.string.inbox_filter_unread, null),
+    Personal(R.string.inbox_filter_personal, MessageCategory.Personal),
+    Codes(R.string.inbox_filter_codes, MessageCategory.Otp),
+    Transactions(R.string.inbox_filter_transactions, MessageCategory.Transaction),
+    Deliveries(R.string.inbox_filter_deliveries, MessageCategory.Delivery),
+    Promotions(R.string.inbox_filter_promotions, MessageCategory.Promotion),
+    Alerts(R.string.inbox_filter_alerts, MessageCategory.Alert),
+    Spam(R.string.inbox_filter_spam, MessageCategory.Spam),
 }
 
 /** What the classifier decided for one thread; cached per (thread, latest message time). */
@@ -130,6 +135,7 @@ object InboxClassifier {
      */
     fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when {
         filter == InboxFilter.Agents -> false
+        filter == InboxFilter.Unread -> item.conversation.unreadCount > 0 && (!item.isSpam || item.isPinned)
         filter.category == null -> (!item.isSpam || item.isPinned) &&
             !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned && item.draft == null)
         else -> item.category == filter.category
@@ -138,10 +144,17 @@ object InboxClassifier {
     fun filter(items: List<InboxItem>, filter: InboxFilter, hideCodes: Boolean = false): List<InboxItem> =
         items.filter { matches(it, filter, hideCodes) }
 
-    /** The chips worth showing: All, plus every section that has at least one thread. */
-    fun available(items: List<InboxItem>): List<InboxFilter> {
+    /**
+     * The chips worth showing: All, Unread while something is unread, plus every section that has
+     * at least one thread. A [selected] Unread chip stays even once everything is read, so reading
+     * the last thread doesn't throw the list back to All under the user's finger.
+     */
+    fun available(items: List<InboxItem>, selected: InboxFilter? = null): List<InboxFilter> {
         val present = items.mapTo(HashSet()) { it.category }
-        return InboxFilter.entries.filter { it == InboxFilter.All || (it.category != null && it.category in present) }
+        val unread = selected == InboxFilter.Unread || items.any { matches(it, InboxFilter.Unread) }
+        return InboxFilter.entries.filter {
+            it == InboxFilter.All || (it == InboxFilter.Unread && unread) || (it.category != null && it.category in present)
+        }
     }
 
     /** The chip actually in effect: one that emptied out falls back to All. */

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_loading">در حال بارگذاری</string>
+    <string name="ds_search">جست‌وجو</string>
+    <string name="ds_clear_search">پاک کردن جست‌وجو</string>
+    <string name="ds_dismiss">بستن</string>
+</resources>

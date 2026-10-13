@@ -16,7 +16,7 @@ internal const val TAG = "EssageData"
  *
  * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
  * words seeded from [SpamDefaults]; 3 adds the per-sender one-time-code rules; 4 adds composer
- * drafts and starred messages.
+ * drafts and starred messages; 5 adds a name per conversation (group names).
  */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
@@ -35,7 +35,8 @@ internal class DataDatabase(context: Context) :
                 ${Prefs.PINNED_AT} INTEGER,
                 ${Prefs.ARCHIVED_AT} INTEGER,
                 ${Prefs.MUTED_UNTIL} INTEGER,
-                ${Prefs.ORPHANED_AT} INTEGER
+                ${Prefs.ORPHANED_AT} INTEGER,
+                ${Prefs.NAME} TEXT
             )
             """.trimIndent(),
         )
@@ -73,7 +74,14 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 2) createSpamTables(db)
         if (oldVersion < 3) createOtpRuleTable(db)
         if (oldVersion < 4) createMessageTables(db)
+        if (oldVersion < 5 && !hasColumn(db, Prefs.TABLE, Prefs.NAME)) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
     }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val name = c.getColumnIndexOrThrow("name")
+            generateSequence { if (c.moveToNext()) c.getString(name) else null }.any { it == column }
+        }
 
     /** Version 3: what the user said about a sender's codes ("That's not the code"). */
     private fun createOtpRuleTable(db: SQLiteDatabase) {
@@ -165,6 +173,7 @@ internal class DataDatabase(context: Context) :
         const val ARCHIVED_AT = "archived_at"
         const val MUTED_UNTIL = "muted_until"
         const val ORPHANED_AT = "orphaned_at"
+        const val NAME = "name"
     }
 
     object Blocked {
@@ -245,7 +254,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** Inserts every default word that is missing; returns how many were added. */
         fun seedSpamWords(db: SQLiteDatabase, now: Long): Int {

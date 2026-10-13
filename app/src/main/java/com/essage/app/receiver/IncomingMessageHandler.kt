@@ -1,5 +1,7 @@
 package com.essage.app.receiver
 
+import kotlinx.coroutines.launch
+import com.essage.app.widget.EssageWidget
 import android.provider.Settings
 import android.util.Log
 import com.essage.app.ActiveConversation
@@ -30,6 +32,8 @@ import kotlinx.coroutines.withContext
 class IncomingMessageHandler(private val app: EssageApp) {
 
     suspend fun handle(sms: IncomingSms) {
+        // The widget shows the new thread (or code) whatever happens below.
+        app.appScope.launch { EssageWidget.refresh(app) }
         val sender = try {
             app.telephony.repository.recipient(sms.address)
         } catch (e: Exception) {
@@ -45,7 +49,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         val muted = isMuted(sms)
 
         if (code == null) {
-            if (!onScreen && !muted) app.notifier.showMessage(sms, sender)
+            if (!onScreen && !muted) app.notifier.showMessage(sms, sender, groupName(sms.threadId))
             return
         }
 
@@ -92,6 +96,13 @@ class IncomingMessageHandler(private val app: EssageApp) {
     }
 
     private fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)
+
+    private fun groupName(threadId: Long): String? = try {
+        app.data.conversations.nameOf(threadId)
+    } catch (e: Exception) {
+        Log.w(TAG, "Name lookup failed", e)
+        null
+    }
 
     private fun isMuted(threadId: Long, address: String): Boolean = try {
         app.data.conversations.isMuted(threadId, address)

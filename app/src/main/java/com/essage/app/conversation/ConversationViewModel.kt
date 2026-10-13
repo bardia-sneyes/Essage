@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.R
 import com.essage.app.util.Addresses
+import com.essage.app.util.AppText
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationPrefs
@@ -60,6 +62,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 
+/** The message a reply quotes: its key, its first words and who wrote it. */
+data class ReplyTarget(val key: String, val snippet: String, val author: String)
+
 data class ConversationHeader(
     val title: String,
     val subtitle: String,
@@ -105,7 +110,13 @@ class ConversationViewModel(
             addresses = fallbackAddresses,
         ),
     )
-    val header: StateFlow<ConversationHeader> = _header.asStateFlow()
+    /** The thread's own header, under the name the user gave it (a group's name) when there is one. */
+    val header: StateFlow<ConversationHeader> = combine(
+        _header,
+        prefs.flags().map { it[threadId]?.name }.distinctUntilChanged().catch { emit(null) },
+    ) { header, name ->
+        if (name == null) header else header.copy(title = name, subtitle = header.recipients.joinToString(", ") { it.label }.ifEmpty { header.subtitle })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _header.value)
 
     private val messages: StateFlow<List<Message>?> = repository.messages(threadId)
         .catch { e ->
@@ -132,6 +143,7 @@ class ConversationViewModel(
                 val now = LocalDateTime.now()
                 val zone = ZoneId.systemDefault()
                 val dayFirst = dayFirst(Locale.getDefault())
+                val chipLabels = ChipLabels.localized()
                 ConversationEntries.build(
                     messages = it,
                     detect = { body, sender -> OtpDetector.detect(body, sender, rules.ruleFor(sender)) },
@@ -139,8 +151,9 @@ class ConversationViewModel(
                     senderLabel = labels,
                     extract = ::extractCached,
                     chips = { message, found ->
-                        ExtractionActions.chipsFor(found, message.body, header.title, now, zone, dayFirst)
+                        ExtractionActions.chipsFor(found, message.body, header.title, now, zone, dayFirst, chipLabels)
                     },
+                    you = AppText.get(R.string.conv_you),
                 ).asReversed()
             }
         }
@@ -287,6 +300,29 @@ class ConversationViewModel(
     /** Messages picked by a long-press; empty when not selecting. */
     var selection by mutableStateOf(MessageSelection.None)
         private set
+
+    /** The message the next send answers, quoted above the reply; null for a plain message. */
+    var replyTo by mutableStateOf<ReplyTarget?>(null)
+        private set
+
+    /** Quotes [message] in the next send. */
+    fun replyTo(message: Message) {
+        val snippet = Quotes.snippet(message.body).ifEmpty {
+            if (message.attachments.isNotEmpty()) kindLabel(message.attachments.first().contentType) else return
+        }
+        val header = _header.value
+        val author = when {
+            message.direction == Direction.Outgoing -> AppText.get(R.string.conv_you)
+            else -> header.recipients.firstOrNull { Addresses.same(it.address, message.address) }?.label
+                ?: header.title.takeIf { !header.isGroup }
+                ?: message.address
+        }
+        replyTo = ReplyTarget(ConversationEntries.keyOf(message), snippet, author)
+    }
+
+    fun cancelReply() {
+        replyTo = null
+    }
 
     /** The message whose details sheet is open, with what the provider added (null while loading). */
     var details by mutableStateOf<Pair<Message, MessageDetails?>?>(null)
@@ -444,13 +480,13 @@ class ConversationViewModel(
         val allStarred = picked.isNotEmpty() && picked.all { ConversationEntries.keyOf(it) in keys }
         val title = _header.value.title
         clearSelection()
-        launchWrite(if (allStarred) "Unstar" else "Star") {
+        launchWrite(AppText.get(if (allStarred) R.string.conv_unstar else R.string.conv_star)) {
             if (allStarred) {
                 store.unstar(picked.map { ConversationEntries.keyOf(it) })
-                _notice.value = if (picked.size == 1) "Unstarred" else "Unstarred ${picked.size} messages"
+                _notice.value = if (picked.size == 1) AppText.get(R.string.conv_unstarred) else AppText.plural(R.plurals.conv_unstarred_many, picked.size)
             } else {
                 store.star(picked.filter { ConversationEntries.keyOf(it) !in keys }, title)
-                _notice.value = if (picked.size == 1) "Starred" else "Starred ${picked.size} messages"
+                _notice.value = if (picked.size == 1) AppText.get(R.string.conv_starred) else AppText.plural(R.plurals.conv_starred_many, picked.size)
             }
         }
     }
@@ -458,7 +494,7 @@ class ConversationViewModel(
     fun deleteSelected() {
         val picked = selectedMessages()
         clearSelection()
-        launchWrite("Delete") {
+        launchWrite(AppText.get(R.string.conv_delete)) {
             picked.forEach { repository.deleteMessage(it.id, it.isMms) }
             starred?.unstar(picked.map { ConversationEntries.keyOf(it) })
         }
@@ -504,11 +540,11 @@ class ConversationViewModel(
 
     fun mute(duration: MuteDuration) {
         val addresses = _header.value.addresses
-        launchWrite("Mute") { prefs.mute(threadId, addresses, duration.untilMillis(System.currentTimeMillis())) }
+        launchWrite(AppText.get(R.string.conv_mute)) { prefs.mute(threadId, addresses, duration.untilMillis(System.currentTimeMillis())) }
     }
 
     fun unmute() {
-        launchWrite("Unmute") { prefs.unmute(threadId) }
+        launchWrite(AppText.get(R.string.conv_unmute)) { prefs.unmute(threadId) }
     }
 
     /**
@@ -520,7 +556,7 @@ class ConversationViewModel(
         viewModelScope.launch {
             try {
                 if (!blocking.block(address)) {
-                    _error.value = "Couldn't block $address"
+                    _error.value = AppText.get(R.string.conv_block_failed_address, address)
                     return@launch
                 }
                 if (deleteThread) {
@@ -529,21 +565,21 @@ class ConversationViewModel(
                     onThreadDeleted(threadId)
                     onDeleted()
                 } else {
-                    _notice.value = "Blocked $address"
+                    _notice.value = AppText.get(R.string.conv_blocked_address, address)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Block failed", e)
-                _error.value = "Couldn't block. ${e.message.orEmpty()}".trim()
+                _error.value = AppText.get(R.string.conv_block_failed, e.message.orEmpty()).trim()
             }
         }
     }
 
     fun unblock() {
         val address = _header.value.addresses.singleOrNull() ?: return
-        launchWrite("Unblock") {
+        launchWrite(AppText.get(R.string.conv_unblock)) {
             blocking.unblock(address)
-            _notice.value = "Unblocked $address"
+            _notice.value = AppText.get(R.string.conv_unblocked_address, address)
         }
     }
 
@@ -551,9 +587,9 @@ class ConversationViewModel(
     fun toggleSpam() {
         val address = _header.value.addresses.singleOrNull() ?: return
         val wasSpam = isSpam.value
-        launchWrite(if (wasSpam) "Not spam" else "Report spam") {
+        launchWrite(AppText.get(if (wasSpam) R.string.conv_not_spam else R.string.conv_report_spam)) {
             if (wasSpam) spam.markNotSpam(address) else spam.reportSpam(address)
-            _notice.value = if (wasSpam) "Marked $address as not spam" else "Reported $address as spam"
+            _notice.value = AppText.get(if (wasSpam) R.string.conv_marked_not_spam else R.string.conv_reported_spam, address)
         }
     }
 
@@ -564,43 +600,47 @@ class ConversationViewModel(
 
     /** Schedules the current draft and attachments for [sendAtMillis] and clears the composer. */
     fun schedule(sendAtMillis: Long) {
-        val body = draft.trim()
+        val typed = draft.trim()
         val media = attachments
         val addresses = _header.value.addresses
-        if ((body.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
+        if ((typed.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
         val subscription = subscriptionId.value
+        val quoting = replyTo?.takeIf { typed.isNotEmpty() }
+        val body = if (quoting != null) Quotes.compose(quoting.snippet, typed) else typed
         draft = ""
         attachments = emptyList()
+        replyTo = null
         clearStoredDraft()
         viewModelScope.launch {
             try {
                 val message = scheduler.schedule(addresses, body, sendAtMillis, media, subscription)
-                _notice.value = "Scheduled for " + TimeFormat.scheduleLabel(message.sendAtMillis, System.currentTimeMillis())
+                _notice.value = AppText.get(R.string.conv_scheduled_for, TimeFormat.scheduleLabel(message.sendAtMillis, System.currentTimeMillis()))
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Schedule failed", e)
-                if (draft.isEmpty()) updateDraft(body)
+                if (draft.isEmpty()) updateDraft(typed)
                 if (attachments.isEmpty()) attachments = media
-                _error.value = "Couldn't schedule. ${e.message.orEmpty()}".trim()
+                if (replyTo == null) replyTo = quoting
+                _error.value = AppText.get(R.string.conv_schedule_failed, e.message.orEmpty()).trim()
             }
         }
     }
 
     fun reschedule(id: Long, sendAtMillis: Long) {
-        launchWrite("Reschedule") {
-            if (scheduler.update(id, sendAtMillis = sendAtMillis) == null) _error.value = "That message is already on its way"
+        launchWrite(AppText.get(R.string.conv_reschedule)) {
+            if (scheduler.update(id, sendAtMillis = sendAtMillis) == null) _error.value = AppText.get(R.string.conv_already_on_way)
         }
     }
 
     fun sendScheduledNow(id: Long) {
-        launchWrite("Send now") {
-            if (!scheduler.sendNow(id)) _error.value = "That message is already on its way"
+        launchWrite(AppText.get(R.string.conv_send_now)) {
+            if (!scheduler.sendNow(id)) _error.value = AppText.get(R.string.conv_already_on_way)
         }
     }
 
     fun cancelScheduled(id: Long) {
-        launchWrite("Cancel scheduled") {
-            if (!scheduler.cancel(id)) _error.value = "Too late: it is being sent"
+        launchWrite(AppText.get(R.string.conv_cancel_scheduled)) {
+            if (!scheduler.cancel(id)) _error.value = AppText.get(R.string.conv_too_late)
         }
     }
 
@@ -611,7 +651,7 @@ class ConversationViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "$what failed", e)
-                _error.value = "$what failed. ${e.message.orEmpty()}".trim()
+                _error.value = AppText.get(R.string.conv_action_failed, what, e.message.orEmpty()).trim()
             }
         }
     }
@@ -635,7 +675,7 @@ class ConversationViewModel(
 
     fun addAttachments(picked: List<OutgoingAttachment>) {
         val merged = (attachments + picked).distinctBy { it.uri }
-        if (merged.size > MAX_ATTACHMENTS) _error.value = "Up to $MAX_ATTACHMENTS attachments per message"
+        if (merged.size > MAX_ATTACHMENTS) _error.value = AppText.get(R.string.conv_max_attachments, MAX_ATTACHMENTS)
         attachments = merged.take(MAX_ATTACHMENTS)
     }
 
@@ -647,14 +687,17 @@ class ConversationViewModel(
     val sendsAsMms: Boolean get() = attachments.isNotEmpty() || _header.value.isGroup
 
     fun send() {
-        val body = draft.trim()
+        val typed = draft.trim()
         val media = attachments
         val addresses = _header.value.addresses
-        if ((body.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
+        if ((typed.isEmpty() && media.isEmpty()) || addresses.isEmpty()) return
         val subscription = subscriptionId.value
         val mms = sendsAsMms
+        val quoting = replyTo?.takeIf { typed.isNotEmpty() }
+        val body = if (quoting != null) Quotes.compose(quoting.snippet, typed) else typed
         draft = ""
         attachments = emptyList()
+        replyTo = null
         clearStoredDraft()
         viewModelScope.launch {
             try {
@@ -667,8 +710,9 @@ class ConversationViewModel(
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Send failed", e)
                 // Give the message back so nothing typed or picked is lost.
-                if (draft.isEmpty()) updateDraft(body)
+                if (draft.isEmpty()) updateDraft(typed)
                 if (attachments.isEmpty()) attachments = media
+                if (replyTo == null) replyTo = quoting
                 _error.value = sendError(e)
             }
         }
@@ -704,7 +748,7 @@ class ConversationViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Download failed", e)
-                _error.value = "Couldn't download. ${e.message.orEmpty()}".trim()
+                _error.value = AppText.get(R.string.conv_download_failed, e.message.orEmpty()).trim()
             }
         }
     }
@@ -749,9 +793,9 @@ class ConversationViewModel(
 
     private fun sendError(e: Exception): String =
         if (e is AttachmentTooLargeException) {
-            e.message ?: "Attachment too large"
+            e.message ?: AppText.get(R.string.conv_attachment_too_large)
         } else {
-            "Couldn't send. ${e.message.orEmpty()}".trim()
+            AppText.get(R.string.conv_send_failed, e.message.orEmpty()).trim()
         }
 
     companion object {

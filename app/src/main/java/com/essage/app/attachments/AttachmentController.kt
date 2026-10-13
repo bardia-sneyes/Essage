@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.essage.app.R
 import com.essage.app.util.ByteSize
 import com.essage.core.telephony.AttachmentCheck
 import com.essage.core.telephony.AttachmentRules
@@ -97,7 +98,7 @@ class AttachmentController internal constructor(
                 )
             }
         } catch (e: ActivityNotFoundException) {
-            onError("No app on this phone can do that")
+            onError(context.getString(R.string.media_no_app))
         }
     }
 
@@ -113,11 +114,13 @@ class AttachmentController internal constructor(
             run(action)
         } else {
             onError(
-                when (action) {
-                    PendingAction.Contact -> "Allow contacts to share one"
-                    PendingAction.Voice, PendingAction.Microphone -> "Allow the microphone to record voice notes"
-                    PendingAction.Location -> "Allow location to share where you are"
-                },
+                context.getString(
+                    when (action) {
+                        PendingAction.Contact -> R.string.media_allow_contacts
+                        PendingAction.Voice, PendingAction.Microphone -> R.string.media_allow_microphone
+                        PendingAction.Location -> R.string.media_allow_location
+                    },
+                ),
             )
         }
     }
@@ -127,7 +130,7 @@ class AttachmentController internal constructor(
             PendingAction.Contact -> launch.contact()
             PendingAction.Voice -> startVoice(locked = true)
             // The finger that asked has long let go: say how it works instead.
-            PendingAction.Microphone -> onNotice("Ready. Hold the mic to record")
+            PendingAction.Microphone -> onNotice(context.getString(R.string.media_mic_ready))
             PendingAction.Location -> shareLocation()
         }
     }
@@ -162,7 +165,7 @@ class AttachmentController internal constructor(
         scope.launch {
             val card = ContactReader.read(context, uri)
             if (card == null) {
-                onError("Can't read this contact")
+                onError(context.getString(R.string.media_cant_read_contact))
                 return@launch
             }
             val file = CaptureFiles.writeVCard(context, card)
@@ -187,7 +190,7 @@ class AttachmentController internal constructor(
                         accepted += if (item.name == null && name != null) item.copy(name = name) else item
                         attached += AttachmentRules.attachedBytes(listOf(item.contentType to bytes))
                     }
-                    is AttachmentCheck.TooLarge -> onError(tooLargeMessage(item.name ?: name, check))
+                    is AttachmentCheck.TooLarge -> onError(tooLargeMessage(item.name ?: name, check) { id, args -> context.getString(id, *args) })
                 }
             }
             if (accepted.isNotEmpty()) onAdd(accepted)
@@ -213,11 +216,11 @@ class AttachmentController internal constructor(
         val used = AttachmentRules.attachedBytes(current().map { it.contentType to sizes[it.uri] })
         val seconds = AttachmentRules.maxVoiceSeconds(max, used)
         if (seconds < 2) {
-            onError("No room left in this message for a voice note")
+            onError(context.getString(R.string.media_no_room_voice))
             return
         }
         val started = recorder.start(scope, seconds, locked) { note -> keep(note, atLimit = true) }
-        if (!started) onError("Can't use the microphone right now")
+        if (!started) onError(context.getString(R.string.media_mic_unavailable))
     }
 
     /** Finger lifted (or Done): keeps the note in the composer. */
@@ -232,10 +235,10 @@ class AttachmentController internal constructor(
 
     private fun keep(note: VoiceNote?, atLimit: Boolean) {
         if (note == null) {
-            onNotice("Hold the mic to record, let go to finish")
+            onNotice(context.getString(R.string.media_hold_to_record_hint))
             return
         }
-        if (atLimit) onNotice("Voice note stopped at the message size limit")
+        if (atLimit) onNotice(context.getString(R.string.media_voice_at_limit))
         val uri = CaptureFiles.uriFor(context, note.file)
         sizes[uri] = note.file.length()
         add(listOf(OutgoingAttachment(uri, VoiceNote.MIME, note.file.name)))
@@ -245,10 +248,10 @@ class AttachmentController internal constructor(
 
     private fun shareLocation() {
         scope.launch {
-            onNotice("Finding your location…")
+            onNotice(context.getString(R.string.media_finding_location))
             val location = CurrentLocation.get(context)
             if (location == null) {
-                onError("Couldn't find your location. Is location turned on?")
+                onError(context.getString(R.string.media_location_failed))
             } else {
                 onInsertText(LocationText.build(location.latitude, location.longitude))
             }
@@ -261,13 +264,13 @@ class AttachmentController internal constructor(
     }
 
     companion object {
-        fun tooLargeMessage(name: String?, check: AttachmentCheck.TooLarge): String {
-            val what = name?.takeIf { it.isNotBlank() } ?: "This file"
+        /** [text] resolves a string resource with its format args (a Context's getString in the app). */
+        fun tooLargeMessage(name: String?, check: AttachmentCheck.TooLarge, text: (id: Int, args: Array<out Any>) -> String): String {
+            val what = name?.takeIf { it.isNotBlank() } ?: text(R.string.media_this_file, emptyArray())
             return if (check.limitBytes <= 0) {
-                "$what doesn't fit: this message is already at the carrier's size limit"
+                text(R.string.media_file_no_room, arrayOf(what))
             } else {
-                "$what is ${ByteSize.format(check.sizeBytes)}, too large for MMS. " +
-                    "Up to ${ByteSize.format(check.limitBytes)} fits."
+                text(R.string.media_file_too_large, arrayOf(what, ByteSize.format(check.sizeBytes), ByteSize.format(check.limitBytes)))
             }
         }
     }

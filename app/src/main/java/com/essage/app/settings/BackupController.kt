@@ -2,6 +2,8 @@ package com.essage.app.settings
 
 import android.net.Uri
 import android.util.Log
+import com.essage.app.R
+import com.essage.app.util.AppText
 import com.essage.core.data.Backup
 import com.essage.core.data.BackupFormatException
 import com.essage.core.data.ExportResult
@@ -40,33 +42,36 @@ object BackupMessages {
     /** The name offered in the "save as" picker. */
     fun fileName(date: LocalDate): String = "essage-backup-${FILE_DATE.format(date)}.json"
 
-    fun exported(result: ExportResult): String =
-        "Saved ${count(result.sms, "text")}" + if (result.mms > 0) " and ${count(result.mms, "MMS", "MMS")}" else ""
+    fun exported(result: ExportResult): String {
+        val texts = AppText.plural(R.plurals.set_backup_texts, result.sms)
+        return if (result.mms > 0) {
+            AppText.get(R.string.set_backup_saved_with_mms, texts, AppText.plural(R.plurals.set_backup_mms, result.mms))
+        } else {
+            AppText.get(R.string.set_backup_saved, texts)
+        }
+    }
 
     fun imported(result: ImportResult): String = buildList {
-        add("Restored ${count(result.smsRestored + result.mmsRestored, "message")}")
-        if (result.duplicatesSkipped > 0) add("${result.duplicatesSkipped} already here")
-        if (result.prefsRestored > 0) add(count(result.prefsRestored, "setting"))
-        if (result.failed > 0) add("${result.failed} failed")
+        add(AppText.plural(R.plurals.set_backup_restored, result.smsRestored + result.mmsRestored))
+        if (result.duplicatesSkipped > 0) add(AppText.get(R.string.set_backup_already_here, result.duplicatesSkipped))
+        if (result.prefsRestored > 0) add(AppText.plural(R.plurals.set_backup_settings, result.prefsRestored))
+        if (result.failed > 0) add(AppText.get(R.string.set_backup_failed_count, result.failed))
     }.joinToString(" · ")
 
     fun failure(kind: BackupKind, error: Throwable): String = when (error) {
-        is NotDefaultSmsAppException -> "Restoring needs Essage to be your default SMS app"
-        is BackupFormatException -> "Not an Essage backup, or made by a newer version (${error.message})"
-        is FileNotFoundException -> "Couldn't open that file"
-        is SecurityException -> "No permission to read or write that file"
-        is IOException -> (if (kind == BackupKind.Export) "Couldn't write the backup" else "Couldn't read the backup") +
+        is NotDefaultSmsAppException -> AppText.get(R.string.set_backup_not_default)
+        is BackupFormatException -> AppText.get(R.string.set_backup_bad_format, error.message.toString())
+        is FileNotFoundException -> AppText.get(R.string.set_backup_cant_open)
+        is SecurityException -> AppText.get(R.string.set_backup_no_permission)
+        is IOException -> AppText.get(if (kind == BackupKind.Export) R.string.set_backup_cant_write else R.string.set_backup_cant_read) +
             error.message?.let { ": $it" }.orEmpty()
-        else -> (if (kind == BackupKind.Export) "Export failed" else "Import failed") +
+        else -> AppText.get(if (kind == BackupKind.Export) R.string.set_backup_export_failed else R.string.set_backup_import_failed) +
             error.message?.let { ": $it" }.orEmpty()
     }
 
-    /** "1 text", "3 texts". */
-    fun count(n: Int, one: String, many: String = one + "s"): String = "$n " + if (n == 1) one else many
-
     /** Progress line: "1,204 / 5,000" or "Counting…" before the total is known. */
     fun progress(done: Int, total: Int, locale: Locale = Locale.getDefault()): String =
-        if (total <= 0) "Counting…" else String.format(locale, "%,d / %,d", done, total)
+        if (total <= 0) AppText.get(R.string.set_backup_counting) else String.format(locale, "%,d / %,d", done, total)
 }
 
 /**
@@ -114,7 +119,7 @@ class BackupController(
             _state.value = try {
                 BackupState.Finished(kind, work())
             } catch (e: CancellationException) {
-                BackupState.Failed(kind, "Cancelled")
+                BackupState.Failed(kind, AppText.get(R.string.set_backup_cancelled))
             } catch (e: Exception) {
                 Log.e(TAG, "$kind failed", e)
                 BackupState.Failed(kind, BackupMessages.failure(kind, e))

@@ -39,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.app.util.ByteSize
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
@@ -156,7 +158,7 @@ fun AudioBubble(
     val spacing = EssageTheme.spacing
     val bars = remember(seed) { waveform(seed, 30) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    PartCard(description = if (playing) "Voice note, pause" else "Voice note, play", onClick = onToggle, onLongClick = onLongClick) {
+    PartCard(description = stringResource(if (playing) R.string.media_voice_note_pause else R.string.media_voice_note_play), onClick = onToggle, onLongClick = onLongClick) {
         Row(
             Modifier.padding(spacing.m),
             verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +206,7 @@ fun AudioBubble(
                 val time = when {
                     positionMillis != null && (playing || positionMillis > 0) -> clock(positionMillis)
                     durationMillis != null -> clock(durationMillis)
-                    else -> "Voice note"
+                    else -> stringResource(R.string.media_voice_note)
                 }
                 Text(text = time, style = EssageTheme.typography.caption.copy(fontFeatureSettings = "tnum"), color = colors.contentMuted)
             }
@@ -241,7 +243,7 @@ private fun ContactPart(attachment: Attachment, onOpen: () -> Unit, onLongClick:
         value = media.readText(attachment.uri)?.let(VCard::parse)
     }
     val context = LocalContext.current
-    val fallback = attachment.name?.removeSuffix(".vcf")?.removeSuffix(".VCF")?.takeIf { it.isNotBlank() } ?: "Contact"
+    val fallback = attachment.name?.removeSuffix(".vcf")?.removeSuffix(".VCF")?.takeIf { it.isNotBlank() } ?: stringResource(R.string.media_contact)
     val shown = card
     ContactChip(
         name = shown?.name ?: fallback,
@@ -272,7 +274,7 @@ fun ContactChip(
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
-    PartCard(description = "Contact $name ${number.orEmpty()}", onClick = onOpen, onLongClick = onLongClick) {
+    PartCard(description = stringResource(R.string.media_contact_description, name, number.orEmpty()), onClick = onOpen, onLongClick = onLongClick) {
         Column(Modifier.padding(spacing.m), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
                 Monogram(name = name, size = 40.dp)
@@ -284,7 +286,7 @@ fun ContactChip(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val detail = when {
-                        number == null -> "Contact card"
+                        number == null -> stringResource(R.string.media_contact_card)
                         more > 0 -> "$number  +$more"
                         else -> number
                     }
@@ -292,7 +294,7 @@ fun ContactChip(
                 }
             }
             if (onAdd != null) {
-                Tag(text = "Add to contacts", glyph = GlyphType.Plus, onClick = onAdd)
+                Tag(text = stringResource(R.string.media_add_to_contacts), glyph = GlyphType.Plus, onClick = onAdd)
             }
         }
     }
@@ -307,8 +309,8 @@ private fun FilePart(attachment: Attachment, onOpen: () -> Unit, onLongClick: ()
     val media = LocalAttachmentMedia.current
     val size by produceState<Long?>(null, attachment.uri) { value = media.sizeOf(attachment.uri) }
     FileChip(
-        name = attachment.name ?: "Attachment",
-        kind = fileKind(attachment.name, attachment.contentType),
+        name = attachment.name ?: stringResource(R.string.media_attachment),
+        kind = fileKindLabel(attachment.name, attachment.contentType),
         sizeBytes = size,
         onOpen = onOpen,
         onLongClick = onLongClick,
@@ -326,7 +328,7 @@ fun FileChip(
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
-    PartCard(description = "File $name, open", onClick = onOpen, onLongClick = onLongClick) {
+    PartCard(description = stringResource(R.string.media_file_description, name), onClick = onOpen, onLongClick = onLongClick) {
         Row(
             Modifier.padding(spacing.m),
             verticalAlignment = Alignment.CenterVertically,
@@ -351,14 +353,19 @@ fun FileChip(
     }
 }
 
-/** "PDF", "DOCX", "File": the extension when there is one, else the type's subtype. */
-internal fun fileKind(name: String?, contentType: String): String {
+/** [fileKind] with the generic words in the app's language. */
+@Composable
+internal fun fileKindLabel(name: String?, contentType: String): String =
+    fileKind(name, contentType, file = stringResource(R.string.media_file), text = stringResource(R.string.media_text_kind))
+
+/** "PDF", "DOCX", [file]: the extension when there is one, else the type's subtype. */
+internal fun fileKind(name: String?, contentType: String, file: String, text: String): String {
     val ext = name?.substringAfterLast('.', "")?.takeIf { it.length in 1..5 && it.all(Char::isLetterOrDigit) }
     if (ext != null) return ext.uppercase()
     return when (val subtype = contentType.substringAfter('/').substringBefore(';').lowercase()) {
         "pdf" -> "PDF"
-        "plain" -> "Text"
-        "", "octet-stream" -> "File"
+        "plain" -> text
+        "", "octet-stream" -> file
         else -> subtype.substringAfterLast('.').substringAfterLast('-').take(6).uppercase()
     }
 }
@@ -391,7 +398,7 @@ fun LocationPart(body: String, onLongClick: () -> Unit, modifier: Modifier = Mod
 fun LocationCard(location: SharedLocation, onOpen: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
-    PartCard(description = "Location ${location.label}, open in maps", onClick = onOpen, onLongClick = onLongClick, modifier = modifier) {
+    PartCard(description = stringResource(R.string.media_location_description, location.label), onClick = onOpen, onLongClick = onLongClick, modifier = modifier) {
         Column {
             Box(
                 Modifier
@@ -416,14 +423,14 @@ fun LocationCard(location: SharedLocation, onOpen: () -> Unit, onLongClick: () -
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Shared location", style = EssageTheme.typography.label.copy(fontWeight = FontWeight.Medium))
+                    Text(stringResource(R.string.media_shared_location), style = EssageTheme.typography.label.copy(fontWeight = FontWeight.Medium))
                     Text(
                         text = location.label,
                         style = EssageTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
                         color = colors.contentMuted,
                     )
                 }
-                Text("Open", style = EssageTheme.typography.caption, color = colors.contentMuted)
+                Text(stringResource(R.string.media_open), style = EssageTheme.typography.caption, color = colors.contentMuted)
             }
         }
     }

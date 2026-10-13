@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
+import com.essage.app.util.AppText
 import com.essage.core.designsystem.component.GlyphType
 import androidx.compose.foundation.background
 import com.essage.app.ui.EssageDialog
@@ -99,7 +103,7 @@ fun SchedulePickerDialog(
             colors = DatePickerDefaults.colors(containerColor = if (colors.isDark) colors.surfaceRaised else colors.surface),
             confirmButton = {
                 EssageButton(
-                    text = "Next",
+                    text = stringResource(R.string.conv_next),
                     enabled = dateState.selectedDateMillis != null,
                     onClick = { pickedDay = dateState.selectedDateMillis },
                     modifier = Modifier.padding(end = EssageTheme.spacing.s, bottom = EssageTheme.spacing.s),
@@ -107,7 +111,7 @@ fun SchedulePickerDialog(
             },
             dismissButton = {
                 EssageButton(
-                    text = "Cancel",
+                    text = stringResource(R.string.conv_cancel),
                     style = EssageButtonStyle.Outline,
                     onClick = onDismiss,
                     modifier = Modifier.padding(end = EssageTheme.spacing.s, bottom = EssageTheme.spacing.s),
@@ -146,7 +150,7 @@ fun SchedulePickerDialog(
         val valid = ScheduleLogic.validate(millis, System.currentTimeMillis())
         EssageDialog(
             title = TimeFormat.scheduleLabel(millis, System.currentTimeMillis()),
-            message = if (valid) null else "That time has passed. Pick a later one.",
+            message = if (valid) null else stringResource(R.string.conv_time_passed),
             onDismiss = onDismiss,
             content = {
                 TimePicker(
@@ -167,9 +171,9 @@ fun SchedulePickerDialog(
                 )
             },
         ) {
-            EssageButton(text = "Back", style = EssageButtonStyle.Outline, onClick = { pickedDay = null })
+            EssageButton(text = stringResource(R.string.conv_back), style = EssageButtonStyle.Outline, onClick = { pickedDay = null })
             EssageButton(
-                text = "Schedule",
+                text = stringResource(R.string.conv_schedule),
                 style = EssageButtonStyle.Accent,
                 enabled = valid,
                 onClick = { onPicked(millis) },
@@ -212,7 +216,7 @@ internal fun ScheduledBubble(
                 if (message.attachments.isNotEmpty()) {
                     val n = message.attachments.size
                     Text(
-                        text = "+ $n " + if (n == 1) "attachment" else "attachments",
+                        text = pluralStringResource(R.plurals.conv_attachments_count, n, n),
                         style = type.label,
                         color = colors.contentMuted,
                     )
@@ -234,9 +238,9 @@ internal fun ScheduledBubble(
                     horizontalArrangement = Arrangement.spacedBy(spacing.chipGap, Alignment.End),
                     verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                 ) {
-                    Tag(text = "Cancel", onClick = onCancel)
-                    Tag(text = "Edit time", glyph = GlyphType.Clock, onClick = onEditTime)
-                    Tag(text = "Send now", accent = true, glyph = GlyphType.Send, onClick = onSendNow)
+                    Tag(text = stringResource(R.string.conv_cancel), onClick = onCancel)
+                    Tag(text = stringResource(R.string.conv_edit_time), glyph = GlyphType.Clock, onClick = onEditTime)
+                    Tag(text = stringResource(R.string.conv_send_now), accent = true, glyph = GlyphType.Send, onClick = onSendNow)
                 }
             }
         }
@@ -247,10 +251,11 @@ internal fun ScheduledBubble(
 internal fun scheduledStatus(message: ScheduledMessage, now: Long): String {
     val time = TimeFormat.scheduleLabel(message.sendAtMillis, now)
     return when (message.state) {
-        ScheduledState.Pending -> "Scheduled · $time"
-        ScheduledState.Sending -> "Sending…"
-        ScheduledState.Failed -> "Not sent" + (message.error?.let { " · $it" } ?: "")
-        ScheduledState.Missed -> "Missed · was due $time"
+        ScheduledState.Pending -> AppText.get(R.string.conv_sched_pending, time)
+        ScheduledState.Sending -> AppText.get(R.string.conv_status_sending)
+        ScheduledState.Failed -> message.error?.let { AppText.get(R.string.conv_sched_failed_reason, it) }
+            ?: AppText.get(R.string.conv_state_not_sent)
+        ScheduledState.Missed -> AppText.get(R.string.conv_sched_missed, time)
     }
 }
 
@@ -266,11 +271,11 @@ internal fun ExactAlarmNotice(onAllow: () -> Unit, modifier: Modifier = Modifier
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
         Text(
-            "Scheduled texts may go out a few minutes late",
+            stringResource(R.string.conv_exact_notice),
             style = EssageTheme.typography.caption,
             color = EssageTheme.colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
-        Tag(text = "Allow exact", onClick = onAllow)
+        Tag(text = stringResource(R.string.conv_allow_exact), onClick = onAllow)
     }
 }

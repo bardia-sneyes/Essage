@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.app.conversation.ConversationEntry
 import com.essage.app.conversation.MessageBubble
 import com.essage.core.designsystem.theme.EssageTheme
@@ -26,10 +28,12 @@ import com.essage.core.telephony.MessageStatus
 internal fun TextSizePreview(modifier: Modifier = Modifier) {
     val now = remember { System.currentTimeMillis() }
     val colors = EssageTheme.colors
-    val entries = remember(now) {
+    val incoming = stringResource(R.string.set_preview_incoming)
+    val outgoing = stringResource(R.string.set_preview_outgoing)
+    val entries = remember(now, incoming, outgoing) {
         listOf(
-            previewEntry(-1, "Dinner at eight? I booked the corner table.", Direction.Incoming, now, showMeta = false),
-            previewEntry(-2, "Perfect, see you there.", Direction.Outgoing, now, showMeta = true),
+            previewEntry(-1, incoming, Direction.Incoming, now, showMeta = false),
+            previewEntry(-2, outgoing, Direction.Outgoing, now, showMeta = true),
         )
     }
     Column(

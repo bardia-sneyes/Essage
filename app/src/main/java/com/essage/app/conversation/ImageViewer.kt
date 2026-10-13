@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import com.essage.core.designsystem.component.GlassSurface
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
@@ -113,7 +115,7 @@ internal fun ImageViewer(
                 ) {
                     AsyncImage(
                         model = attachment.uri,
-                        contentDescription = attachment.name ?: "Picture",
+                        contentDescription = attachment.name ?: stringResource(R.string.conv_picture),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -134,11 +136,11 @@ internal fun ImageViewer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.s),
                 ) {
-                    GlyphButton(type = GlyphType.Close, label = "Close", onClick = onDismiss)
+                    GlyphButton(type = GlyphType.Close, label = stringResource(R.string.conv_close), onClick = onDismiss)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         GlassSurface(shape = EssageTheme.shapes.pill) {
                             Text(
-                                text = attachment.name ?: "Picture",
+                                text = attachment.name ?: stringResource(R.string.conv_picture),
                                 style = EssageTheme.typography.label.copy(
                                     fontFamily = EssageTheme.typography.fonts.medium,
                                     fontWeight = FontWeight.Medium,
@@ -149,7 +151,7 @@ internal fun ImageViewer(
                             )
                         }
                     }
-                    GlyphButton(type = GlyphType.Share, label = "Share", onClick = onShare)
+                    GlyphButton(type = GlyphType.Share, label = stringResource(R.string.conv_share), onClick = onShare)
                 }
             }
         }

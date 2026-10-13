@@ -9,10 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.core.agents.AgentKind
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
@@ -36,7 +38,8 @@ fun AgentAvatar(
 ) {
     val colors = EssageTheme.colors
     val badge = size * 0.4f
-    Box(modifier.size(size).semantics { contentDescription = "$name, agent" }) {
+    val description = stringResource(R.string.agent_avatar_description, name)
+    Box(modifier.size(size).semantics { contentDescription = description }) {
         Monogram(name = name, size = size, accent = accent)
         Box(
             Modifier

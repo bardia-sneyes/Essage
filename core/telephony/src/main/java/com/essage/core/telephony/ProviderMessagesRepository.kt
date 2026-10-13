@@ -77,6 +77,62 @@ internal class ProviderMessagesRepository(
         }
     }
 
+    override suspend fun markAllRead() {
+        withContext(Dispatchers.IO) {
+            val smsValues = ContentValues().apply {
+                put(SmsColumns.READ, 1)
+                put(SmsColumns.SEEN, 1)
+            }
+            val mmsValues = ContentValues().apply {
+                put(MmsColumns.READ, 1)
+                put(MmsColumns.SEEN, 1)
+            }
+            safeWrite {
+                resolver.update(Sms.CONTENT_URI, smsValues, "${SmsColumns.READ} = 0 OR ${SmsColumns.SEEN} = 0", null)
+            }
+            safeWrite {
+                resolver.update(Mms.CONTENT_URI, mmsValues, "${MmsColumns.READ} = 0 OR ${MmsColumns.SEEN} = 0", null)
+            }
+        }
+    }
+
+    override suspend fun deleteBefore(
+        beforeMillis: Long,
+        onlyThreads: Collection<Long>?,
+        keepThreads: Collection<Long>,
+        keepSms: Collection<Long>,
+        keepMms: Collection<Long>,
+    ): Int = withContext(Dispatchers.IO) {
+        if (onlyThreads != null && onlyThreads.isEmpty()) return@withContext 0
+        var deleted = 0
+        val sms = CleanupSelection.build(
+            dateColumn = SmsColumns.DATE,
+            cutoff = beforeMillis,
+            lockedColumn = SmsColumns.LOCKED,
+            idColumn = SmsColumns.ID,
+            threadColumn = SmsColumns.THREAD_ID,
+            onlyThreads = onlyThreads,
+            keepThreads = keepThreads,
+            keepIds = keepSms,
+            extra = "${SmsColumns.TYPE} != ${SmsType.DRAFT}",
+        )
+        safeWrite { deleted += resolver.delete(Sms.CONTENT_URI, sms, null) }
+        // MMS dates are in seconds.
+        val mms = CleanupSelection.build(
+            dateColumn = MmsColumns.DATE,
+            cutoff = beforeMillis / 1000,
+            lockedColumn = MmsColumns.LOCKED,
+            idColumn = MmsColumns.ID,
+            threadColumn = MmsColumns.THREAD_ID,
+            onlyThreads = onlyThreads,
+            keepThreads = keepThreads,
+            keepIds = keepMms,
+            extra = "${MmsColumns.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS}",
+        )
+        safeWrite { deleted += resolver.delete(Mms.CONTENT_URI, mms, null) }
+        deleted
+    }
+
     override suspend fun deleteThread(threadId: Long) {
         withContext(Dispatchers.IO) {
             safeWrite {

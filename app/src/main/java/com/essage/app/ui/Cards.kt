@@ -116,6 +116,20 @@ fun IconTile(
     danger: Boolean = false,
     size: Dp = 34.dp,
 ) {
+    IconTile(modifier = modifier, hue = hue, danger = danger, size = size) { glyphSize, tint ->
+        Glyph(glyph, size = glyphSize, color = tint)
+    }
+}
+
+/** [IconTile] around any icon; [icon] gets the size and tint to draw it at. */
+@Composable
+fun IconTile(
+    modifier: Modifier = Modifier,
+    hue: Float = 0f,
+    danger: Boolean = false,
+    size: Dp = 34.dp,
+    icon: @Composable (size: Dp, tint: Color) -> Unit,
+) {
     val colors = EssageTheme.colors
     val shape = RoundedCornerShape(size * 0.3f)
     val shift = (hue.coerceIn(0f, 1f) - 0.5f) * 0.12f
@@ -136,7 +150,7 @@ fun IconTile(
             .gradientBorder(1.dp, Brush.verticalGradient(listOf(colors.glassHighlight, colors.glassBorder)), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(glyph, size = size * 0.56f, color = if (danger) colors.danger else colors.content)
+        icon(size * 0.56f, if (danger) colors.danger else colors.content)
     }
 }
 

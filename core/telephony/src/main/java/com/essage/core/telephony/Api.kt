@@ -28,8 +28,13 @@ data class Conversation(
     val snippet: String,
     val dateMillis: Long,
     val unreadCount: Int,
+    /** A name the user gave the conversation (a group); null shows the members' names. */
+    val customTitle: String? = null,
 ) {
-    val title: String get() = recipients.joinToString(", ") { it.label }
+    val title: String get() = customTitle ?: membersTitle
+
+    /** The members' names, whatever the conversation is called. */
+    val membersTitle: String get() = recipients.joinToString(", ") { it.label }
 
     /** More than one other person: replies go out as one group MMS. */
     val isGroup: Boolean get() = recipients.size > 1
@@ -149,11 +154,27 @@ interface MessagesRepository {
     /** Flags the newest incoming message of a thread as unread again. */
     suspend fun markThreadUnread(threadId: Long) {}
 
+    /** Marks every message in every thread read and seen ("Mark all read"). */
+    suspend fun markAllRead() {}
+
     /**
      * Received texts (SMS only) dated before [beforeMillis], oldest first, at most [limit].
      * For housekeeping such as deleting old one-time codes. Runs on IO.
      */
     suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int = 500): List<Message> = emptyList()
+
+    /**
+     * Deletes every SMS and MMS dated before [beforeMillis] (drafts and locked messages stay).
+     * [onlyThreads] limits it to those threads (an empty list deletes nothing); [keepThreads],
+     * [keepSms] and [keepMms] (message ids) are left alone. Returns how many messages went.
+     */
+    suspend fun deleteBefore(
+        beforeMillis: Long,
+        onlyThreads: Collection<Long>? = null,
+        keepThreads: Collection<Long> = emptyList(),
+        keepSms: Collection<Long> = emptyList(),
+        keepMms: Collection<Long> = emptyList(),
+    ): Int = 0
 
     /**
      * The newest [limit] incoming SMS bodies of a thread (newest first) and whether the user
