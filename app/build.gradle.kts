@@ -98,6 +98,9 @@ dependencies {
     implementation(libs.coil.compose)
     // The home screen widget (Apache 2.0).
     implementation(libs.androidx.glance.appwidget)
+    // Glance pulls in WorkManager 2.7.1, which crashes at app start on Android 14 and later
+    // (it starts with the app); a current WorkManager replaces it.
+    implementation(libs.androidx.work.runtime)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Hosts composables in the Robolectric screenshot tests (debug variant only; unit tests read its manifest).
     debugImplementation(libs.androidx.compose.ui.test.manifest)
