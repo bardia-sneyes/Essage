@@ -96,6 +96,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.coil.compose)
+    // The home screen widget (Apache 2.0).
+    implementation(libs.androidx.glance.appwidget)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Hosts composables in the Robolectric screenshot tests (debug variant only; unit tests read its manifest).
     debugImplementation(libs.androidx.compose.ui.test.manifest)

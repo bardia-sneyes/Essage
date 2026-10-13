@@ -1,5 +1,7 @@
 package com.essage.app.receiver
 
+import kotlinx.coroutines.launch
+import com.essage.app.widget.EssageWidget
 import android.provider.Settings
 import android.util.Log
 import com.essage.app.ActiveConversation
@@ -30,6 +32,8 @@ import kotlinx.coroutines.withContext
 class IncomingMessageHandler(private val app: EssageApp) {
 
     suspend fun handle(sms: IncomingSms) {
+        // The widget shows the new thread (or code) whatever happens below.
+        app.appScope.launch { EssageWidget.refresh(app) }
         val sender = try {
             app.telephony.repository.recipient(sms.address)
         } catch (e: Exception) {

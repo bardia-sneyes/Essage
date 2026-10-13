@@ -17,6 +17,9 @@ import com.essage.app.agents.ActiveAgentChat
 import com.essage.app.agents.AgentLinkService
 import com.essage.app.agents.AgentNotifier
 import com.essage.app.lock.AppLock
+import com.essage.app.widget.EssageWidget
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import com.essage.app.notifications.Notifier
 import com.essage.core.agents.Agent
 import com.essage.core.agents.AgentEvents
@@ -48,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Process-wide singletons, wired by hand. */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class EssageApp : Application() {
     val telephony: Telephony by lazy { Telephony.create(this) }
     val settings: SettingsStore by lazy { SettingsStore(this) }
@@ -79,7 +83,12 @@ class EssageApp : Application() {
             snapshot = InboxSnapshot(File(noBackupFilesDir, "inbox.json")),
             canRead = ::canReadMessages,
             canReadContacts = { granted(Manifest.permission.READ_CONTACTS) },
-        )
+        ).also { source ->
+            // The widget follows the inbox: read, new, deleted or moved threads.
+            appScope.launch {
+                source.lists.filterNotNull().debounce(WIDGET_DEBOUNCE_MILLIS).collect { EssageWidget.refresh(this@EssageApp) }
+            }
+        }
     }
 
     /** Essage may read the message store (it is the SMS app, or was granted READ_SMS). */
@@ -213,3 +222,6 @@ class EssageApp : Application() {
 }
 
 val Context.essageApp: EssageApp get() = applicationContext as EssageApp
+
+/** A burst of inbox changes redraws the widget once. */
+private const val WIDGET_DEBOUNCE_MILLIS = 1_500L

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Essage</string>
+    <string name="widget_description">A new code with Copy, and the conversations waiting to be read</string>
 </resources>
