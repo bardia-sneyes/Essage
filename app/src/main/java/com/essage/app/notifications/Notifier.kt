@@ -34,22 +34,25 @@ class Notifier(
     private val preview: () -> NotificationPreview = { NotificationPreview.Show },
 ) {
     private val manager = NotificationManagerCompat.from(context)
-    private val me: Person = Person.Builder().setName("You").setKey("self").build()
+    private val me: Person = Person.Builder().setName(context.getString(R.string.inbox_notif_you)).setKey("self").build()
 
     /** Shortcuts, per-thread channels and bubbles that make threads system "conversations". */
     val conversations = ConversationShortcuts(context)
 
     fun createChannels() {
         val messages = NotificationChannelCompat.Builder(CHANNEL_MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
-            .setName("Messages")
-            .setDescription("New texts")
+            .setName(context.getString(R.string.inbox_channel_messages))
+            .setDescription(context.getString(R.string.inbox_channel_messages_description))
             .build()
         val codes = NotificationChannelCompat.Builder(CHANNEL_CODES, NotificationManagerCompat.IMPORTANCE_HIGH)
-            .setName("One-time codes")
-            .setDescription("Verification codes, with a Copy button")
+            .setName(context.getString(R.string.inbox_channel_codes))
+            .setDescription(context.getString(R.string.inbox_channel_codes_description))
             .build()
         manager.createNotificationChannelsCompat(listOf(messages, codes))
     }
+
+    /** Stands in for a message's text when previews are hidden. */
+    private fun hiddenText(): String = context.getString(R.string.inbox_new_message)
 
     fun canPost(): Boolean {
         if (!manager.areNotificationsEnabled()) return false
@@ -66,7 +69,7 @@ class Notifier(
         val icon = ConversationAvatar.icon(context, sender.label)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
-        val text = if (preview() == NotificationPreview.Hide) HIDDEN_TEXT else previewText(sms)
+        val text = if (preview() == NotificationPreview.Hide) hiddenText() else previewText(sms)
         style.addMessage(text, sms.dateMillis, person)
         if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
         val title = groupName ?: sender.label
@@ -86,16 +89,16 @@ class Notifier(
         val body = Quotes.parse(sms.body)?.reply ?: sms.body
         return when {
             sms.attachmentCount == 0 -> body
-            body.isBlank() -> if (sms.attachmentCount == 1) "Attachment" else "${sms.attachmentCount} attachments"
-            else -> "$body (+${sms.attachmentCount})"
+            body.isBlank() -> context.resources.getQuantityString(R.plurals.inbox_notif_attachments, sms.attachmentCount, sms.attachmentCount)
+            else -> context.getString(R.string.inbox_notif_body_more_attachments, body, sms.attachmentCount)
         }
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
     fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
         val style = existingStyle(threadId) ?: return
-        val shown = if (preview() == NotificationPreview.Hide) "Reply" else body
-        val text = if (failed) "Not sent: $shown" else shown
+        val shown = if (preview() == NotificationPreview.Hide) context.getString(R.string.inbox_notif_reply) else body
+        val text = if (failed) context.getString(R.string.inbox_notif_not_sent, shown) else shown
         style.addMessage(text, System.currentTimeMillis(), null as Person?)
         val icon = ConversationAvatar.icon(context, label)
         if (!failed) conversations.publish(threadId, label, address, icon)
@@ -109,13 +112,13 @@ class Notifier(
     fun showWaitingMms(mms: WaitingMms, sender: Recipient) {
         val download = downloadMms(mms)
         val detail = buildString {
-            append("Tap to download")
+            append(context.getString(R.string.inbox_notif_tap_to_download))
             if (mms.sizeBytes > 0) append(" · ").append(ByteSize.format(mms.sizeBytes))
         }
         val notification = NotificationCompat.Builder(context, conversations.channelFor(mms.threadId))
             .setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(sender.label), largeIconPx()))
-            .setContentTitle("Picture message from ${sender.label}")
+            .setContentTitle(context.getString(R.string.inbox_notif_picture_from, sender.label))
             .setContentText(mms.subject?.takeIf { it.isNotBlank() }?.let { "$it · $detail" } ?: detail)
             .setWhen(mms.dateMillis)
             .setShowWhen(true)
@@ -124,7 +127,7 @@ class Notifier(
             .setAutoCancel(true)
             .setContentIntent(download)
             .addAction(
-                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Download", download)
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_download), download)
                     .setShowsUserInterface(false)
                     .build(),
             )
@@ -153,12 +156,12 @@ class Notifier(
             .setTimeoutAfter(CODE_TIMEOUT_MS)
             .setContentIntent(openThread(sms.threadId))
             .addAction(
-                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Copy", copyCode(code, sms))
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_copy), copyCode(code, sms))
                     .setShowsUserInterface(false)
                     .build(),
             )
             .addAction(
-                NotificationCompat.Action.Builder(R.drawable.ic_notification, "Mark read", markRead(sms.threadId, TAG_CODE, id))
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_mark_read), markRead(sms.threadId, TAG_CODE, id))
                     .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
                     .setShowsUserInterface(false)
                     .build(),
@@ -166,8 +169,8 @@ class Notifier(
         if (hideOnLockScreen) {
             val publicVersion = NotificationCompat.Builder(context, CHANNEL_CODES)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Code from ${sender.label}")
-                .setContentText("Unlock to see it")
+                .setContentTitle(context.getString(R.string.inbox_notif_code_from, sender.label))
+                .setContentText(context.getString(R.string.inbox_notif_unlock_to_see))
                 .build()
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
         } else {
@@ -234,14 +237,14 @@ class Notifier(
         alert: Boolean,
         icon: IconCompat,
     ): Notification {
-        val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel("Reply").build()
-        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Reply", quickReply(threadId, address, label))
+        val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel(context.getString(R.string.inbox_notif_reply)).build()
+        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId, address, label))
             .addRemoteInput(remoteInput)
             .setAllowGeneratedReplies(true)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
             .build()
-        val read = NotificationCompat.Action.Builder(R.drawable.ic_notification, "Mark read", markRead(threadId, TAG_THREAD, threadId.toInt()))
+        val read = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_mark_read), markRead(threadId, TAG_THREAD, threadId.toInt()))
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
             .build()
@@ -256,7 +259,7 @@ class Notifier(
             val publicVersion = NotificationCompat.Builder(context, conversations.channelFor(threadId))
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Essage")
-                .setContentText(HIDDEN_TEXT)
+                .setContentText(hiddenText())
                 .build()
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
         }
@@ -392,6 +395,3 @@ class Notifier(
         private const val CODE_TIMEOUT_MS = 15 * 60 * 1000L
     }
 }
-
-/** Stands in for a message's text when previews are hidden. */
-private const val HIDDEN_TEXT = "New message"

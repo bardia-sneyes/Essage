@@ -74,8 +74,14 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 2) createSpamTables(db)
         if (oldVersion < 3) createOtpRuleTable(db)
         if (oldVersion < 4) createMessageTables(db)
-        if (oldVersion < 5) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
+        if (oldVersion < 5 && !hasColumn(db, Prefs.TABLE, Prefs.NAME)) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
     }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val name = c.getColumnIndexOrThrow("name")
+            generateSequence { if (c.moveToNext()) c.getString(name) else null }.any { it == column }
+        }
 
     /** Version 3: what the user said about a sender's codes ("That's not the code"). */
     private fun createOtpRuleTable(db: SQLiteDatabase) {

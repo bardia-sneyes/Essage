@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.annotation.StringRes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -73,12 +76,13 @@ import coil3.compose.AsyncImage
 import com.essage.app.attachments.AttachGlyph
 import com.essage.app.attachments.AttachIcon
 import com.essage.app.attachments.SheenTile
-import com.essage.app.attachments.fileKind
+import com.essage.app.attachments.fileKindLabel
 import com.essage.app.conversation.BlockDialog
 import com.essage.app.conversation.ImageViewer
 import com.essage.app.conversation.MuteDialog
 import com.essage.app.conversation.MuteDuration
 import com.essage.app.conversation.kindLabel
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -124,6 +128,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -186,10 +191,10 @@ fun ConversationDetailsScreen(
                 val uri = SharedFiles.export(context, attachment.uri.toUri(), attachment.contentType, attachment.name)
                 context.startActivity(if (share) SharedFiles.shareIntent(uri, attachment.contentType) else SharedFiles.viewIntent(uri, attachment.contentType))
             } catch (e: ActivityNotFoundException) {
-                snackbar.show("No app can open ${kindLabel(attachment.contentType).lowercase()} files")
+                snackbar.show(context.getString(R.string.media_details_no_app_for_kind, kindLabel(attachment.contentType).lowercase()))
             } catch (e: IOException) {
                 Log.w("ConversationDetails", "Could not export attachment", e)
-                snackbar.show("Can't read this attachment")
+                snackbar.show(context.getString(R.string.media_details_cant_read_attachment))
             }
         }
     }
@@ -202,7 +207,7 @@ fun ConversationDetailsScreen(
         onCopy = { address ->
             copyPlain(context, address, label = "number")
             haptics.confirm()
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show("Copied $address") }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(context.getString(R.string.media_details_copied, address)) }
         },
         onRename = { renaming = true },
         onToggleMute = { if (state.mutedUntil != null) viewModel.unmute() else muting = true },
@@ -267,9 +272,9 @@ fun ConversationDetailsScreen(
     }
     if (deleting) {
         ConfirmDialog(
-            title = "Delete conversation?",
-            message = "Every message with ${header.title} is removed from this phone.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.media_details_delete_title),
+            message = stringResource(R.string.media_details_delete_message, header.title),
+            confirmLabel = stringResource(R.string.media_details_delete_confirm),
             onConfirm = {
                 deleting = false
                 haptics.confirm()
@@ -407,7 +412,7 @@ internal fun DetailsContent(
             title = header.title,
             collapse = { collapse },
             backdrop = backdrop,
-            navigation = { GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack) },
+            navigation = { GlyphButton(type = GlyphType.Back, label = stringResource(R.string.media_back), onClick = onBack) },
         )
         EssageSnackbarHost(
             snackbar,
@@ -456,7 +461,7 @@ private fun Hero(
         }
         Spacer(Modifier.height(spacing.l))
         Text(
-            text = header.title.ifEmpty { "Conversation" },
+            text = header.title.ifEmpty { stringResource(R.string.media_details_conversation) },
             style = type.headline.copy(textDirection = TextDirection.ContentOrLtr),
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -466,8 +471,8 @@ private fun Hero(
                 .semantics { heading() },
         )
         val subtitle = when {
-            header.isGroup -> if (header.name != null) header.membersTitle else "${header.addresses.size} people"
-            single != null && header.title != single -> single
+            header.isGroup -> if (header.name != null) ltr(header.membersTitle) else pluralStringResource(R.plurals.media_details_people_count, header.addresses.size, header.addresses.size)
+            single != null && header.title != single -> ltr(single)
             else -> null
         }
         if (subtitle != null) {
@@ -487,7 +492,7 @@ private fun Hero(
         if (content != null && content.messageCount > 0 && first != null) {
             Spacer(Modifier.height(spacing.xs))
             Text(
-                text = (if (content.messageCount == 1) "1 message" else "${content.messageCount} messages") + " · since " + monthYear(first),
+                text = pluralStringResource(R.plurals.media_details_messages_since, content.messageCount, content.messageCount, monthYear(first)),
                 style = type.caption,
                 color = colors.contentMuted,
                 textAlign = TextAlign.Center,
@@ -503,22 +508,22 @@ private fun Hero(
             val muted = state.mutedUntil != null
             if (single != null) {
                 if (isDialable(single)) {
-                    QuickAction("Call", { actions.onCall(single) }, Modifier.weight(1f)) { size, tint ->
+                    QuickAction(stringResource(R.string.media_call), { actions.onCall(single) }, Modifier.weight(1f)) { size, tint ->
                         MessageGlyphIcon(MessageGlyph.Call, size = size, color = tint)
                     }
                 }
-                QuickAction(if (header.recipients.firstOrNull()?.displayName != null) "Contact" else "Add", { actions.onContact(single) }, Modifier.weight(1f)) { size, tint ->
+                QuickAction(stringResource(if (header.recipients.firstOrNull()?.displayName != null) R.string.media_contact else R.string.media_details_add), { actions.onContact(single) }, Modifier.weight(1f)) { size, tint ->
                     MessageGlyphIcon(MessageGlyph.Person, size = size, color = tint)
                 }
             } else {
-                QuickAction(if (header.name != null) "Rename" else "Name", actions.onRename, Modifier.weight(1f)) { size, tint ->
+                QuickAction(stringResource(if (header.name != null) R.string.media_details_rename else R.string.media_details_name), actions.onRename, Modifier.weight(1f)) { size, tint ->
                     MessageGlyphIcon(MessageGlyph.Edit, size = size, color = tint)
                 }
             }
-            QuickAction(if (muted) "Unmute" else "Mute", actions.onToggleMute, Modifier.weight(1f), active = muted) { size, tint ->
+            QuickAction(stringResource(if (muted) R.string.media_details_unmute_action else R.string.media_details_mute_action), actions.onToggleMute, Modifier.weight(1f), active = muted) { size, tint ->
                 Glyph(GlyphType.Mute, size = size, color = tint)
             }
-            QuickAction(if (state.pinned) "Unpin" else "Pin", actions.onTogglePin, Modifier.weight(1f), active = state.pinned) { size, tint ->
+            QuickAction(stringResource(if (state.pinned) R.string.media_details_unpin_action else R.string.media_details_pin_action), actions.onTogglePin, Modifier.weight(1f), active = state.pinned) { size, tint ->
                 Glyph(GlyphType.Pin, size = size, color = tint)
             }
         }
@@ -579,7 +584,7 @@ private fun QuickAction(
 
 private fun LazyListScope.section(
     key: String,
-    title: String,
+    @StringRes title: Int,
     stagger: Stagger,
     index: Int,
     trailing: String? = null,
@@ -590,7 +595,7 @@ private fun LazyListScope.section(
             with(stagger) { Modifier.enter(key, index) }
                 .padding(horizontal = EssageTheme.spacing.gutter),
         ) {
-            CardLabel(title, trailing = trailing)
+            CardLabel(stringResource(title), trailing = trailing)
             content()
         }
     }
@@ -600,13 +605,13 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
     val header = state.header
     if (header.addresses.isEmpty()) return
     if (header.isGroup) {
-        section("people", "People", stagger, 1, trailing = header.addresses.size.toString()) {
+        section("people", R.string.media_people, stagger, 1, trailing = header.addresses.size.toString()) {
             GroupCard {
                 val people = header.recipients.ifEmpty { header.addresses.map { Recipient(it, null, null) } }
                 people.forEachIndexed { index, person ->
                     CardRow(
-                        title = person.label,
-                        subtitle = person.address.takeIf { it != person.label },
+                        title = if (person.displayName == null) ltr(person.label) else person.label,
+                        subtitle = person.address.takeIf { it != person.label }?.let(::ltr),
                         leading = { Monogram(name = person.label, size = 34.dp) },
                         trailing = { Chevron() },
                         onClick = { actions.onMember(person) },
@@ -614,8 +619,8 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
                     )
                 }
                 CardRow(
-                    title = if (header.name != null) "Rename group" else "Name this group",
-                    subtitle = header.name ?: "Only you see it, in Essage",
+                    title = stringResource(if (header.name != null) R.string.media_details_rename_group else R.string.media_details_name_group),
+                    subtitle = header.name ?: stringResource(R.string.media_details_name_private),
                     leading = { IconTile { size, tint -> MessageGlyphIcon(MessageGlyph.Edit, size = size, color = tint) } },
                     trailing = { Chevron() },
                     onClick = actions.onRename,
@@ -625,11 +630,11 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
         }
     } else {
         val address = header.addresses.single()
-        section("people", if (isDialable(address)) "Phone number" else "Sender", stagger, 1) {
+        section("people", if (isDialable(address)) R.string.media_details_phone_number else R.string.media_details_sender, stagger, 1) {
             GroupCard {
                 CardRow(
-                    title = address,
-                    subtitle = if (isDialable(address)) "Tap to copy" else "A name the sender uses instead of a number · Tap to copy",
+                    title = ltr(address),
+                    subtitle = stringResource(if (isDialable(address)) R.string.media_details_tap_to_copy else R.string.media_details_sender_name_copy),
                     leading = { IconTile { size, tint -> MessageGlyphIcon(MessageGlyph.Call, size = size, color = tint) } },
                     trailing = { Glyph(GlyphType.Copy, size = 18.dp, color = EssageTheme.colors.contentMuted) },
                     onClick = { actions.onCopy(address) },
@@ -650,7 +655,7 @@ private fun LazyListScope.media(
     val shown = if (showAll) media else media.take(MEDIA_PREVIEW)
     item(key = "media-label", contentType = "label") {
         CardLabel(
-            "Photos & videos",
+            stringResource(R.string.media_details_photos_videos),
             trailing = media.size.toString(),
             modifier = with(stagger) { Modifier.enter("media-label", 2) }.padding(horizontal = EssageTheme.spacing.gutter),
         )
@@ -685,14 +690,16 @@ private fun MediaTile(part: SharedPart, onClick: () -> Unit, modifier: Modifier 
     val colors = EssageTheme.colors
     val shape = RoundedCornerShape(14.dp)
     val attachment = part.attachment
+    val openLabel = stringResource(R.string.media_open)
+    val kind = kindLabel(attachment.contentType)
     Box(
         modifier
             .aspectRatio(1f)
             .clip(shape)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.glassBorder, shape)
-            .combinedClickable(onClick = onClick, onClickLabel = "Open")
-            .semantics { contentDescription = kindLabel(attachment.contentType) + " · " + TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis()) },
+            .combinedClickable(onClick = onClick, onClickLabel = openLabel)
+            .semantics { contentDescription = kind + " · " + TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis()) },
         contentAlignment = Alignment.Center,
     ) {
         if (attachment.isImage) {
@@ -724,7 +731,7 @@ private fun LazyListScope.files(
 ) {
     if (files.isEmpty()) return
     val shown = if (showAll) files else files.take(LIST_PREVIEW)
-    section("files", "Files", stagger, 4, trailing = files.size.toString()) {
+    section("files", R.string.media_details_files, stagger, 4, trailing = files.size.toString()) {
         GroupCard {
             shown.forEachIndexed { index, part ->
                 val attachment = part.attachment
@@ -735,7 +742,7 @@ private fun LazyListScope.files(
                 }
                 CardRow(
                     title = attachment.name ?: kindLabel(attachment.contentType),
-                    subtitle = fileKind(attachment.name, attachment.contentType) + " · " + TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis()),
+                    subtitle = fileKindLabel(attachment.name, attachment.contentType) + " · " + TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis()),
                     leading = { SheenTile(icon, size = 34.dp) },
                     trailing = { Glyph(GlyphType.Share, size = 16.dp, color = EssageTheme.colors.contentMuted) },
                     onClick = { actions.onOpenFile(part) },
@@ -758,7 +765,7 @@ private fun LazyListScope.links(
 ) {
     if (links.isEmpty()) return
     val shown = if (showAll) links else links.take(LIST_PREVIEW)
-    section("links", "Links", stagger, 5, trailing = links.size.toString()) {
+    section("links", R.string.media_details_links, stagger, 5, trailing = links.size.toString()) {
         GroupCard {
             shown.forEachIndexed { index, link ->
                 CardRow(
@@ -787,32 +794,37 @@ private fun ShowAll(count: Int, onClick: () -> Unit) {
             .padding(horizontal = spacing.gutter, vertical = spacing.s),
         contentAlignment = Alignment.Center,
     ) {
-        Tag(text = "Show all $count", onClick = onClick)
+        Tag(text = stringResource(R.string.media_details_show_all, count), onClick = onClick)
     }
 }
 
 private fun LazyListScope.choices(state: DetailsState, actions: DetailsActions, stagger: Stagger) {
     val single = state.header.addresses.singleOrNull()
-    section("notifications", "Notifications", stagger, 6) {
+    section("notifications", R.string.media_details_notifications, stagger, 6) {
         GroupCard {
             val now = System.currentTimeMillis()
             CardRow(
-                title = "Mute",
-                subtitle = MuteDuration.describe(state.mutedUntil, now) ?: "Sound and a banner for every new text",
+                title = stringResource(R.string.media_details_mute),
+                subtitle = MuteDuration.describe(
+                    state.mutedUntil,
+                    now,
+                    muted = stringResource(R.string.conv_muted),
+                    mutedUntil = stringResource(R.string.conv_muted_until).let { template -> { template.format(it) } },
+                ) ?: stringResource(R.string.media_details_mute_off),
                 leading = { IconTile(GlyphType.Mute, hue = 0.2f) },
                 trailing = { EssageSwitch(checked = state.mutedUntil != null, onCheckedChange = { actions.onToggleMute() }) },
             )
             CardRow(
-                title = "Sound & vibration",
-                subtitle = "This conversation's own sound, vibration and priority",
+                title = stringResource(R.string.media_details_sound),
+                subtitle = stringResource(R.string.media_details_sound_detail),
                 leading = { IconTile(GlyphType.Sparkle, hue = 0.3f) },
                 trailing = { Chevron() },
                 onClick = actions.onNotifications,
                 divider = true,
             )
             CardRow(
-                title = "Bubble",
-                subtitle = "Keep this conversation floating over other apps",
+                title = stringResource(R.string.media_details_bubble),
+                subtitle = stringResource(R.string.media_details_bubble_detail),
                 leading = { IconTile(GlyphType.Compose, hue = 0.4f) },
                 trailing = { Chevron() },
                 onClick = actions.onBubble,
@@ -820,44 +832,44 @@ private fun LazyListScope.choices(state: DetailsState, actions: DetailsActions, 
             )
         }
     }
-    section("organize", "Inbox", stagger, 7) {
+    section("organize", R.string.media_details_inbox, stagger, 7) {
         GroupCard {
             CardRow(
-                title = "Pin to top",
-                subtitle = "Keep it above every other conversation",
+                title = stringResource(R.string.media_details_pin),
+                subtitle = stringResource(R.string.media_details_pin_detail),
                 leading = { IconTile(GlyphType.Pin, hue = 0.5f) },
                 trailing = { EssageSwitch(checked = state.pinned, onCheckedChange = { actions.onTogglePin() }) },
             )
             CardRow(
-                title = "Archive",
-                subtitle = "Out of the inbox until a new text arrives",
+                title = stringResource(R.string.media_details_archive),
+                subtitle = stringResource(R.string.media_details_archive_detail),
                 leading = { IconTile(GlyphType.Archive, hue = 0.6f) },
                 trailing = { EssageSwitch(checked = state.archived, onCheckedChange = { actions.onToggleArchive() }) },
                 divider = true,
             )
         }
     }
-    section("safety", if (single != null) "Privacy" else "Conversation", stagger, 8) {
+    section("safety", if (single != null) R.string.media_details_privacy else R.string.media_details_conversation, stagger, 8) {
         GroupCard {
             if (single != null) {
                 CardRow(
-                    title = if (state.blocked) "Unblock" else "Block",
-                    subtitle = if (state.blocked) "Texts from this number are dropped" else "Drop every text from this number",
+                    title = stringResource(if (state.blocked) R.string.media_details_unblock else R.string.media_details_block),
+                    subtitle = stringResource(if (state.blocked) R.string.media_details_blocked_detail else R.string.media_details_block_detail),
                     leading = { IconTile(GlyphType.Block, danger = !state.blocked) },
                     onClick = actions.onBlock,
                     titleColor = if (state.blocked) Color.Unspecified else EssageTheme.colors.danger,
                 )
                 CardRow(
-                    title = if (state.spam) "Not spam" else "Report spam",
-                    subtitle = if (state.spam) "Move it back into your inbox" else "Add the sender to your spam numbers",
+                    title = stringResource(if (state.spam) R.string.media_details_not_spam else R.string.media_details_report_spam),
+                    subtitle = stringResource(if (state.spam) R.string.media_details_not_spam_detail else R.string.media_details_report_spam_detail),
                     leading = { IconTile(GlyphType.Block, hue = 0.3f) },
                     onClick = actions.onSpam,
                     divider = true,
                 )
             }
             CardRow(
-                title = "Delete conversation",
-                subtitle = "Remove every message from this phone",
+                title = stringResource(R.string.media_details_delete),
+                subtitle = stringResource(R.string.media_details_delete_detail),
                 leading = { IconTile(GlyphType.Trash, danger = true) },
                 onClick = actions.onDelete,
                 titleColor = EssageTheme.colors.danger,
@@ -871,8 +883,8 @@ private fun LazyListScope.choices(state: DetailsState, actions: DetailsActions, 
 private fun RenameDialog(current: String?, placeholder: String, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
     var text by rememberSaveable { mutableStateOf(current.orEmpty()) }
     EssageDialog(
-        title = if (current == null) "Name this group" else "Rename group",
-        message = "Only you see the name, in Essage. The others keep their own.",
+        title = stringResource(if (current == null) R.string.media_details_name_group else R.string.media_details_rename_group),
+        message = stringResource(R.string.media_details_rename_message),
         onDismiss = onDismiss,
         content = {
             EssageTextField(
@@ -884,10 +896,10 @@ private fun RenameDialog(current: String?, placeholder: String, onDismiss: () ->
         },
     ) {
         if (current != null) {
-            EssageButton(text = "Remove name", style = EssageButtonStyle.Outline, onClick = { onSave(null) })
+            EssageButton(text = stringResource(R.string.media_details_remove_name), style = EssageButtonStyle.Outline, onClick = { onSave(null) })
         }
-        EssageButton(text = "Cancel", style = EssageButtonStyle.Outline, onClick = onDismiss)
-        EssageButton(text = "Save", onClick = { onSave(text.trim().ifEmpty { null }) })
+        EssageButton(text = stringResource(R.string.media_cancel), style = EssageButtonStyle.Outline, onClick = onDismiss)
+        EssageButton(text = stringResource(R.string.media_details_save), onClick = { onSave(text.trim().ifEmpty { null }) })
     }
 }
 
@@ -903,14 +915,14 @@ private fun MemberDialog(
     onCopy: () -> Unit,
 ) {
     EssageDialog(
-        title = person.label,
-        message = person.address.takeIf { it != person.label },
+        title = if (person.displayName == null) ltr(person.label) else person.label,
+        message = person.address.takeIf { it != person.label }?.let(::ltr),
         onDismiss = onDismiss,
     ) {
-        EssageButton(text = "Copy", style = EssageButtonStyle.Outline, onClick = onCopy)
-        EssageButton(text = if (person.displayName != null) "Contact" else "Add contact", style = EssageButtonStyle.Outline, onClick = onContact)
-        if (onCall != null) EssageButton(text = "Call", style = EssageButtonStyle.Outline, onClick = onCall)
-        EssageButton(text = "Message", onClick = onMessage)
+        EssageButton(text = stringResource(R.string.media_details_copy), style = EssageButtonStyle.Outline, onClick = onCopy)
+        EssageButton(text = stringResource(if (person.displayName != null) R.string.media_contact else R.string.media_details_add_contact), style = EssageButtonStyle.Outline, onClick = onContact)
+        if (onCall != null) EssageButton(text = stringResource(R.string.media_call), style = EssageButtonStyle.Outline, onClick = onCall)
+        EssageButton(text = stringResource(R.string.media_details_message), onClick = onMessage)
     }
 }
 
@@ -933,4 +945,7 @@ private fun launch(context: Context, intent: Intent) {
 }
 
 private fun monthYear(millis: Long, locale: Locale = Locale.getDefault()): String =
-    DateTimeFormatter.ofPattern("MMMM yyyy", locale).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+    DateTimeFormatter.ofPattern("MMMM yyyy", locale).withDecimalStyle(DecimalStyle.of(locale)).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+/** Keeps a number or a list of names in reading order inside right-to-left text ("+1 555…" stays "+1 555…"). */
+private fun ltr(text: String): String = "\u2066$text\u2069"

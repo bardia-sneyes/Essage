@@ -158,6 +158,6 @@ private class OverlayWindow(
         PixelFormat.TRANSLUCENT,
     ).apply {
         gravity = Gravity.TOP
-        title = "Essage code"
+        title = context.getString(R.string.inbox_otp_window_title)
     }
 }

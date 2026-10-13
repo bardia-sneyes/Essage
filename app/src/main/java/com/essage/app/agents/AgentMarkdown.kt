@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.core.agents.Markdown
 import com.essage.core.agents.Markdown.Block
 import com.essage.core.designsystem.component.Glyph
@@ -196,14 +198,14 @@ private fun CodeCard(block: Block.Code, ink: Color, onCopy: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = block.language.ifBlank { "code" },
+                text = block.language.ifBlank { stringResource(R.string.agent_code_label) },
                 style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                 color = ink.copy(alpha = 0.6f),
                 modifier = Modifier.weight(1f),
             )
             GlyphButton(
                 type = GlyphType.Copy,
-                label = "Copy code",
+                label = stringResource(R.string.agent_copy_code),
                 onClick = { onCopy(block.code) },
                 bordered = false,
                 size = 36.dp,

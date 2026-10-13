@@ -1,7 +1,9 @@
 package com.essage.app.widget
 
+import com.essage.app.R
 import com.essage.app.conversation.Quotes
 import com.essage.app.inbox.InboxLists
+import com.essage.app.util.AppText
 import com.essage.core.intelligence.ReactionParser
 
 /** What the home screen widget shows: a fresh code, and the threads waiting to be read. Pure. */
@@ -36,8 +38,8 @@ data class WidgetModel(
                 val snippet = Quotes.parse(item.conversation.snippet)?.reply ?: item.conversation.snippet
                 Row(
                     threadId = item.threadId,
-                    title = item.conversation.title.ifEmpty { "Unknown" },
-                    text = (ReactionParser.preview(snippet) ?: snippet).ifBlank { "Attachment" }.replace('\n', ' '),
+                    title = item.conversation.title.ifEmpty { AppText.get(R.string.set_unknown) },
+                    text = (ReactionParser.preview(snippet) ?: snippet).ifBlank { AppText.get(R.string.set_attachment) }.replace('\n', ' '),
                     dateMillis = item.conversation.dateMillis,
                     unread = item.conversation.unreadCount > 0,
                 )

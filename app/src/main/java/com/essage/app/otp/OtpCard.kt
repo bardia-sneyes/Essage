@@ -1,5 +1,7 @@
 package com.essage.app.otp
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
@@ -215,7 +217,7 @@ internal fun OtpCard(
                 }
                 .sweepBorder(1.5.dp, CardShape, colors.glowColors, angle = { angle.value }, alpha = { 0.9f })
                 .clip(CardShape)
-                .clickable(role = Role.Button, onClickLabel = "Copy code") {
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.inbox_otp_copy_code)) {
                     if (picking) {
                         // taps while choosing belong to the picker
                     } else if (!copied) {
@@ -246,6 +248,7 @@ internal fun OtpCard(
                 .padding(start = OtpInset, end = OtpInset, top = OtpInset, bottom = spacing.xl + spacing.xs),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+                val dismissLabel = stringResource(R.string.inbox_otp_dismiss)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.m),
@@ -259,7 +262,7 @@ internal fun OtpCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Verification code",
+                            text = stringResource(R.string.inbox_otp_verification_code),
                             style = type.caption.copy(fontSize = 13.sp),
                             color = colors.contentMuted,
                         )
@@ -269,8 +272,8 @@ internal fun OtpCard(
                             .size(32.dp)
                             .background(colors.content.copy(alpha = 0.08f), CircleShape)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = "Dismiss") { dismiss() }
-                            .semantics { contentDescription = "Dismiss" },
+                            .clickable(role = Role.Button, onClickLabel = dismissLabel) { dismiss() }
+                            .semantics { contentDescription = dismissLabel },
                         contentAlignment = Alignment.Center,
                     ) {
                         Glyph(GlyphType.Close, size = 16.dp, color = colors.contentMuted)
@@ -313,7 +316,7 @@ internal fun OtpCard(
                     CopyPill(copied = copied)
                     if (numbers.isNotEmpty()) {
                         Text(
-                            text = "Not the code?",
+                            text = stringResource(R.string.inbox_otp_not_the_code),
                             style = type.caption.copy(fontSize = 13.sp),
                             color = colors.contentMuted,
                             modifier = Modifier
@@ -398,14 +401,14 @@ private fun CopyPill(copied: Boolean) {
                     },
                 )
                 Text(
-                    "Copied",
+                    stringResource(R.string.inbox_otp_copied),
                     style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.onAccent,
                 )
             } else {
                 Glyph(GlyphType.Copy, size = 17.dp, color = colors.content)
                 Text(
-                    "Tap to copy",
+                    stringResource(R.string.inbox_otp_tap_to_copy),
                     style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.content,
                 )

@@ -45,10 +45,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.agents.AgentInboxRow
 import com.essage.app.agents.AgentRowDialog
@@ -118,6 +121,7 @@ internal class ThreadActions(
 @Composable
 internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSnackbarHostState): ThreadActions {
     val scope = rememberCoroutineScope()
+    val res = LocalContext.current.resources
     return remember(viewModel, snackbar) {
         ThreadActions(
             // The undo window is timed by the snackbar (which stretches it for screen readers).
@@ -129,8 +133,8 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
                     var undone = false
                     try {
                         undone = snackbar.show(
-                            message = "Deleted ${item.conversation.title}",
-                            actionLabel = "Undo",
+                            message = res.getString(R.string.inbox_snack_deleted, item.conversation.title),
+                            actionLabel = res.getString(R.string.inbox_undo),
                             durationMillis = UNDO_WINDOW_MILLIS,
                         )
                     } finally {
@@ -141,7 +145,7 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
             archive = { item ->
                 viewModel.archive(item)
                 scope.launch {
-                    if (snackbar.show("Archived ${item.conversation.title}", "Undo", UNDO_WINDOW_MILLIS)) {
+                    if (snackbar.show(res.getString(R.string.inbox_snack_archived, item.conversation.title), res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) {
                         viewModel.unarchive(item)
                     }
                 }
@@ -149,7 +153,7 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
             unarchive = { item ->
                 viewModel.unarchive(item)
                 scope.launch {
-                    if (snackbar.show("Moved ${item.conversation.title} to inbox", "Undo", UNDO_WINDOW_MILLIS)) {
+                    if (snackbar.show(res.getString(R.string.inbox_snack_moved_to_inbox, item.conversation.title), res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) {
                         viewModel.archive(item)
                     }
                 }
@@ -186,6 +190,7 @@ fun InboxScreen(
     var menuFor by remember { mutableStateOf<InboxItem?>(null) }
     var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
     val scope = rememberCoroutineScope()
+    val res = LocalContext.current.resources
     InboxContent(
         state = state,
         snackbar = snackbar,
@@ -212,7 +217,7 @@ fun InboxScreen(
             }
             val total = count + unreadAgents.size
             scope.launch {
-                snackbar.show(if (total == 1) "1 conversation marked read" else "$total conversations marked read")
+                snackbar.show(res.getQuantityString(R.plurals.inbox_marked_read, total, total))
             }
         },
         agents = agents,
@@ -267,7 +272,7 @@ fun InboxScreen(
                 menuFor = null
                 if (item.isSpam) viewModel.markNotSpam(item) else viewModel.reportSpam(item)
                 scope.launch {
-                    snackbar.show(if (item.isSpam) "${item.conversation.title} is not spam" else "Moved ${item.conversation.title} to spam")
+                    snackbar.show(res.getString(if (item.isSpam) R.string.inbox_snack_not_spam else R.string.inbox_snack_moved_to_spam, item.conversation.title))
                 }
             }),
         )
@@ -370,6 +375,11 @@ internal fun InboxContent(
         }
     }
     val sharedRow: (InboxItem) -> Boolean = { it.threadId == opening }
+    val title = stringResource(R.string.inbox_title)
+    val archiveLabel = stringResource(R.string.inbox_archive)
+    val deleteLabel = stringResource(R.string.inbox_delete)
+    val pinnedLabel = stringResource(R.string.inbox_label_pinned)
+    val recentLabel = stringResource(R.string.inbox_label_recent)
 
     Box(
         Modifier
@@ -392,7 +402,7 @@ internal fun InboxContent(
             )
             if (state.loading) {
                 Column(Modifier.padding(top = topInset)) {
-                    LargeTitle(title = TITLE, collapse = { 0f })
+                    LargeTitle(title = title, collapse = { 0f })
                     Spacer(Modifier.height(spacing.l))
                     SkeletonRows()
                 }
@@ -409,11 +419,10 @@ internal fun InboxContent(
                     item(key = "title", contentType = "title") {
                         val appear = rememberEntrance("title", 0, play = played.add(TITLE_KEY))
                         LargeTitle(
-                            title = TITLE,
+                            title = title,
                             subtitle = when (unread) {
-                                0 -> "All caught up"
-                                1 -> "1 unread conversation"
-                                else -> "$unread unread conversations"
+                                0 -> stringResource(R.string.inbox_all_caught_up)
+                                else -> pluralStringResource(R.plurals.inbox_unread_conversations, unread, unread)
                             },
                             collapse = { collapse },
                             modifier = Modifier.entrance({ appear.value }),
@@ -441,7 +450,7 @@ internal fun InboxContent(
                     }
                     val rowStart: (InboxItem) -> SwipeAction = { item ->
                         SwipeAction(
-                            label = "Archive",
+                            label = archiveLabel,
                             glyph = GlyphType.Archive,
                             tone = SwipeTone.Accent,
                             dismisses = true,
@@ -450,7 +459,7 @@ internal fun InboxContent(
                     }
                     val rowEnd: (InboxItem) -> SwipeAction = { item ->
                         SwipeAction(
-                            label = "Delete",
+                            label = deleteLabel,
                             glyph = GlyphType.Trash,
                             tone = SwipeTone.Danger,
                             dismisses = true,
@@ -458,7 +467,7 @@ internal fun InboxContent(
                         )
                     }
                     if (pinned.isNotEmpty()) {
-                        listLabel("label-pinned", "Pinned", GlyphType.Pin)
+                        listLabel("label-pinned", pinnedLabel, GlyphType.Pin)
                         threadRows(
                             items = pinned,
                             now = state.now,
@@ -471,7 +480,7 @@ internal fun InboxContent(
                             entranceIndex = entranceIndex,
                             shared = sharedRow,
                         )
-                        if (rows.isNotEmpty()) listLabel("label-inbox", "Recent")
+                        if (rows.isNotEmpty()) listLabel("label-inbox", recentLabel)
                     } else if (rows.isNotEmpty()) {
                         item(key = "label-gap", contentType = "gap") { Spacer(Modifier.height(spacing.s)) }
                     }
@@ -479,16 +488,16 @@ internal fun InboxContent(
                         item(key = "empty", contentType = "empty") {
                             EmptyState(
                                 title = when (filter) {
-                                    InboxFilter.All -> "No messages yet"
-                                    InboxFilter.Unread -> "All caught up"
-                                    else -> "No ${filter.label.lowercase()} threads"
+                                    InboxFilter.All -> stringResource(R.string.inbox_empty_all)
+                                    InboxFilter.Unread -> stringResource(R.string.inbox_all_caught_up)
+                                    else -> stringResource(R.string.inbox_empty_filter, stringResource(filter.label).lowercase())
                                 },
-                                detail = if (filter == InboxFilter.Unread) "Nothing waits to be read" else "Texts you send and receive land here",
+                                detail = stringResource(if (filter == InboxFilter.Unread) R.string.inbox_empty_unread_detail else R.string.inbox_empty_detail),
                                 glyph = if (filter == InboxFilter.Unread) GlyphType.Check else GlyphType.Compose,
                                 action = if (filter == InboxFilter.All) {
                                     {
                                         EssageButton(
-                                            text = "New message",
+                                            text = stringResource(R.string.inbox_new_message),
                                             onClick = onNewMessage,
                                             style = EssageButtonStyle.Accent,
                                             leading = { Glyph(GlyphType.Plus, size = 20.dp) },
@@ -548,7 +557,7 @@ internal fun InboxContent(
         }
 
         GlassTopBar(
-            title = TITLE,
+            title = title,
             collapse = { if (state.loading) 0f else collapse },
             backdrop = backdrop,
             actions = {
@@ -557,9 +566,9 @@ internal fun InboxContent(
                     enter = fadeIn(EssageMotion.snappy()) + scaleIn(EssageMotion.bouncy(), initialScale = 0.6f),
                     exit = fadeOut(EssageMotion.snappy()) + scaleOut(EssageMotion.snappy(), targetScale = 0.6f),
                 ) {
-                    GlyphButton(type = GlyphType.Read, label = "Mark all read", onClick = onMarkAllRead)
+                    GlyphButton(type = GlyphType.Read, label = stringResource(R.string.inbox_mark_all_read), onClick = onMarkAllRead)
                 }
-                GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
+                GlyphButton(type = GlyphType.Settings, label = stringResource(R.string.inbox_settings), onClick = onOpenSettings)
             },
         )
 
@@ -574,7 +583,7 @@ internal fun InboxContent(
             EssageSnackbarHost(state = snackbar)
             if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || agents.isNotEmpty() || state.loading) {
                 EssageFab(
-                    text = "New message",
+                    text = stringResource(R.string.inbox_new_message),
                     glyph = GlyphType.Compose,
                     expanded = fabExpanded,
                     onClick = onNewMessage,
@@ -589,7 +598,6 @@ internal object InboxIntro {
     @Volatile var played = false
 }
 
-private const val TITLE = "Messages"
 private const val TITLE_KEY = -1L
 private const val SEARCH_KEY = -2L
 private const val FILTERS_KEY = -3L
@@ -602,6 +610,7 @@ private const val HEADER_STAGGER = 3
 private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
+    val searchLabel = stringResource(R.string.inbox_search)
     SharedBounds(SharedKeys.SEARCH) { shared ->
         Row(
             modifier
@@ -610,13 +619,13 @@ private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .heightIn(min = 48.dp)
                 .glass(EssageTheme.shapes.pill, colors)
                 .clip(EssageTheme.shapes.pill)
-                .clickable(role = Role.Button, onClickLabel = "Search") { onClick() }
+                .clickable(role = Role.Button, onClickLabel = searchLabel) { onClick() }
                 .padding(horizontal = spacing.l),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
         ) {
             Glyph(GlyphType.Search, size = 20.dp, color = colors.contentMuted)
-            Text("Search messages", style = EssageTheme.typography.body, color = colors.contentMuted)
+            Text(stringResource(R.string.inbox_search_messages), style = EssageTheme.typography.body, color = colors.contentMuted)
         }
     }
 }
@@ -644,9 +653,9 @@ private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier
             Glyph(GlyphType.Archive, size = 22.dp, color = colors.contentMuted)
         }
         Column(Modifier.weight(1f)) {
-            Text("Archived", style = EssageTheme.typography.bodyStrong)
+            Text(stringResource(R.string.inbox_archived_title), style = EssageTheme.typography.bodyStrong)
             Text(
-                text = "$count " + if (count == 1) "conversation" else "conversations",
+                text = pluralStringResource(R.plurals.inbox_archived_count, count, count),
                 style = EssageTheme.typography.caption.copy(fontSize = EssageTheme.typography.label.fontSize),
                 color = colors.contentMuted,
             )
@@ -659,9 +668,9 @@ private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier
 @Composable
 internal fun DeleteThreadDialog(item: InboxItem, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
-        title = "Delete thread?",
-        message = "Every message with ${item.conversation.title} is removed from this phone.",
-        confirmLabel = "Delete",
+        title = stringResource(R.string.inbox_delete_thread_title),
+        message = stringResource(R.string.inbox_delete_thread_message, item.conversation.title),
+        confirmLabel = stringResource(R.string.inbox_delete),
         onConfirm = onConfirm,
         onDismiss = onDismiss,
     )
@@ -683,7 +692,7 @@ private fun FilterRow(
         horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
     ) {
         filters.forEach { filter ->
-            Tag(text = filter.label, selected = filter == selected, onClick = { onSelect(filter) })
+            Tag(text = stringResource(filter.label), selected = filter == selected, onClick = { onSelect(filter) })
         }
     }
 }

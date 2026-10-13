@@ -1,5 +1,7 @@
 package com.essage.app.ui
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +58,7 @@ fun BackTopBar(
         horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
+        GlyphButton(type = GlyphType.Back, label = stringResource(R.string.inbox_back), onClick = onBack)
         Row(
             Modifier
                 .weight(1f)

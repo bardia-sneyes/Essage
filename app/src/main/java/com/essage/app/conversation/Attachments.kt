@@ -1,6 +1,8 @@
 package com.essage.app.conversation
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.res.stringResource
+import com.essage.app.util.AppText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.essage.app.R
 import com.essage.app.attachments.MediaPart
 import com.essage.app.util.ByteSize
 import com.essage.core.designsystem.component.Block
@@ -96,11 +99,12 @@ private fun VideoTile(
 ) {
     val spacing = EssageTheme.spacing
     val kind = kindLabel(attachment.contentType)
+    val openDescription = stringResource(R.string.conv_attachment_open_desc, kind, attachment.name.orEmpty())
     Block(
         modifier = Modifier
             .width(AttachmentWidth)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { contentDescription = "$kind ${attachment.name.orEmpty()}, open" },
+            .semantics { contentDescription = openDescription },
         fill = EssageTheme.colors.surfaceRaised,
         contentPadding = PaddingValues(spacing.m),
     ) {
@@ -115,7 +119,7 @@ private fun VideoTile(
                         .padding(horizontal = spacing.s, vertical = spacing.xxs),
                 )
                 Text(
-                    text = "Open",
+                    text = stringResource(R.string.conv_open),
                     style = EssageTheme.typography.label,
                     color = EssageTheme.colors.contentMuted,
                     modifier = Modifier.weight(1f),
@@ -154,26 +158,26 @@ internal fun PendingMmsBlock(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
                 Glyph(GlyphType.Image, size = 18.dp, color = colors.contentMuted)
                 Text(
-                    text = "Picture message · ${ByteSize.format(pending.sizeBytes)}",
+                    text = stringResource(R.string.conv_picture_message_size, ByteSize.format(pending.sizeBytes)),
                     style = EssageTheme.typography.label,
                 )
             }
             when {
                 expired -> Text(
-                    text = "Expired on the carrier's server",
+                    text = stringResource(R.string.conv_mms_expired),
                     style = EssageTheme.typography.caption,
                     color = colors.danger,
                 )
                 pending.downloading -> {
                     Text(
-                        text = "Downloading…",
+                        text = stringResource(R.string.conv_downloading),
                         style = EssageTheme.typography.caption,
                         color = colors.contentMuted,
                     )
                     LoadingBar()
                 }
                 else -> EssageButton(
-                    text = "Download",
+                    text = stringResource(R.string.conv_download),
                     onClick = onDownload,
                     style = EssageButtonStyle.Accent,
                 )
@@ -190,6 +194,7 @@ internal fun ComposerAttachment(
     onRemove: () -> Unit,
 ) {
     val colors = EssageTheme.colors
+    val removeLabel = stringResource(R.string.conv_remove_attachment)
     Box(Modifier.size(72.dp)) {
         if (isVideo) {
             Box(
@@ -200,12 +205,12 @@ internal fun ComposerAttachment(
                     .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Video", style = EssageTheme.typography.label)
+                Text(stringResource(R.string.conv_kind_video), style = EssageTheme.typography.label)
             }
         } else {
             AsyncImage(
                 model = model,
-                contentDescription = "Picked picture",
+                contentDescription = stringResource(R.string.conv_picked_picture),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(72.dp)
@@ -223,7 +228,7 @@ internal fun ComposerAttachment(
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)
                 .clip(CircleShape)
                 .clickable(onClick = onRemove)
-                .semantics { contentDescription = "Remove attachment" },
+                .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.Center,
         ) {
             Glyph(GlyphType.Close, size = 14.dp, color = Color.White)
@@ -234,11 +239,11 @@ internal fun ComposerAttachment(
 internal fun kindLabel(contentType: String): String {
     val type = contentType.lowercase()
     return when {
-        type.startsWith("image/") -> "Image"
-        type.startsWith("video/") -> "Video"
-        type.startsWith("audio/") -> "Audio"
-        type == "text/x-vcard" || type == "text/vcard" -> "Contact"
-        type == "text/x-vcalendar" || type == "text/calendar" -> "Event"
-        else -> "File"
+        type.startsWith("image/") -> AppText.get(R.string.conv_kind_image)
+        type.startsWith("video/") -> AppText.get(R.string.conv_kind_video)
+        type.startsWith("audio/") -> AppText.get(R.string.conv_kind_audio)
+        type == "text/x-vcard" || type == "text/vcard" -> AppText.get(R.string.conv_kind_contact)
+        type == "text/x-vcalendar" || type == "text/calendar" -> AppText.get(R.string.conv_kind_event)
+        else -> AppText.get(R.string.conv_kind_file)
     }
 }

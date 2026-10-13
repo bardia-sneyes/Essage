@@ -49,6 +49,17 @@ class AgentUiLogicTest {
 
     @Test
     fun inboxPreviewSaysWhatHappened() {
+        val english = PreviewText(
+            writing = "Writing…",
+            sayHello = { "Say hello to $it" },
+            aTool = "a tool",
+            wantsToUse = { "Wants to use $it" },
+            askedToUse = { "Asked to use $it" },
+            notSent = { "Not sent: $it" },
+            you = { "You: $it" },
+            didntAnswer = "Didn't answer. Tap to try again.",
+        )
+        fun previewOf(thread: AgentThread) = previewOf(thread, english)
         fun thread(last: AgentMessage?, busy: Boolean = false) = AgentThread(agent, last, unread = 0, busy = busy)
         assertEquals("Writing…", previewOf(thread(message(1, Role.User, 0), busy = true)))
         assertEquals("Say hello to Muse", previewOf(thread(null)))

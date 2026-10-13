@@ -1,5 +1,7 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.ui.res.stringResource
+import com.essage.core.designsystem.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -34,7 +36,7 @@ fun SearchField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search",
+    placeholder: String = stringResource(R.string.ds_search),
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -85,7 +87,7 @@ fun SearchField(
         if (value.isNotEmpty()) {
             GlyphButton(
                 type = GlyphType.Close,
-                label = "Clear search",
+                label = stringResource(R.string.ds_clear_search),
                 onClick = { onValueChange("") },
                 bordered = false,
                 size = 40.dp,

@@ -1,5 +1,7 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.ui.res.stringResource
+import com.essage.core.designsystem.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -258,7 +260,7 @@ fun EssageSnackbarHost(
             onAction = visible::performAction,
             tone = visible.tone,
             countdownMillis = if (visible.actionLabel != null) visibleTimeout else null,
-            modifier = Modifier.clickable(onClickLabel = "Dismiss") { visible.dismiss() },
+            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.ds_dismiss)) { visible.dismiss() },
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import androidx.compose.ui.res.stringResource
+import com.essage.app.R
 import com.essage.app.linkpreview.LinkCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -150,6 +152,7 @@ internal fun MessageBubble(
         animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
         label = "bubbleSelected",
     )
+    val starredLabel = stringResource(R.string.conv_starred)
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
     val tint = colors.content
 
@@ -175,7 +178,7 @@ internal fun MessageBubble(
                         indication = null,
                         onClick = onToggleSelect,
                         onLongClick = onLongPress,
-                        onClickLabel = if (selected) "Deselect" else "Select",
+                        onClickLabel = stringResource(if (selected) R.string.conv_deselect else R.string.conv_select),
                     )
                 } else {
                     Modifier
@@ -229,7 +232,7 @@ internal fun MessageBubble(
                     if (attachment.isImage) {
                         ImageThumbnail(
                             model = attachment.uri,
-                            description = attachment.name ?: "Picture",
+                            description = attachment.name ?: stringResource(R.string.conv_picture),
                             onClick = { openOrRetry(attachment) },
                             onLongClick = onLongPress,
                             modifier = Modifier.padding(bottom = spacing.xs),
@@ -313,8 +316,8 @@ internal fun MessageBubble(
                         verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         if (code != null) {
-                            Tag(text = "Copy ${code.code}", accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
-                            Tag(text = "Not the code?", onClick = onWrongCode)
+                            Tag(text = stringResource(R.string.conv_copy_code, code.code), accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
+                            Tag(text = stringResource(R.string.conv_not_the_code), onClick = onWrongCode)
                         }
                         entry.chips.forEach { chip ->
                             Tag(text = chip.label, onClick = { onChip(chip) })
@@ -333,7 +336,7 @@ internal fun MessageBubble(
                             style = type.caption,
                             color = colors.contentMuted,
                         )
-                        if (starred) StarMark(Modifier.semantics { contentDescription = "Starred" })
+                        if (starred) StarMark(Modifier.semantics { contentDescription = starredLabel })
                         val sim = simMarkers[message.subscriptionId]
                         if (sim != null) {
                             Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
@@ -360,7 +363,7 @@ internal fun MessageBubble(
                     StarMark(
                         Modifier
                             .padding(top = spacing.xs, start = spacing.s, end = spacing.s)
-                            .semantics { contentDescription = "Starred" },
+                            .semantics { contentDescription = starredLabel },
                     )
                 }
             }
@@ -437,7 +440,7 @@ private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: 
         modifier
             .clip(shape)
             .background(ink.copy(alpha = 0.08f), shape)
-            .then(if (quote.targetKey != null) Modifier.clickable(onClickLabel = "Show the original", onClick = onClick) else Modifier)
+            .then(if (quote.targetKey != null) Modifier.clickable(onClickLabel = stringResource(R.string.conv_show_original), onClick = onClick) else Modifier)
             .height(IntrinsicSize.Min)
             .padding(end = spacing.s),
     ) {

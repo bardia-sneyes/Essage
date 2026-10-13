@@ -29,18 +29,18 @@ import com.essage.core.agents.AgentMessage
  */
 class AgentNotifier(private val context: Context) : AgentEvents {
     private val manager = NotificationManagerCompat.from(context)
-    private val me: Person = Person.Builder().setName("You").setKey("self").build()
+    private val me: Person get() = Person.Builder().setName(context.getString(R.string.agent_notification_you)).setKey("self").build()
 
     fun createChannels() {
         manager.createNotificationChannelsCompat(
             listOf(
                 NotificationChannelCompat.Builder(CHANNEL_REPLIES, NotificationManagerCompat.IMPORTANCE_HIGH)
-                    .setName("Agents")
-                    .setDescription("Replies and approval requests from your agents")
+                    .setName(context.getString(R.string.agent_channel_replies_name))
+                    .setDescription(context.getString(R.string.agent_channel_replies_description))
                     .build(),
                 NotificationChannelCompat.Builder(CHANNEL_LINK, NotificationManagerCompat.IMPORTANCE_MIN)
-                    .setName("Agent connection")
-                    .setDescription("Shown while Essage stays connected to your agents in the background")
+                    .setName(context.getString(R.string.agent_channel_link_name))
+                    .setDescription(context.getString(R.string.agent_channel_link_description))
                     .setShowBadge(false)
                     .build(),
             ),
@@ -64,7 +64,7 @@ class AgentNotifier(private val context: Context) : AgentEvents {
         val notification = NotificationCompat.Builder(context, CHANNEL_REPLIES)
             .setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(agent.name), largeIconPx()))
-            .setContentTitle("${agent.name} wants to use ${request.toolName.ifBlank { "a tool" }}")
+            .setContentTitle(context.getString(R.string.agent_wants_to_use, agent.name, request.toolName.ifBlank { context.getString(R.string.agent_a_tool) }))
             .setContentText(request.description.ifBlank { detail })
             .setStyle(NotificationCompat.BigTextStyle().bigText(listOf(request.description, detail).distinct().filter { it.isNotBlank() }.joinToString("\n\n")))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -72,8 +72,8 @@ class AgentNotifier(private val context: Context) : AgentEvents {
             .setAutoCancel(true)
             .setContentIntent(openChat(agent.id))
             .addExtras(android.os.Bundle().apply { putLong(EXTRA_AGENT_OWNER, agent.id) })
-            .addAction(R.drawable.ic_notification, "Deny", action(AgentActionReceiver.ACTION_DENY, agent.id, request.requestId, id))
-            .addAction(R.drawable.ic_notification, "Allow", action(AgentActionReceiver.ACTION_ALLOW, agent.id, request.requestId, id))
+            .addAction(R.drawable.ic_notification, context.getString(R.string.agent_deny), action(AgentActionReceiver.ACTION_DENY, agent.id, request.requestId, id))
+            .addAction(R.drawable.ic_notification, context.getString(R.string.agent_allow), action(AgentActionReceiver.ACTION_ALLOW, agent.id, request.requestId, id))
             .build()
         post(TAG_PERMISSION, id, notification)
     }
@@ -99,8 +99,8 @@ class AgentNotifier(private val context: Context) : AgentEvents {
     fun linkNotification(count: Int): Notification =
         NotificationCompat.Builder(context, CHANNEL_LINK)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Connected to your agents")
-            .setContentText(if (count == 1) "Listening for replies from 1 agent" else "Listening for replies from $count agents")
+            .setContentTitle(context.getString(R.string.agent_link_notification_title))
+            .setContentText(context.resources.getQuantityString(R.plurals.agent_link_notification_text, count, count))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setShowWhen(false)
@@ -115,10 +115,10 @@ class AgentNotifier(private val context: Context) : AgentEvents {
             .build()
 
     private fun conversation(agent: Agent, style: NotificationCompat.MessagingStyle, alert: Boolean): Notification {
-        val remoteInput = RemoteInput.Builder(AgentActionReceiver.KEY_REPLY).setLabel("Reply to ${agent.name}").build()
+        val remoteInput = RemoteInput.Builder(AgentActionReceiver.KEY_REPLY).setLabel(context.getString(R.string.agent_notification_reply_to, agent.name)).build()
         val reply = NotificationCompat.Action.Builder(
             R.drawable.ic_notification,
-            "Reply",
+            context.getString(R.string.agent_notification_reply),
             action(AgentActionReceiver.ACTION_REPLY, agent.id, null, agent.id.toInt(), mutable = true),
         )
             .addRemoteInput(remoteInput)
@@ -127,7 +127,7 @@ class AgentNotifier(private val context: Context) : AgentEvents {
             .build()
         val read = NotificationCompat.Action.Builder(
             R.drawable.ic_notification,
-            "Mark read",
+            context.getString(R.string.agent_mark_read),
             action(AgentActionReceiver.ACTION_READ, agent.id, null, agent.id.toInt()),
         )
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)

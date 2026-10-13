@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.app.R
+import com.essage.app.util.AppText
 import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.ExtractionType
 import java.time.LocalDateTime
@@ -24,6 +26,30 @@ sealed interface ChipAction {
     ) : ChipAction
 }
 
+/** The words on the chips. The defaults are English; the view model passes [localized]. */
+class ChipLabels(
+    val copy: (String) -> String = { "Copy $it" },
+    val track: String = "Track",
+    val open: (String) -> String = { "Open $it" },
+    val call: (String) -> String = { "Call $it" },
+    val copyNumber: String = "Copy number",
+    val email: (String) -> String = { "Email $it" },
+    val addEvent: (String) -> String = { "Add $it to calendar" },
+) {
+    companion object {
+        /** The labels in the app language (see [AppText]). */
+        fun localized(): ChipLabels = ChipLabels(
+            copy = { AppText.get(R.string.conv_chip_copy, it) },
+            track = AppText.get(R.string.conv_chip_track),
+            open = { AppText.get(R.string.conv_chip_open, it) },
+            call = { AppText.get(R.string.conv_chip_call, it) },
+            copyNumber = AppText.get(R.string.conv_chip_copy_number),
+            email = { AppText.get(R.string.conv_chip_email, it) },
+            addEvent = { AppText.get(R.string.conv_chip_add_event, it) },
+        )
+    }
+}
+
 /**
  * Turns what core:intelligence found in a message into chip actions. One-time codes keep their
  * own COPY chip (see MessageBubble) and account numbers get none. Pure.
@@ -42,11 +68,12 @@ object ExtractionActions {
         now: LocalDateTime,
         zone: ZoneId,
         dayFirst: Boolean = true,
+        labels: ChipLabels = ChipLabels(),
     ): List<ChipAction> {
         val seen = HashSet<Pair<ExtractionType, String>>()
         return extractions
             .filter { seen.add(it.type to it.value) }
-            .flatMap { actionsFor(it, body, sender, now, zone, dayFirst) }
+            .flatMap { actionsFor(it, body, sender, now, zone, dayFirst, labels) }
             .distinct()
             .take(MAX_CHIPS)
     }
@@ -58,29 +85,30 @@ object ExtractionActions {
         now: LocalDateTime,
         zone: ZoneId,
         dayFirst: Boolean = true,
+        labels: ChipLabels = ChipLabels(),
     ): List<ChipAction> {
         val shown = shorten(extraction.text.trim().ifEmpty { extraction.value })
         return when (extraction.type) {
             ExtractionType.Otp, ExtractionType.AccountNumber -> emptyList()
-            ExtractionType.Amount -> listOf(ChipAction.Copy("Copy $shown", extraction.text.trim()))
+            ExtractionType.Amount -> listOf(ChipAction.Copy(labels.copy(shown), extraction.text.trim()))
             ExtractionType.TrackingNumber -> listOf(
-                ChipAction.Copy("Copy ${shorten(extraction.value)}", extraction.value),
-                ChipAction.WebSearch("Track", "track ${extraction.value}"),
+                ChipAction.Copy(labels.copy(shorten(extraction.value)), extraction.value),
+                ChipAction.WebSearch(labels.track, "track ${extraction.value}"),
             )
-            ExtractionType.Url -> listOf(ChipAction.OpenUrl("Open ${shorten(hostOf(extraction.value))}", extraction.value))
+            ExtractionType.Url -> listOf(ChipAction.OpenUrl(labels.open(shorten(hostOf(extraction.value))), extraction.value))
             ExtractionType.PhoneNumber -> listOf(
-                ChipAction.Dial("Call $shown", extraction.value),
-                ChipAction.Copy("Copy number", extraction.value),
+                ChipAction.Dial(labels.call(shown), extraction.value),
+                ChipAction.Copy(labels.copyNumber, extraction.value),
             )
-            ExtractionType.Email -> listOf(ChipAction.Compose("Email ${shorten(extraction.value)}", extraction.value))
+            ExtractionType.Email -> listOf(ChipAction.Compose(labels.email(shorten(extraction.value)), extraction.value))
             ExtractionType.DateTime -> {
                 val guess = DateTimeGuess.parse(extraction.value, now, dayFirst)
                 if (guess == null) {
-                    listOf(ChipAction.Copy("Copy $shown", extraction.text.trim()))
+                    listOf(ChipAction.Copy(labels.copy(shown), extraction.text.trim()))
                 } else {
                     listOf(
                         ChipAction.AddEvent(
-                            label = "Add ${isolate(shown)} to calendar",
+                            label = labels.addEvent(isolate(shown)),
                             beginMillis = guess.toLocalDateTime().atZone(zone).toInstant().toEpochMilli(),
                             allDay = guess.allDay,
                             title = eventTitle(body, sender),

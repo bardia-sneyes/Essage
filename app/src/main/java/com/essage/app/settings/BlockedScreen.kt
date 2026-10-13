@@ -18,8 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -45,7 +47,8 @@ import kotlinx.coroutines.launch
 /** Everything blocked (system list and Essage's own), with unblock and a field to add one. */
 @Composable
 fun BlockedScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.essageApp
+    val context = LocalContext.current
+    val app = context.essageApp
     val blocking = app.data.blocking
     val flow = remember(blocking) {
         blocking.blocked().catch { e ->
@@ -78,16 +81,16 @@ fun BlockedScreen(onBack: () -> Unit) {
         onInputChange = { input = it },
         onBlock = {
             val address = input.trim()
-            run("Couldn't block $address") {
+            run(context.getString(R.string.set_couldnt_block, address)) {
                 if (blocking.block(address)) {
                     input = ""
-                    snackbar.show("Blocked $address")
+                    snackbar.show(context.getString(R.string.set_blocked_done, address))
                 } else {
-                    snackbar.show("Couldn't block $address", tone = SnackbarTone.Danger)
+                    snackbar.show(context.getString(R.string.set_couldnt_block, address), tone = SnackbarTone.Danger)
                 }
             }
         },
-        onUnblock = { address -> run("Couldn't unblock $address") { blocking.unblock(address) } },
+        onUnblock = { address -> run(context.getString(R.string.set_couldnt_unblock, address)) { blocking.unblock(address) } },
         snackbar = snackbar,
         onBack = onBack,
     )
@@ -108,8 +111,8 @@ internal fun BlockedContent(
     val spacing = EssageTheme.spacing
     val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
     LargeTitleScaffold(
-        title = "Blocked",
-        subtitle = "Texts from these senders are dropped before they're stored",
+        title = stringResource(R.string.set_blocked_title),
+        subtitle = stringResource(R.string.set_blocked_subtitle),
         onBack = onBack,
         imeAware = true,
         overlay = { EssageSnackbarHost(state = snackbar) },
@@ -126,12 +129,12 @@ internal fun BlockedContent(
                     EssageTextField(
                         value = input,
                         onValueChange = onInputChange,
-                        placeholder = "Number or sender name",
+                        placeholder = stringResource(R.string.set_sender_placeholder),
                         shape = EssageTheme.shapes.pill,
                         modifier = Modifier.weight(1f),
                     )
                     EssageButton(
-                        text = "Block",
+                        text = stringResource(R.string.set_block),
                         style = EssageButtonStyle.Accent,
                         enabled = input.isNotBlank(),
                         onClick = onBlock,
@@ -139,7 +142,7 @@ internal fun BlockedContent(
                 }
                 if (!systemList) {
                     Text(
-                        "The phone's block list isn't available, so only Essage enforces these.",
+                        stringResource(R.string.set_blocked_no_system_list),
                         style = EssageTheme.typography.caption,
                         color = EssageTheme.colors.contentMuted,
                         modifier = Modifier.padding(horizontal = spacing.xs),
@@ -151,8 +154,8 @@ internal fun BlockedContent(
         if (list != null && list.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    title = "Nobody is blocked",
-                    detail = "Block a sender here or from a conversation's menu",
+                    title = stringResource(R.string.set_blocked_empty_title),
+                    detail = stringResource(R.string.set_blocked_empty_detail),
                     glyph = GlyphType.Block,
                     modifier = with(stagger) { Modifier.enter("empty", 2) },
                 )
@@ -161,14 +164,15 @@ internal fun BlockedContent(
         if (!list.isNullOrEmpty()) {
             item(key = "list") {
                 Column(with(stagger) { Modifier.enter("list", 2) }.then(gutter)) {
-                    CardLabel("Blocked senders", trailing = list.size.toString())
+                    CardLabel(stringResource(R.string.set_blocked_senders), trailing = list.size.toString())
+                    val unblock = stringResource(R.string.set_unblock)
                     GroupCard(Modifier.animateContentSize(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion))) {
                         list.forEachIndexed { index, address ->
                             key(address) {
                                 CardRow(
                                     title = address,
                                     leading = { IconTile(GlyphType.Block) },
-                                    trailing = { Tag(text = "Unblock", onClick = { onUnblock(address) }) },
+                                    trailing = { Tag(text = unblock, onClick = { onUnblock(address) }) },
                                     divider = index > 0,
                                 )
                             }

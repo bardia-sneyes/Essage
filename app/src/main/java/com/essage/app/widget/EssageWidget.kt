@@ -43,6 +43,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.essage.app.MainActivity
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.notifications.Notifier
 import com.essage.app.util.TimeFormat
@@ -116,6 +117,7 @@ private val inverse = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF0
 
 @Composable
 private fun Content(model: WidgetModel) {
+    val context = LocalContext.current
     Column(
         GlanceModifier
             .fillMaxSize()
@@ -131,7 +133,7 @@ private fun Content(model: WidgetModel) {
             )
             if (model.unreadThreads > 0) {
                 Text(
-                    text = if (model.unreadThreads == 1) "1 unread" else "${model.unreadThreads} unread",
+                    text = context.resources.getQuantityString(R.plurals.set_widget_unread, model.unreadThreads, model.unreadThreads),
                     style = TextStyle(color = muted, fontSize = 12.sp),
                     modifier = GlanceModifier.padding(end = 12.dp),
                 )
@@ -154,11 +156,11 @@ private fun Content(model: WidgetModel) {
         }
         if (model.rows.isEmpty()) {
             Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No messages yet", style = TextStyle(color = muted, fontSize = 13.sp))
+                Text(context.getString(R.string.set_widget_empty), style = TextStyle(color = muted, fontSize = 13.sp))
             }
         } else {
             if (model.unreadThreads == 0 && model.code == null) {
-                Text("All caught up", style = TextStyle(color = muted, fontSize = 12.sp), modifier = GlanceModifier.padding(bottom = 4.dp))
+                Text(context.getString(R.string.set_widget_caught_up), style = TextStyle(color = muted, fontSize = 12.sp), modifier = GlanceModifier.padding(bottom = 4.dp))
             }
             LazyColumn(GlanceModifier.fillMaxSize()) {
                 items(model.rows, itemId = { it.threadId }) { row -> ThreadRow(row) }
@@ -190,7 +192,7 @@ private fun CodeCard(code: WidgetModel.Code) {
                 .clickable(actionRunCallback<CopyCodeAction>(actionParametersOf(CopyCodeAction.CODE_KEY to code.code))),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Copy", style = TextStyle(color = inverse, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            Text(LocalContext.current.getString(R.string.set_copy), style = TextStyle(color = inverse, fontSize = 13.sp, fontWeight = FontWeight.Medium))
         }
     }
 }

@@ -26,12 +26,12 @@ object SimChoice {
             ?: active.first().subscriptionId
     }
 
-    /** Short slot name, "SIM 1", "SIM 2". */
-    fun slotLabel(sim: SimCard): String = "SIM ${sim.slotIndex + 1}"
+    /** Short slot name, "SIM 1", "SIM 2". [name] turns the slot number into text (the app language at call sites). */
+    fun slotLabel(sim: SimCard, name: (Int) -> String = { "SIM $it" }): String = name(sim.slotIndex + 1)
 
     /** "SIM 1" markers by subscription id, or empty when there's nothing to tell apart. */
-    fun markers(active: List<SimCard>): Map<Int, String> =
-        if (active.size < 2) emptyMap() else active.associate { it.subscriptionId to slotLabel(it) }
+    fun markers(active: List<SimCard>, name: (Int) -> String = { "SIM $it" }): Map<Int, String> =
+        if (active.size < 2) emptyMap() else active.associate { it.subscriptionId to slotLabel(it, name) }
 
     /** The SIM after [current], wrapping around; for a chip that cycles on tap. */
     fun next(active: List<SimCard>, current: Int): Int {

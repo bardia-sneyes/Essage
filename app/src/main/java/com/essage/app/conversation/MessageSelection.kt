@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.app.R
+import com.essage.app.util.AppText
 import com.essage.app.util.ByteSize
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
@@ -57,6 +59,50 @@ object ForwardText {
 /** One label / value line of the message details sheet. */
 data class DetailRow(val label: String, val value: String)
 
+/** The words of the details sheet. The defaults are English; the screen passes [localized]. */
+data class DetailLabels(
+    val type: String = "Type",
+    val to: String = "To",
+    val from: String = "From",
+    val sent: String = "Sent",
+    val received: String = "Received",
+    val delivered: String = "Delivered",
+    val sim: String = "SIM",
+    val size: String = "Size",
+    val status: String = "Status",
+    val mms: String = "MMS",
+    val sms: String = "SMS",
+    val slot: (Int) -> String = { "SIM $it" },
+    val statusReceived: String = "Received",
+    val statusSending: String = "Sending",
+    val statusSent: String = "Sent",
+    val statusDelivered: String = "Delivered",
+    val statusFailed: String = "Not sent",
+) {
+    companion object {
+        /** The labels in the app language (see [AppText]). */
+        fun localized(): DetailLabels = DetailLabels(
+            type = AppText.get(R.string.conv_detail_type),
+            to = AppText.get(R.string.conv_detail_to),
+            from = AppText.get(R.string.conv_detail_from),
+            sent = AppText.get(R.string.conv_detail_sent),
+            received = AppText.get(R.string.conv_detail_received),
+            delivered = AppText.get(R.string.conv_detail_delivered),
+            sim = AppText.get(R.string.conv_detail_sim),
+            size = AppText.get(R.string.conv_detail_size),
+            status = AppText.get(R.string.conv_detail_status),
+            mms = AppText.get(R.string.conv_type_mms),
+            sms = AppText.get(R.string.conv_type_sms),
+            slot = { AppText.get(R.string.conv_sim_slot, it) },
+            statusReceived = AppText.get(R.string.conv_state_received),
+            statusSending = AppText.get(R.string.conv_state_sending),
+            statusSent = AppText.get(R.string.conv_state_sent),
+            statusDelivered = AppText.get(R.string.conv_state_delivered),
+            statusFailed = AppText.get(R.string.conv_state_not_sent),
+        )
+    }
+}
+
 /** The lines of the details sheet for one message. Pure, so the labels can be tested. */
 object MessageDetailRows {
 
@@ -70,31 +116,32 @@ object MessageDetailRows {
         sims: List<SimCard>,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
+        labels: DetailLabels = DetailLabels(),
     ): List<DetailRow> {
         val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", locale)
         fun time(millis: Long): String = formatter.format(Instant.ofEpochMilli(millis).atZone(zone))
         val outgoing = message.direction == Direction.Outgoing
         val rows = ArrayList<DetailRow>()
-        rows += DetailRow("Type", if (message.isMms) "MMS" else "SMS")
+        rows += DetailRow(labels.type, if (message.isMms) labels.mms else labels.sms)
         if (outgoing) {
             val to = details?.to?.takeIf { it.isNotEmpty() } ?: threadAddresses.ifEmpty { listOf(message.address) }
-            rows += DetailRow("To", to.filter { it.isNotBlank() }.joinToString(", ") { describe(it, label) })
+            rows += DetailRow(labels.to, to.filter { it.isNotBlank() }.joinToString(", ") { describe(it, label) })
         } else {
-            rows += DetailRow("From", describe(message.address, label))
+            rows += DetailRow(labels.from, describe(message.address, label))
             val others = details?.to.orEmpty()
-            if (others.size > 1) rows += DetailRow("To", others.joinToString(", ") { describe(it, label) })
+            if (others.size > 1) rows += DetailRow(labels.to, others.joinToString(", ") { describe(it, label) })
         }
         val sent = details?.sentMillis ?: if (outgoing) message.dateMillis else null
-        if (sent != null) rows += DetailRow("Sent", time(sent))
-        if (!outgoing) rows += DetailRow("Received", time(details?.receivedMillis ?: message.dateMillis))
-        details?.deliveredMillis?.let { rows += DetailRow("Delivered", time(it)) }
+        if (sent != null) rows += DetailRow(labels.sent, time(sent))
+        if (!outgoing) rows += DetailRow(labels.received, time(details?.receivedMillis ?: message.dateMillis))
+        details?.deliveredMillis?.let { rows += DetailRow(labels.delivered, time(it)) }
         val sim = sims.firstOrNull { it.subscriptionId == message.subscriptionId }
-        if (sim != null) rows += DetailRow("SIM", SimChoice.slotLabel(sim) + " · " + sim.label)
+        if (sim != null) rows += DetailRow(labels.sim, SimChoice.slotLabel(sim, labels.slot) + " · " + sim.label)
         if (message.isMms) {
             val size = details?.sizeBytes ?: message.pendingDownload?.sizeBytes
-            if (size != null && size > 0) rows += DetailRow("Size", ByteSize.format(size))
+            if (size != null && size > 0) rows += DetailRow(labels.size, ByteSize.format(size))
         }
-        rows += DetailRow("Status", status(message.status))
+        rows += DetailRow(labels.status, status(message.status, labels))
         return rows
     }
 
@@ -103,11 +150,11 @@ object MessageDetailRows {
         return if (name == address || name.isBlank()) address else "$name ($address)"
     }
 
-    fun status(status: MessageStatus): String = when (status) {
-        MessageStatus.Received -> "Received"
-        MessageStatus.Sending -> "Sending"
-        MessageStatus.Sent -> "Sent"
-        MessageStatus.Delivered -> "Delivered"
-        MessageStatus.Failed -> "Not sent"
+    fun status(status: MessageStatus, labels: DetailLabels = DetailLabels()): String = when (status) {
+        MessageStatus.Received -> labels.statusReceived
+        MessageStatus.Sending -> labels.statusSending
+        MessageStatus.Sent -> labels.statusSent
+        MessageStatus.Delivered -> labels.statusDelivered
+        MessageStatus.Failed -> labels.statusFailed
     }
 }

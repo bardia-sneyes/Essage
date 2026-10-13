@@ -1,17 +1,37 @@
 package com.essage.app.settings
 
+import android.app.Application
+import com.essage.app.util.AppText
 import com.essage.core.data.BackupFormatException
 import com.essage.core.data.ExportResult
 import com.essage.core.data.ImportResult
 import com.essage.core.data.NotDefaultSmsAppException
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.time.LocalDate
 import java.util.Locale
 
+// The words come from the app's (English) string resources.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
 class BackupMessagesTest {
+    @Before
+    fun installText() = AppText.install(RuntimeEnvironment.getApplication())
+
+    // Leaves AppText as plain JVM tests expect it.
+    @After
+    fun uninstallText() {
+        AppText::class.java.getDeclaredField("context").apply { isAccessible = true }.set(null, null)
+    }
+
     @Test
     fun fileName() {
         assertEquals("essage-backup-20261011.json", BackupMessages.fileName(LocalDate.of(2026, 10, 11)))

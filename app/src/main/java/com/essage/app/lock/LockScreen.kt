@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.EssageApp
+import com.essage.app.R
 import com.essage.app.onboarding.LogoMark
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.EssageButton
@@ -57,6 +59,7 @@ fun LockGate(app: EssageApp, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val activity = context as? Activity
     val reduced = EssageTheme.reducedMotion
+    val prompt = stringResource(R.string.set_lock_unlock_prompt)
 
     DisposableEffect(settings.appLock, activity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity?.setRecentsScreenshotEnabled(!settings.appLock)
@@ -74,13 +77,13 @@ fun LockGate(app: EssageApp, content: @Composable () -> Unit) {
             enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
             exit = fadeOut(EssageMotion.standard<Float>().orSnap(reduced)) + scaleOut(EssageMotion.standard<Float>().orSnap(reduced), targetScale = 1.04f),
         ) {
-            LockScreen(onUnlock = { done -> app.lock.authenticate(context, "Unlock Essage") { ok -> if (ok) app.lock.unlock(); done() } })
+            LockScreen(onUnlock = { done -> app.lock.authenticate(context, prompt) { ok -> if (ok) app.lock.unlock(); done() } })
         }
     }
 }
 
 @Composable
-private fun LockScreen(onUnlock: (done: () -> Unit) -> Unit) {
+internal fun LockScreen(onUnlock: (done: () -> Unit) -> Unit) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
@@ -115,7 +118,7 @@ private fun LockScreen(onUnlock: (done: () -> Unit) -> Unit) {
             LogoMark(size = 72.dp)
             Spacer(Modifier.height(spacing.xl))
             Text(
-                text = "Essage is locked",
+                text = stringResource(R.string.set_lock_title),
                 style = type.headline,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -124,7 +127,7 @@ private fun LockScreen(onUnlock: (done: () -> Unit) -> Unit) {
             )
             Spacer(Modifier.height(spacing.s))
             Text(
-                text = "Use your fingerprint, face or screen lock to open your messages.",
+                text = stringResource(R.string.set_lock_body),
                 style = type.body,
                 color = colors.contentMuted,
                 textAlign = TextAlign.Center,
@@ -132,7 +135,7 @@ private fun LockScreen(onUnlock: (done: () -> Unit) -> Unit) {
             )
             Spacer(Modifier.weight(1f))
             EssageButton(
-                text = "Unlock",
+                text = stringResource(R.string.set_lock_unlock),
                 onClick = ::ask,
                 style = EssageButtonStyle.Accent,
                 modifier = Modifier.fillMaxWidth(),

@@ -3,6 +3,7 @@ package com.essage.app.onboarding
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +29,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.essage.app.R
 import com.essage.app.ui.CardRadius
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.IconTile
@@ -87,12 +90,12 @@ fun OnboardingScreen(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
                 Text(
-                    "Setup",
+                    stringResource(R.string.set_onb_setup),
                     style = type.label.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.contentMuted,
                     modifier = Modifier.weight(1f),
                 )
-                Tag(text = "1 step")
+                Tag(text = stringResource(R.string.set_onb_one_step))
             }
 
             Spacer(Modifier.weight(1f))
@@ -100,13 +103,13 @@ fun OnboardingScreen(
             LogoMark(Modifier.rise(1).then(inset))
             Spacer(Modifier.height(spacing.xl))
             Text(
-                "Make Essage your messages app",
+                stringResource(R.string.set_onb_title),
                 style = type.display,
                 modifier = Modifier.rise(2).then(inset),
             )
             Spacer(Modifier.height(spacing.m))
             Text(
-                "Android lets only the default SMS app receive and send texts. Your existing messages stay right where they are.",
+                stringResource(R.string.set_onb_body),
                 style = type.body,
                 color = colors.contentMuted,
                 modifier = Modifier.rise(3).then(inset),
@@ -121,8 +124,8 @@ fun OnboardingScreen(
                 Column(Modifier.padding(vertical = spacing.xs)) {
                     Benefits.forEachIndexed { index, benefit ->
                         CardRow(
-                            title = benefit.title,
-                            subtitle = benefit.detail,
+                            title = stringResource(benefit.title),
+                            subtitle = stringResource(benefit.detail),
                             leading = { IconTile(benefit.glyph, hue = index * 0.35f) },
                             divider = index > 0,
                         )
@@ -133,7 +136,7 @@ fun OnboardingScreen(
             Spacer(Modifier.weight(1f))
 
             EssageButton(
-                text = "Set as default",
+                text = stringResource(R.string.set_make_default),
                 onClick = onMakeDefault,
                 style = EssageButtonStyle.Accent,
                 modifier = Modifier
@@ -143,7 +146,7 @@ fun OnboardingScreen(
             if (askedBefore) {
                 Spacer(Modifier.height(spacing.s))
                 Text(
-                    "Not offered? Open default apps settings",
+                    stringResource(R.string.set_onb_not_offered),
                     style = type.label,
                     color = colors.accentText,
                     textAlign = TextAlign.Center,
@@ -165,12 +168,12 @@ fun OnboardingScreen(
     }
 }
 
-private class Benefit(val title: String, val detail: String, val glyph: GlyphType)
+private class Benefit(@StringRes val title: Int, @StringRes val detail: Int, val glyph: GlyphType)
 
 private val Benefits = listOf(
-    Benefit("Receive and send SMS", "Texts and MMS, with every thread you already have", GlyphType.Send),
-    Benefit("One-time codes, instantly", "The code pops up the moment it lands, ready to copy", GlyphType.Sparkle),
-    Benefit("Nothing leaves the phone", "Sorting, summaries and search all run on the device", GlyphType.Block),
+    Benefit(R.string.set_onb_sms, R.string.set_onb_sms_detail, GlyphType.Send),
+    Benefit(R.string.set_onb_codes, R.string.set_onb_codes_detail, GlyphType.Sparkle),
+    Benefit(R.string.set_onb_private, R.string.set_onb_private_detail, GlyphType.Block),
 )
 
 /** The launcher mark at poster size: three slabs, the middle one short, on the brand sheen. */

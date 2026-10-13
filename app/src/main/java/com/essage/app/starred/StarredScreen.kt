@@ -14,11 +14,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
@@ -84,16 +87,16 @@ internal fun StarredContent(
     val spacing = EssageTheme.spacing
     val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
     LargeTitleScaffold(
-        title = "Starred",
-        subtitle = starred?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 message" else "${it.size} messages" },
+        title = stringResource(R.string.media_starred_title),
+        subtitle = starred?.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.media_messages_count, it.size, it.size) },
         onBack = onBack,
     ) { stagger ->
         when {
             starred == null -> item(key = "loading") { SkeletonRows() }
             starred.isEmpty() -> item(key = "empty") {
                 EmptyState(
-                    title = "Nothing starred yet",
-                    detail = "Long-press a message, then tap the star to keep it here",
+                    title = stringResource(R.string.media_starred_empty_title),
+                    detail = stringResource(R.string.media_starred_empty_detail),
                     glyph = GlyphType.Sparkle,
                     modifier = with(stagger) { Modifier.enter("empty", 1) }.padding(top = spacing.xl),
                 )
@@ -134,8 +137,8 @@ private fun StarredRow(
     val type = EssageTheme.typography
     val spacing = EssageTheme.spacing
     com.essage.app.ui.CardRow(
-        title = if (message.outgoing) "You to ${message.title}" else message.title.ifEmpty { message.address },
-        subtitle = message.text.ifEmpty { "Attachment" },
+        title = if (message.outgoing) stringResource(R.string.media_starred_you_to, message.title) else message.title.ifEmpty { message.address },
+        subtitle = message.text.ifEmpty { stringResource(R.string.media_attachment) },
         subtitleMaxLines = 3,
         subtitleColor = colors.content.copy(alpha = 0.82f),
         divider = divider,
@@ -154,7 +157,7 @@ private fun StarredRow(
                         overflow = TextOverflow.Clip,
                     )
                 }
-                GlyphButton(type = GlyphType.Close, label = "Unstar", onClick = onUnstar, size = 32.dp, bordered = false)
+                GlyphButton(type = GlyphType.Close, label = stringResource(R.string.media_starred_unstar), onClick = onUnstar, size = 32.dp, bordered = false)
             }
         },
     )

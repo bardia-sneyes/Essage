@@ -24,11 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.conversation.SimChoice
 import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
@@ -89,6 +92,8 @@ fun SettingsScreen(
     val version = remember { versionName(context) }
     val canLock = remember { AppLock.canLock(context) }
     var language by remember { mutableStateOf(AppLanguage.current(context)) }
+    val lockOnTitle = stringResource(R.string.set_lock_turn_on)
+    val lockOffTitle = stringResource(R.string.set_lock_turn_off)
 
     SettingsContent(
         settings = settings,
@@ -114,7 +119,7 @@ fun SettingsScreen(
         },
         onAppLockChange = { on ->
             // Proves the lock works (and that it's the owner) before turning it on or off.
-            app.lock.authenticate(context, if (on) "Turn on app lock" else "Turn off app lock") { ok ->
+            app.lock.authenticate(context, if (on) lockOnTitle else lockOffTitle) { ok ->
                 if (ok) store.update { it.copy(appLock = on) }
             }
         },
@@ -162,9 +167,9 @@ internal fun SettingsContent(
     var confirmOld by remember { mutableStateOf<OldMessagesAutoDelete?>(null) }
     confirmOld?.let { choice ->
         ConfirmDialog(
-            title = "Delete messages older than ${oldMessagesLabel(choice).lowercase()}?",
-            message = "Essage removes them from this phone now and keeps doing so. Starred messages and pinned conversations stay.",
-            confirmLabel = "Delete",
+            title = stringResource(R.string.set_delete_old_title, oldMessagesLabel(choice).lowercase()),
+            message = stringResource(R.string.set_delete_old_message),
+            confirmLabel = stringResource(R.string.set_delete),
             onConfirm = {
                 confirmOld = null
                 onUpdate { it.copy(oldMessagesAutoDelete = choice) }
@@ -172,13 +177,13 @@ internal fun SettingsContent(
             onDismiss = { confirmOld = null },
         )
     }
-    LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
+    LargeTitleScaffold(title = stringResource(R.string.set_title), onBack = onBack) { stagger ->
         item(key = "appearance") {
-            Section("Appearance", stagger, 1) {
+            Section(stringResource(R.string.set_section_appearance), stagger, 1) {
                 GroupCard {
                     CardRow(
-                        title = "Theme",
-                        subtitle = "Follow the system, or keep Essage light or dark",
+                        title = stringResource(R.string.set_theme),
+                        subtitle = stringResource(R.string.set_theme_detail),
                         leading = { IconTile(GlyphType.Sparkle, hue = 0f) },
                     )
                     Row(
@@ -194,8 +199,8 @@ internal fun SettingsContent(
                         }
                     }
                     CardRow(
-                        title = "Text size",
-                        subtitle = "On top of your phone's font size, everywhere in Essage",
+                        title = stringResource(R.string.set_text_size),
+                        subtitle = stringResource(R.string.set_text_size_detail),
                         leading = { IconTile(GlyphType.Compose, hue = 0.2f) },
                         divider = true,
                     )
@@ -215,8 +220,8 @@ internal fun SettingsContent(
                     TextSizePreview(Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding))
                     if (language != null) {
                         ChoiceCardRow(
-                            title = "Language",
-                            detail = "Essage's own language, whatever the phone uses",
+                            title = stringResource(R.string.set_language),
+                            detail = stringResource(R.string.set_language_detail),
                             glyph = GlyphType.Compose,
                             hue = 0.3f,
                             options = AppLanguage.entries.map { it to languageLabel(it) },
@@ -229,15 +234,15 @@ internal fun SettingsContent(
             }
         }
         item(key = "codes") {
-            Section("One-time codes", stagger, 2) {
+            Section(stringResource(R.string.set_section_codes), stagger, 2) {
                 if (settings.otpOverlay && !canOverlay) {
                     NoticeCard(
-                        text = "The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.",
+                        text = stringResource(R.string.set_overlay_notice),
                         glyph = GlyphType.Sparkle,
                         modifier = Modifier.padding(bottom = spacing.m),
                     ) {
                         EssageButton(
-                            text = "Allow popup",
+                            text = stringResource(R.string.set_allow_popup),
                             style = EssageButtonStyle.Accent,
                             onClick = onAllowOverlay,
                         )
@@ -245,16 +250,16 @@ internal fun SettingsContent(
                 }
                 GroupCard {
                     SwitchCardRow(
-                        title = "Code popup",
-                        detail = "Show the code on top of any app the moment it arrives",
+                        title = stringResource(R.string.set_code_popup),
+                        detail = stringResource(R.string.set_code_popup_detail),
                         glyph = GlyphType.Sparkle,
                         hue = 0.3f,
                         checked = settings.otpOverlay,
                         onCheckedChange = { on -> onUpdate { it.copy(otpOverlay = on) } },
                     )
                     SwitchCardRow(
-                        title = "Auto-copy codes",
-                        detail = "Put every new code on the clipboard, hidden from its preview",
+                        title = stringResource(R.string.set_auto_copy),
+                        detail = stringResource(R.string.set_auto_copy_detail),
                         glyph = GlyphType.Copy,
                         hue = 0.4f,
                         checked = settings.otpAutoCopy,
@@ -262,8 +267,8 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     SwitchCardRow(
-                        title = "Hide codes on lock screen",
-                        detail = "The notification shows only the sender until you unlock",
+                        title = stringResource(R.string.set_hide_codes_lock),
+                        detail = stringResource(R.string.set_hide_codes_lock_detail),
                         glyph = GlyphType.Mute,
                         hue = 0.5f,
                         checked = settings.otpHideOnLockScreen,
@@ -271,8 +276,8 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     ChoiceCardRow(
-                        title = "Clear clipboard after copying",
-                        detail = "Wipes the code, if it is still the last thing you copied",
+                        title = stringResource(R.string.set_clear_clipboard),
+                        detail = stringResource(R.string.set_clear_clipboard_detail),
                         glyph = GlyphType.Clock,
                         hue = 0.55f,
                         options = ClipboardClear.entries.map { it to clipboardClearLabel(it) },
@@ -281,8 +286,8 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     ChoiceCardRow(
-                        title = "Delete old codes",
-                        detail = "Removes code messages from your phone once they are this old",
+                        title = stringResource(R.string.set_delete_old_codes),
+                        detail = stringResource(R.string.set_delete_old_codes_detail),
                         glyph = GlyphType.Trash,
                         hue = 0.65f,
                         options = CodeAutoDelete.entries.map { it to codeAutoDeleteLabel(it) },
@@ -291,8 +296,8 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     SwitchCardRow(
-                        title = "Keep codes out of the inbox",
-                        detail = "Code threads leave All but stay under Codes",
+                        title = stringResource(R.string.set_codes_out_of_inbox),
+                        detail = stringResource(R.string.set_codes_out_of_inbox_detail),
                         glyph = GlyphType.Archive,
                         hue = 0.7f,
                         checked = settings.otpHideFromInbox,
@@ -301,8 +306,8 @@ internal fun SettingsContent(
                     )
                     if (canOverlay) {
                         CardRow(
-                            title = "Test popup",
-                            subtitle = "Show a sample code now",
+                            title = stringResource(R.string.set_test_popup),
+                            subtitle = stringResource(R.string.set_test_popup_detail),
                             leading = { IconTile(GlyphType.Check, hue = 0.6f) },
                             trailing = { Chevron() },
                             onClick = onTestPopup,
@@ -313,19 +318,19 @@ internal fun SettingsContent(
             }
         }
         item(key = "messages") {
-            Section("Messages", stagger, 3) {
+            Section(stringResource(R.string.set_section_messages), stagger, 3) {
                 GroupCard {
                     SwitchCardRow(
-                        title = "Delivery reports",
-                        detail = "Ask the carrier to confirm each text and MMS was delivered",
+                        title = stringResource(R.string.set_delivery_reports),
+                        detail = stringResource(R.string.set_delivery_reports_detail),
                         glyph = GlyphType.Read,
                         hue = 0.1f,
                         checked = settings.deliveryReports,
                         onCheckedChange = { on -> onUpdate { it.copy(deliveryReports = on) } },
                     )
                     SwitchCardRow(
-                        title = "Auto-download MMS",
-                        detail = "Fetch pictures and group messages as soon as they arrive",
+                        title = stringResource(R.string.set_auto_download_mms),
+                        detail = stringResource(R.string.set_auto_download_mms_detail),
                         glyph = GlyphType.Image,
                         hue = 0.25f,
                         checked = settings.autoDownloadMms,
@@ -333,8 +338,8 @@ internal fun SettingsContent(
                         divider = true,
                     )
                     ChoiceCardRow(
-                        title = "Link previews",
-                        detail = "A card with the page's title and picture under a link. Never for spam.",
+                        title = stringResource(R.string.set_link_previews),
+                        detail = stringResource(R.string.set_link_previews_detail),
                         glyph = GlyphType.Image,
                         hue = 0.28f,
                         options = LinkPreviews.entries.map { it to linkPreviewsLabel(it) },
@@ -344,8 +349,8 @@ internal fun SettingsContent(
                     )
                     if (onOpenStarred != null) {
                         CardRow(
-                            title = "Starred messages",
-                            subtitle = "Texts you starred to keep at hand",
+                            title = stringResource(R.string.set_starred),
+                            subtitle = stringResource(R.string.set_starred_detail),
                             leading = { IconTile(GlyphType.Sparkle, hue = 0.3f) },
                             trailing = { Chevron() },
                             onClick = onOpenStarred,
@@ -354,8 +359,8 @@ internal fun SettingsContent(
                     }
                     if (sims.size > 1) {
                         CardRow(
-                            title = "Default SIM",
-                            subtitle = "For new threads. Replies stay on the SIM the thread already uses.",
+                            title = stringResource(R.string.set_default_sim),
+                            subtitle = stringResource(R.string.set_default_sim_detail),
                             leading = { IconTile(GlyphType.Send, hue = 0.4f) },
                             divider = true,
                         )
@@ -367,13 +372,14 @@ internal fun SettingsContent(
                             verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                         ) {
                             Tag(
-                                text = "System",
+                                text = stringResource(R.string.set_option_system),
                                 selected = preferred == -1,
                                 onClick = { onUpdate { it.copy(preferredSubscriptionId = -1) } },
                             )
+                            val simSlot = stringResource(R.string.conv_sim_slot)
                             sims.forEach { sim ->
                                 Tag(
-                                    text = "${SimChoice.slotLabel(sim)} · ${sim.label}",
+                                    text = "${SimChoice.slotLabel(sim) { slot -> simSlot.format(slot) }} · ${sim.label}",
                                     selected = preferred == sim.subscriptionId,
                                     onClick = { onUpdate { it.copy(preferredSubscriptionId = sim.subscriptionId) } },
                                 )
@@ -385,11 +391,11 @@ internal fun SettingsContent(
         }
         if (onOpenAgents != null) {
             item(key = "agents") {
-                Section("Agents", stagger, 3) {
+                Section(stringResource(R.string.set_section_agents), stagger, 3) {
                     GroupCard {
                         CardRow(
-                            title = "Your agents",
-                            subtitle = "Chat with agents on your own computers, over Tailscale",
+                            title = stringResource(R.string.set_your_agents),
+                            subtitle = stringResource(R.string.set_your_agents_detail),
                             leading = { IconTile(GlyphType.Terminal, hue = 0.45f) },
                             trailing = { Chevron() },
                             onClick = onOpenAgents,
@@ -399,14 +405,14 @@ internal fun SettingsContent(
             }
         }
         item(key = "security") {
-            Section("Lock & notifications", stagger, 4) {
+            Section(stringResource(R.string.set_section_lock), stagger, 4) {
                 GroupCard {
                     CardRow(
-                        title = "App lock",
+                        title = stringResource(R.string.set_app_lock),
                         subtitle = if (canLock || settings.appLock) {
-                            "Fingerprint, face or screen lock to open Essage. Codes still pop up."
+                            stringResource(R.string.set_app_lock_detail)
                         } else {
-                            "Set a screen lock on your phone first"
+                            stringResource(R.string.set_app_lock_needs_screen_lock)
                         },
                         leading = { IconTile(hue = 0.15f) { size, tint -> MessageGlyphIcon(MessageGlyph.Lock, size = size, color = tint) } },
                         trailing = {
@@ -419,8 +425,8 @@ internal fun SettingsContent(
                     )
                     if (settings.appLock) {
                         ChoiceCardRow(
-                            title = "Lock again after",
-                            detail = "How long Essage can be away before it asks again",
+                            title = stringResource(R.string.set_lock_again),
+                            detail = stringResource(R.string.set_lock_again_detail),
                             glyph = GlyphType.Clock,
                             hue = 0.2f,
                             options = LockAfter.entries.map { it to lockAfterLabel(it) },
@@ -430,8 +436,8 @@ internal fun SettingsContent(
                         )
                     }
                     ChoiceCardRow(
-                        title = "Message text in notifications",
-                        detail = "Hidden text reads “New message” until you open Essage",
+                        title = stringResource(R.string.set_notification_text),
+                        detail = stringResource(R.string.set_notification_text_detail),
                         glyph = GlyphType.Mute,
                         hue = 0.25f,
                         options = NotificationPreview.entries.map { it to notificationPreviewLabel(it) },
@@ -443,11 +449,11 @@ internal fun SettingsContent(
             }
         }
         item(key = "cleanup") {
-            Section("Clean up", stagger, 4) {
+            Section(stringResource(R.string.set_section_cleanup), stagger, 4) {
                 GroupCard {
                     ChoiceCardRow(
-                        title = "Delete spam",
-                        detail = "Removes texts judged spam once they are this old",
+                        title = stringResource(R.string.set_delete_spam),
+                        detail = stringResource(R.string.set_delete_spam_detail),
                         glyph = GlyphType.Block,
                         hue = 0.35f,
                         options = SpamAutoDelete.entries.map { it to spamAutoDeleteLabel(it) },
@@ -455,8 +461,8 @@ internal fun SettingsContent(
                         onSelect = { choice -> onUpdate { it.copy(spamAutoDelete = choice) } },
                     )
                     ChoiceCardRow(
-                        title = "Delete old messages",
-                        detail = "Every message older than this. Starred messages and pinned conversations stay.",
+                        title = stringResource(R.string.set_delete_old_messages),
+                        detail = stringResource(R.string.set_delete_old_messages_detail),
                         glyph = GlyphType.Trash,
                         hue = 0.45f,
                         options = OldMessagesAutoDelete.entries.map { it to oldMessagesLabel(it) },
@@ -470,19 +476,19 @@ internal fun SettingsContent(
             }
         }
         item(key = "privacy") {
-            Section("Privacy & later", stagger, 4) {
+            Section(stringResource(R.string.set_section_privacy), stagger, 4) {
                 GroupCard {
                     CardRow(
-                        title = "Blocked numbers",
-                        subtitle = "Senders whose texts never reach you",
+                        title = stringResource(R.string.set_blocked_numbers),
+                        subtitle = stringResource(R.string.set_blocked_numbers_detail),
                         leading = { IconTile(GlyphType.Block) },
                         trailing = { Chevron() },
                         onClick = onOpenBlocked,
                     )
                     if (onOpenSpamFilters != null) {
                         CardRow(
-                            title = "Spam filters",
-                            subtitle = "Lists that decide what counts as spam",
+                            title = stringResource(R.string.set_spam_filters),
+                            subtitle = stringResource(R.string.set_spam_filters_detail),
                             leading = { IconTile(GlyphType.Block, hue = 0.3f) },
                             trailing = { Chevron() },
                             onClick = onOpenSpamFilters,
@@ -490,8 +496,8 @@ internal fun SettingsContent(
                         )
                     }
                     CardRow(
-                        title = "Scheduled messages",
-                        subtitle = "Texts waiting to go out",
+                        title = stringResource(R.string.set_scheduled_messages),
+                        subtitle = stringResource(R.string.set_scheduled_messages_detail),
                         leading = { IconTile(GlyphType.Clock, hue = 0.55f) },
                         trailing = { Chevron() },
                         onClick = onOpenScheduled,
@@ -501,22 +507,22 @@ internal fun SettingsContent(
             }
         }
         item(key = "backup") {
-            Section("Backup & restore", stagger, 5) {
+            Section(stringResource(R.string.set_section_backup), stagger, 5) {
                 GroupCard { Box(Modifier.padding(spacing.cardPadding)) { backupSection() } }
             }
         }
         item(key = "default") {
-            Section("Default app", stagger, 6) {
+            Section(stringResource(R.string.set_section_default), stagger, 6) {
                 GroupCard {
                     CardRow(
-                        title = if (isDefault) "Essage is your SMS app" else "Essage isn't your SMS app",
-                        subtitle = if (isDefault) "It sends and receives your texts" else "Another app handles your texts for now",
+                        title = stringResource(if (isDefault) R.string.set_is_default else R.string.set_not_default),
+                        subtitle = stringResource(if (isDefault) R.string.set_is_default_detail else R.string.set_not_default_detail),
                         leading = { IconTile(if (isDefault) GlyphType.Check else GlyphType.Compose, hue = 0.7f) },
-                        trailing = { Tag(text = if (isDefault) "Default" else "Not default", accent = isDefault) },
+                        trailing = { Tag(text = stringResource(if (isDefault) R.string.set_tag_default else R.string.set_tag_not_default), accent = isDefault) },
                     )
                     if (!isDefault) {
                         EssageButton(
-                            text = "Set as default",
+                            text = stringResource(R.string.set_make_default),
                             style = EssageButtonStyle.Accent,
                             onClick = onMakeDefault,
                             modifier = Modifier.padding(start = CardRowTextStart, end = spacing.cardPadding, bottom = spacing.cardPadding),
@@ -527,7 +533,7 @@ internal fun SettingsContent(
         }
         item(key = "version") {
             Text(
-                text = "Essage $version",
+                text = stringResource(R.string.set_version, version),
                 style = EssageTheme.typography.caption,
                 color = EssageTheme.colors.contentMuted,
                 textAlign = TextAlign.Center,
@@ -601,70 +607,80 @@ private fun <T> ChoiceCardRow(
     }
 }
 
+@Composable
 internal fun themeLabel(mode: ThemeMode): String = when (mode) {
-    ThemeMode.System -> "System"
-    ThemeMode.Light -> "Light"
-    ThemeMode.Dark -> "Dark"
+    ThemeMode.System -> stringResource(R.string.set_option_system)
+    ThemeMode.Light -> stringResource(R.string.set_theme_light)
+    ThemeMode.Dark -> stringResource(R.string.set_theme_dark)
 }
 
+@Composable
 internal fun textSizeLabel(step: TextSize): String = when (step) {
-    TextSize.Small -> "Small"
-    TextSize.Default -> "Default"
-    TextSize.Large -> "Large"
+    TextSize.Small -> stringResource(R.string.set_size_small)
+    TextSize.Default -> stringResource(R.string.set_size_default)
+    TextSize.Large -> stringResource(R.string.set_size_large)
 }
 
+@Composable
 internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {
-    ClipboardClear.Off -> "Off"
-    ClipboardClear.OneMinute -> "1 minute"
-    ClipboardClear.FiveMinutes -> "5 minutes"
+    ClipboardClear.Off -> stringResource(R.string.set_option_off)
+    ClipboardClear.OneMinute -> pluralStringResource(R.plurals.set_minutes, 1, 1)
+    ClipboardClear.FiveMinutes -> pluralStringResource(R.plurals.set_minutes, 5, 5)
 }
 
+@Composable
 internal fun codeAutoDeleteLabel(value: CodeAutoDelete): String = when (value) {
-    CodeAutoDelete.Off -> "Off"
-    CodeAutoDelete.FifteenMinutes -> "15 minutes"
-    CodeAutoDelete.OneHour -> "1 hour"
-    CodeAutoDelete.TwentyFourHours -> "24 hours"
-    CodeAutoDelete.SevenDays -> "7 days"
-    CodeAutoDelete.ThirtyDays -> "30 days"
+    CodeAutoDelete.Off -> stringResource(R.string.set_option_off)
+    CodeAutoDelete.FifteenMinutes -> pluralStringResource(R.plurals.set_minutes, 15, 15)
+    CodeAutoDelete.OneHour -> pluralStringResource(R.plurals.set_hours, 1, 1)
+    CodeAutoDelete.TwentyFourHours -> pluralStringResource(R.plurals.set_hours, 24, 24)
+    CodeAutoDelete.SevenDays -> pluralStringResource(R.plurals.set_days, 7, 7)
+    CodeAutoDelete.ThirtyDays -> pluralStringResource(R.plurals.set_days, 30, 30)
 }
 
 /** Each language by its own name, so it can be found whatever the current one is. */
+@Composable
 internal fun languageLabel(value: AppLanguage): String = when (value) {
-    AppLanguage.System -> "System"
+    AppLanguage.System -> stringResource(R.string.set_option_system)
     AppLanguage.English -> "English"
     AppLanguage.Persian -> "فارسی"
 }
 
+@Composable
 internal fun spamAutoDeleteLabel(value: SpamAutoDelete): String = when (value) {
-    SpamAutoDelete.Off -> "Off"
-    SpamAutoDelete.SevenDays -> "7 days"
-    SpamAutoDelete.ThirtyDays -> "30 days"
+    SpamAutoDelete.Off -> stringResource(R.string.set_option_off)
+    SpamAutoDelete.SevenDays -> pluralStringResource(R.plurals.set_days, 7, 7)
+    SpamAutoDelete.ThirtyDays -> pluralStringResource(R.plurals.set_days, 30, 30)
 }
 
+@Composable
 internal fun oldMessagesLabel(value: OldMessagesAutoDelete): String = when (value) {
-    OldMessagesAutoDelete.Off -> "Off"
-    OldMessagesAutoDelete.SixMonths -> "6 months"
-    OldMessagesAutoDelete.OneYear -> "1 year"
-    OldMessagesAutoDelete.TwoYears -> "2 years"
+    OldMessagesAutoDelete.Off -> stringResource(R.string.set_option_off)
+    OldMessagesAutoDelete.SixMonths -> pluralStringResource(R.plurals.set_months, 6, 6)
+    OldMessagesAutoDelete.OneYear -> pluralStringResource(R.plurals.set_years, 1, 1)
+    OldMessagesAutoDelete.TwoYears -> pluralStringResource(R.plurals.set_years, 2, 2)
 }
 
+@Composable
 internal fun lockAfterLabel(value: LockAfter): String = when (value) {
-    LockAfter.Immediately -> "Right away"
-    LockAfter.OneMinute -> "1 minute"
-    LockAfter.FiveMinutes -> "5 minutes"
-    LockAfter.FifteenMinutes -> "15 minutes"
+    LockAfter.Immediately -> stringResource(R.string.set_lock_right_away)
+    LockAfter.OneMinute -> pluralStringResource(R.plurals.set_minutes, 1, 1)
+    LockAfter.FiveMinutes -> pluralStringResource(R.plurals.set_minutes, 5, 5)
+    LockAfter.FifteenMinutes -> pluralStringResource(R.plurals.set_minutes, 15, 15)
 }
 
+@Composable
 internal fun notificationPreviewLabel(value: NotificationPreview): String = when (value) {
-    NotificationPreview.Show -> "Show"
-    NotificationPreview.HideOnLockScreen -> "Hide on lock screen"
-    NotificationPreview.Hide -> "Always hide"
+    NotificationPreview.Show -> stringResource(R.string.set_preview_show)
+    NotificationPreview.HideOnLockScreen -> stringResource(R.string.set_preview_hide_lock)
+    NotificationPreview.Hide -> stringResource(R.string.set_preview_always_hide)
 }
 
+@Composable
 internal fun linkPreviewsLabel(value: LinkPreviews): String = when (value) {
-    LinkPreviews.On -> "On"
-    LinkPreviews.WifiOnly -> "Wi-Fi only"
-    LinkPreviews.Off -> "Off"
+    LinkPreviews.On -> stringResource(R.string.set_option_on)
+    LinkPreviews.WifiOnly -> stringResource(R.string.set_wifi_only)
+    LinkPreviews.Off -> stringResource(R.string.set_option_off)
 }
 
 private fun openOverlaySettings(context: Context) {

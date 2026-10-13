@@ -1,5 +1,6 @@
 package com.essage.app.inbox
 
+import com.essage.app.R
 import com.essage.app.conversation.Quotes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.remember
@@ -199,13 +201,17 @@ internal fun ConversationRow(
     val haptics = rememberEssageHaptics()
     val conversation = item.conversation
     val unread = conversation.unreadCount > 0
+    val mutedLabel = stringResource(R.string.inbox_muted)
+    val pinnedLabel = stringResource(R.string.inbox_pinned)
+    val draftPrefix = stringResource(R.string.inbox_draft_label)
+    val attachmentLabel = stringResource(R.string.inbox_attachment)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(
-                onClickLabel = "Open",
-                onLongClickLabel = "More actions",
+                onClickLabel = stringResource(R.string.inbox_open),
+                onLongClickLabel = stringResource(R.string.inbox_more_actions),
                 onClick = onClick,
                 onLongClick = {
                     haptics.longPress()
@@ -248,7 +254,7 @@ internal fun ConversationRow(
                         type = GlyphType.Mute,
                         size = 15.dp,
                         color = colors.contentMuted,
-                        modifier = Modifier.semantics { contentDescription = "Muted" },
+                        modifier = Modifier.semantics { contentDescription = mutedLabel },
                     )
                 }
                 if (item.isPinned) {
@@ -256,7 +262,7 @@ internal fun ConversationRow(
                         type = GlyphType.Pin,
                         size = 15.dp,
                         color = colors.contentMuted,
-                        modifier = Modifier.semantics { contentDescription = "Pinned" },
+                        modifier = Modifier.semantics { contentDescription = pinnedLabel },
                     )
                 }
                 Text(
@@ -278,11 +284,11 @@ internal fun ConversationRow(
                 Text(
                     // A draft stands in for the last message; an MMS with only a picture has no text to preview.
                     text = if (draft != null) {
-                        remember(draft, draftLabel) { draftPreview(draft, draftLabel) }
+                        remember(draft, draftLabel, draftPrefix) { draftPreview(draft, draftLabel, draftPrefix) }
                     } else {
-                        remember(conversation.snippet) {
+                        remember(conversation.snippet, attachmentLabel) {
                             val snippet = Quotes.parse(conversation.snippet)?.reply ?: conversation.snippet
-                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { "Attachment" })
+                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { attachmentLabel })
                         }
                     },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
@@ -297,16 +303,16 @@ internal fun ConversationRow(
                 Spacer(Modifier.height(spacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.chipGap), verticalAlignment = Alignment.CenterVertically) {
                     if (item.code != null) CodePill(item.code)
-                    if (item.isSpam) Tag(text = "Likely spam", danger = true, glyph = GlyphType.Block)
+                    if (item.isSpam) Tag(text = stringResource(R.string.inbox_likely_spam), danger = true, glyph = GlyphType.Block)
                 }
             }
         }
     }
 }
 
-/** "Draft: <text>" with the label emphasized; line breaks fold into spaces for the one-line preview. */
-internal fun draftPreview(draft: String, label: SpanStyle): AnnotatedString = buildAnnotatedString {
-    withStyle(label) { append("Draft:") }
+/** "Draft: <text>" with the label ([prefix]) emphasized; line breaks fold into spaces for the one-line preview. */
+internal fun draftPreview(draft: String, label: SpanStyle, prefix: String): AnnotatedString = buildAnnotatedString {
+    withStyle(label) { append(prefix) }
     append(' ')
     append(draft.trim().replace(Regex("\\s+"), " "))
 }
@@ -358,13 +364,13 @@ internal fun ThreadActionsDialog(
     val unread = item.conversation.unreadCount > 0
     EssageDialog(title = item.conversation.title, onDismiss = onDismiss) {
         if (onSpam != null) {
-            EssageButton(text = if (item.isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)
+            EssageButton(text = stringResource(if (item.isSpam) R.string.inbox_not_spam else R.string.inbox_report_spam), style = EssageButtonStyle.Outline, onClick = onSpam)
         }
-        EssageButton(text = "Delete", style = EssageButtonStyle.Outline, onClick = onDelete)
-        EssageButton(text = if (archived) "Unarchive" else "Archive", style = EssageButtonStyle.Outline, onClick = onToggleArchive)
-        EssageButton(text = if (unread) "Mark read" else "Mark unread", style = EssageButtonStyle.Outline, onClick = onToggleRead)
+        EssageButton(text = stringResource(R.string.inbox_delete), style = EssageButtonStyle.Outline, onClick = onDelete)
+        EssageButton(text = stringResource(if (archived) R.string.inbox_unarchive else R.string.inbox_archive), style = EssageButtonStyle.Outline, onClick = onToggleArchive)
+        EssageButton(text = stringResource(if (unread) R.string.inbox_mark_read else R.string.inbox_mark_unread), style = EssageButtonStyle.Outline, onClick = onToggleRead)
         if (!archived) {
-            EssageButton(text = if (item.isPinned) "Unpin" else "Pin", onClick = onTogglePin)
+            EssageButton(text = stringResource(if (item.isPinned) R.string.inbox_unpin else R.string.inbox_pin), onClick = onTogglePin)
         }
     }
 }

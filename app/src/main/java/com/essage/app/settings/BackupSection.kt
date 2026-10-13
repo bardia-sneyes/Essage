@@ -10,7 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.LoadingBar
@@ -68,25 +70,25 @@ internal fun BackupSectionContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
         Text(
-            "Every text and MMS, pins, mutes and blocked numbers, in one file you keep.",
+            stringResource(R.string.set_backup_intro),
             style = EssageTheme.typography.body.copy(fontSize = EssageTheme.typography.body.fontSize * 0.94f),
             color = colors.contentMuted,
         )
         SwitchRow(
-            title = "Include MMS media",
-            detail = "Pictures and video too; the file gets much bigger",
+            title = stringResource(R.string.set_backup_include_media),
+            detail = stringResource(R.string.set_backup_include_media_detail),
             checked = includeMedia,
             onCheckedChange = onIncludeMediaChange,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
             EssageButton(
-                text = "Export",
+                text = stringResource(R.string.set_backup_export),
                 style = EssageButtonStyle.Accent,
                 enabled = !busy,
                 onClick = onExport,
             )
             EssageButton(
-                text = "Import",
+                text = stringResource(R.string.set_backup_import),
                 style = EssageButtonStyle.Outline,
                 enabled = !busy,
                 onClick = onImport,
@@ -100,12 +102,14 @@ internal fun BackupSectionContent(
                     horizontalArrangement = Arrangement.spacedBy(spacing.s),
                 ) {
                     Text(
-                        text = (if (current.kind == BackupKind.Export) "Exporting " else "Importing ") +
+                        text = stringResource(
+                            if (current.kind == BackupKind.Export) R.string.set_backup_exporting else R.string.set_backup_importing,
                             BackupMessages.progress(current.done, current.total).replaceFirstChar { it.lowercase() },
+                        ),
                         style = EssageTheme.typography.label,
                         modifier = Modifier.weight(1f),
                     )
-                    Tag(text = "Stop", onClick = onCancel)
+                    Tag(text = stringResource(R.string.set_backup_stop), onClick = onCancel)
                 }
                 LoadingBar()
             }
@@ -119,14 +123,14 @@ internal fun BackupSectionContent(
 private fun Outcome(text: String, failed: Boolean, onDismiss: () -> Unit) {
     val spacing = EssageTheme.spacing
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-        Tag(text = if (failed) "Failed" else "Done", accent = !failed, danger = failed)
+        Tag(text = stringResource(if (failed) R.string.set_backup_failed_tag else R.string.set_backup_done), accent = !failed, danger = failed)
         Text(
             text = text,
             style = EssageTheme.typography.body,
             color = if (failed) EssageTheme.colors.danger else EssageTheme.colors.content,
             modifier = Modifier.weight(1f),
         )
-        Tag(text = "OK", onClick = onDismiss)
+        Tag(text = stringResource(R.string.set_ok), onClick = onDismiss)
     }
 }
 

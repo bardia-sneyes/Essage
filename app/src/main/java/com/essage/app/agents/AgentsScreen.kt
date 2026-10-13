@@ -11,8 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -61,18 +63,17 @@ fun AgentsContent(
     onAddAgent: () -> Unit,
 ) {
     val spacing = EssageTheme.spacing
-    LargeTitleScaffold(title = "Agents", onBack = onBack) { stagger ->
+    LargeTitleScaffold(title = stringResource(R.string.agent_agents_title), onBack = onBack) { stagger ->
         item(key = "intro") {
             Section(stagger, "intro", 1) {
                 NoticeCard(
-                    text = "Chat with AI agents running on your own computers, right next to your texts. " +
-                        "Essage reaches them over Tailscale only, and they can't read or send your messages.",
+                    text = stringResource(R.string.agent_agents_intro),
                     glyph = GlyphType.Terminal,
                 )
             }
         }
         item(key = "list") {
-            Section(stagger, "list", 2, "Your agents") {
+            Section(stagger, "list", 2, stringResource(R.string.agent_your_agents)) {
                 if (agents == null) {
                     SkeletonRows(count = 2)
                 } else {
@@ -88,8 +89,8 @@ fun AgentsContent(
                             )
                         }
                         CardRow(
-                            title = "Add agent",
-                            subtitle = if (agents.isEmpty()) "Claude Code, OpenClaw, Ollama or any OpenAI-style server" else null,
+                            title = stringResource(R.string.agent_add_agent),
+                            subtitle = if (agents.isEmpty()) stringResource(R.string.agent_add_agent_subtitle) else null,
                             leading = { IconTile(GlyphType.Plus, hue = 0.6f) },
                             trailing = { Chevron() },
                             onClick = onAddAgent,
@@ -100,29 +101,28 @@ fun AgentsContent(
             }
         }
         item(key = "background") {
-            Section(stagger, "background", 3, "Background") {
+            Section(stagger, "background", 3, stringResource(R.string.agent_background_section)) {
                 GroupCard {
                     CardRow(
-                        title = "Stay connected",
-                        subtitle = "Get Claude Code replies and approval requests while Essage is closed. " +
-                            "Android shows a quiet ongoing notification while it's on.",
+                        title = stringResource(R.string.agent_stay_connected),
+                        subtitle = stringResource(R.string.agent_stay_connected_subtitle),
                         leading = { IconTile(GlyphType.Refresh, hue = 0.2f) },
                         trailing = { EssageSwitch(checked = background, onCheckedChange = onBackgroundChange) },
                     )
                 }
                 Muted(
-                    "Other agents answer while their chat is open, so they don't need this.",
+                    stringResource(R.string.agent_background_note),
                     Modifier.padding(start = spacing.xs, end = spacing.xs, top = spacing.s),
                 )
             }
         }
         item(key = "how") {
-            Section(stagger, "how", 4, "How it connects") {
+            Section(stagger, "how", 4, stringResource(R.string.agent_how_section)) {
                 GroupCard {
                     Column(Modifier.padding(spacing.cardPadding)) {
-                        HowLine("1", "Install Tailscale on this phone and on the computer your agent runs on, signed in to the same account.")
-                        HowLine("2", "Start the agent's server there. Each agent's settings show the exact command.")
-                        HowLine("3", "Use the computer's MagicDNS name or its 100.x address. Anything off your tailnet is refused.")
+                        HowLine("1", stringResource(R.string.agent_how_step_1))
+                        HowLine("2", stringResource(R.string.agent_how_step_2))
+                        HowLine("3", stringResource(R.string.agent_how_step_3))
                     }
                 }
             }
@@ -130,13 +130,21 @@ fun AgentsContent(
     }
 }
 
+@Composable
 internal fun agentSummary(agent: Agent): String {
     val host = TailnetGuard.hostOf(agent.baseUrl).orEmpty()
     val what = when (agent.kind) {
-        AgentKind.OpenAi -> agent.model.ifBlank { agent.kind.label }
-        else -> agent.kind.label
+        AgentKind.OpenAi -> agent.model.ifBlank { kindLabel(agent.kind) }
+        else -> kindLabel(agent.kind)
     }
     return listOf(what, host).filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** [AgentKind.label] in the app language; only "OpenAI-compatible" is a phrase, the rest are names. */
+@Composable
+internal fun kindLabel(kind: AgentKind): String = when (kind) {
+    AgentKind.OpenAi -> stringResource(R.string.agent_kind_openai)
+    else -> kind.label
 }
 
 @Composable

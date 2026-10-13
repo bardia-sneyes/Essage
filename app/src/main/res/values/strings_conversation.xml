@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Attachments -->
+    <string name="conv_attachment_open_desc">%1$s %2$s, open</string>
+    <string name="conv_open">Open</string>
+    <string name="conv_picture_message_size">Picture message · %1$s</string>
+    <string name="conv_mms_expired">Expired on the carrier\'s server</string>
+    <string name="conv_downloading">Downloading…</string>
+    <string name="conv_download">Download</string>
+    <string name="conv_picked_picture">Picked picture</string>
+    <string name="conv_remove_attachment">Remove attachment</string>
+    <string name="conv_kind_image">Image</string>
+    <string name="conv_kind_video">Video</string>
+    <string name="conv_kind_audio">Audio</string>
+    <string name="conv_kind_contact">Contact</string>
+    <string name="conv_kind_event">Event</string>
+    <string name="conv_kind_file">File</string>
+    <string name="conv_picture">Picture</string>
+
+    <!-- Chips under messages -->
+    <string name="conv_chip_no_app">No app for that. Copied instead.</string>
+    <string name="conv_chip_copy">Copy %1$s</string>
+    <string name="conv_chip_track">Track</string>
+    <string name="conv_chip_open">Open %1$s</string>
+    <string name="conv_chip_call">Call %1$s</string>
+    <string name="conv_chip_copy_number">Copy number</string>
+    <string name="conv_chip_email">Email %1$s</string>
+    <string name="conv_chip_add_event">Add %1$s to calendar</string>
+    <string name="conv_copy_code">Copy %1$s</string>
+    <string name="conv_not_the_code">Not the code?</string>
+
+    <!-- Conversation parts -->
+    <string name="conv_you">You</string>
+    <string name="conv_use_reply">Use reply</string>
+    <string name="conv_blocked_banner">Blocked. New texts from this number are dropped.</string>
+    <string name="conv_unblock">Unblock</string>
+    <string name="conv_block">Block</string>
+    <string name="conv_hide_summary">Hide summary</string>
+    <string name="conv_show_summary">Show summary</string>
+    <string name="conv_expanded">Expanded</string>
+    <string name="conv_collapsed">Collapsed</string>
+    <string name="conv_summary">Summary</string>
+    <string name="conv_conversation">Conversation</string>
+    <string name="conv_details">Details</string>
+    <string name="conv_not_spam">Not spam</string>
+    <string name="conv_report_spam">Report spam</string>
+    <string name="conv_mute">Mute</string>
+    <string name="conv_unmute">Unmute</string>
+    <string name="conv_notifications">Notifications</string>
+    <string name="conv_bubble">Bubble</string>
+    <string name="conv_schedule_message">Schedule message</string>
+    <string name="conv_mute_title">Mute notifications</string>
+    <string name="conv_mute_message">No sound or banner for new texts here. One-time codes still pop up.</string>
+    <plurals name="conv_mute_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="conv_mute_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="conv_mute_always">Always</string>
+    <string name="conv_muted">Muted</string>
+    <string name="conv_muted_until">Muted until %1$s</string>
+    <string name="conv_block_title">Block %1$s?</string>
+    <string name="conv_block_message">New texts from this number are dropped without a notification. Phone numbers are also blocked for calls.</string>
+    <string name="conv_cancel">Cancel</string>
+    <string name="conv_block_delete">Block &amp; delete</string>
+
+    <!-- Screen -->
+    <string name="conv_no_app_for_files">No app can open %1$s files</string>
+    <string name="conv_cant_read_attachment">Can\'t read this attachment</string>
+    <string name="conv_copied_text">Copied %1$s</string>
+    <string name="conv_type_to_schedule">Type a message to schedule</string>
+    <string name="conv_nothing_to_copy">Nothing to copy</string>
+    <string name="conv_copied">Copied</string>
+    <string name="conv_message_gone">That message isn\'t here anymore</string>
+    <string name="conv_code_copied">Code %1$s copied</string>
+    <string name="conv_move_scheduled">Move scheduled message</string>
+    <string name="conv_say_hello">Say hello</string>
+    <string name="conv_empty_named">No messages with %1$s yet</string>
+    <string name="conv_empty_unnamed">No messages with this conversation yet</string>
+    <string name="conv_options">Conversation options</string>
+    <string name="conv_attach">Attach</string>
+    <string name="conv_mms_placeholder">MMS message</string>
+    <string name="conv_message_placeholder">Message</string>
+    <string name="conv_sms_counter">%1$d left · %2$d SMS</string>
+    <string name="conv_sms_counter_unicode">%1$d left · %2$d SMS · Unicode</string>
+    <string name="conv_send">Send</string>
+    <string name="conv_schedule">Schedule</string>
+    <string name="conv_sim_switch">Sending from %1$s, tap to switch SIM</string>
+    <string name="conv_sim_slot">SIM %1$d</string>
+    <string name="conv_status_sending">Sending…</string>
+    <string name="conv_status_sent">Sent</string>
+    <string name="conv_status_delivered">Delivered</string>
+    <string name="conv_status_failed_retry">Not sent · Tap to retry</string>
+    <string name="conv_replying_to">Replying to %1$s</string>
+    <string name="conv_cancel_reply">Cancel reply</string>
+
+    <!-- Notices and errors -->
+    <string name="conv_star">Star</string>
+    <string name="conv_unstar">Unstar</string>
+    <string name="conv_starred">Starred</string>
+    <plurals name="conv_starred_many">
+        <item quantity="one">Starred %d message</item>
+        <item quantity="other">Starred %d messages</item>
+    </plurals>
+    <string name="conv_unstarred">Unstarred</string>
+    <plurals name="conv_unstarred_many">
+        <item quantity="one">Unstarred %d message</item>
+        <item quantity="other">Unstarred %d messages</item>
+    </plurals>
+    <string name="conv_delete">Delete</string>
+    <string name="conv_block_failed_address">Couldn\'t block %1$s</string>
+    <string name="conv_blocked_address">Blocked %1$s</string>
+    <string name="conv_block_failed">Couldn\'t block. %1$s</string>
+    <string name="conv_unblocked_address">Unblocked %1$s</string>
+    <string name="conv_marked_not_spam">Marked %1$s as not spam</string>
+    <string name="conv_reported_spam">Reported %1$s as spam</string>
+    <string name="conv_scheduled_for">Scheduled for %1$s</string>
+    <string name="conv_schedule_failed">Couldn\'t schedule. %1$s</string>
+    <string name="conv_reschedule">Reschedule</string>
+    <string name="conv_send_now">Send now</string>
+    <string name="conv_already_on_way">That message is already on its way</string>
+    <string name="conv_cancel_scheduled">Cancel scheduled</string>
+    <string name="conv_too_late">Too late: it is being sent</string>
+    <string name="conv_action_failed">%1$s failed. %2$s</string>
+    <string name="conv_max_attachments">Up to %1$d attachments per message</string>
+    <string name="conv_download_failed">Couldn\'t download. %1$s</string>
+    <string name="conv_attachment_too_large">Attachment too large</string>
+    <string name="conv_send_failed">Couldn\'t send. %1$s</string>
+
+    <!-- Image viewer and bubbles -->
+    <string name="conv_close">Close</string>
+    <string name="conv_share">Share</string>
+    <string name="conv_select">Select</string>
+    <string name="conv_deselect">Deselect</string>
+    <string name="conv_show_original">Show the original</string>
+    <string name="conv_reaction_desc">Reaction: %1$s</string>
+
+    <!-- Message details -->
+    <string name="conv_detail_type">Type</string>
+    <string name="conv_detail_to">To</string>
+    <string name="conv_detail_from">From</string>
+    <string name="conv_detail_sent">Sent</string>
+    <string name="conv_detail_received">Received</string>
+    <string name="conv_detail_delivered">Delivered</string>
+    <string name="conv_detail_sim">SIM</string>
+    <string name="conv_detail_size">Size</string>
+    <string name="conv_detail_status">Status</string>
+    <string name="conv_type_mms">MMS</string>
+    <string name="conv_type_sms">SMS</string>
+    <string name="conv_state_received">Received</string>
+    <string name="conv_state_sending">Sending</string>
+    <string name="conv_state_sent">Sent</string>
+    <string name="conv_state_delivered">Delivered</string>
+    <string name="conv_state_not_sent">Not sent</string>
+    <string name="conv_message_details">Message details</string>
+    <string name="conv_reading_details">Reading details…</string>
+
+    <!-- Scheduling -->
+    <string name="conv_next">Next</string>
+    <string name="conv_time_passed">That time has passed. Pick a later one.</string>
+    <string name="conv_back">Back</string>
+    <plurals name="conv_attachments_count">
+        <item quantity="one">+ %d attachment</item>
+        <item quantity="other">+ %d attachments</item>
+    </plurals>
+    <string name="conv_edit_time">Edit time</string>
+    <string name="conv_sched_pending">Scheduled · %1$s</string>
+    <string name="conv_sched_failed_reason">Not sent · %1$s</string>
+    <string name="conv_sched_missed">Missed · was due %1$s</string>
+    <string name="conv_exact_notice">Scheduled texts may go out a few minutes late</string>
+    <string name="conv_allow_exact">Allow exact</string>
+
+    <!-- Selection -->
+    <string name="conv_done_selecting">Done selecting</string>
+    <string name="conv_reply">Reply</string>
+    <string name="conv_copy">Copy</string>
+    <string name="conv_forward">Forward</string>
+    <string name="conv_delete_one_title">Delete message?</string>
+    <plurals name="conv_delete_many_title">
+        <item quantity="one">Delete %d message?</item>
+        <item quantity="other">Delete %d messages?</item>
+    </plurals>
+    <string name="conv_delete_one_message">It\'s removed from this phone.</string>
+    <string name="conv_delete_many_message">They\'re removed from this phone.</string>
+</resources>

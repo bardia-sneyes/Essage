@@ -74,6 +74,8 @@ object ConversationEntries {
         extract: ((Message) -> List<Extraction>)? = null,
         /** Turns those facts into chip actions. */
         chips: ((Message, List<Extraction>) -> List<ChipAction>)? = null,
+        /** Names the user as the author of a quoted message, in the app language. */
+        you: String = "You",
     ): List<ConversationEntry> {
         // Tapback texts that found their target fold into it and leave the list.
         val resolved = ReactionParser.resolve(
@@ -97,7 +99,7 @@ object ConversationEntries {
                     text = p.quote,
                     author = target?.let { t ->
                         when {
-                            t.direction == Direction.Outgoing -> "You"
+                            t.direction == Direction.Outgoing -> you
                             senderLabel != null -> senderLabel(t.address)
                             else -> null
                         }

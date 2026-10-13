@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.essage.app.R
 import com.essage.app.conversation.ConversationEntries
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
@@ -139,15 +142,15 @@ internal fun SearchContent(
             val top = with(density) { barHeight.toDp() }
             when {
                 query.isEmpty() -> EmptyState(
-                    title = "Find anything",
-                    detail = "Words in any message, contact names, phone numbers",
+                    title = stringResource(R.string.media_search_empty_title),
+                    detail = stringResource(R.string.media_search_empty_detail),
                     glyph = GlyphType.Search,
                     modifier = Modifier.padding(top = top + spacing.xl),
                 )
                 state.people.isEmpty() && state.groups.isEmpty() && !state.searching &&
                     (query.length < SearchViewModel.MIN_BODY_QUERY || state.resultsFor == query) -> EmptyState(
-                    title = "No matches",
-                    detail = "Nothing contains “$query”",
+                    title = stringResource(R.string.media_search_no_matches),
+                    detail = stringResource(R.string.media_search_no_matches_detail, query),
                     glyph = GlyphType.Search,
                     modifier = Modifier.padding(top = top + spacing.xl),
                 )
@@ -196,13 +199,13 @@ internal fun SearchContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
                 ) {
-                    GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
+                    GlyphButton(type = GlyphType.Back, label = stringResource(R.string.media_back), onClick = onBack)
                     Box(Modifier.weight(1f)) {
                         SharedBounds(SharedKeys.SEARCH) { shared ->
                             SearchField(
                                 value = state.query,
                                 onValueChange = onQueryChange,
-                                placeholder = "Messages, names, numbers",
+                                placeholder = stringResource(R.string.media_search_placeholder),
                                 modifier = shared.focusRequester(focus),
                             )
                         }
@@ -229,7 +232,7 @@ private fun Results(
             val at = order++
             item(key = "people", contentType = "people") {
                 Column(with(stagger) { Modifier.enter("people", at) }) {
-                    CardLabel("People", trailing = state.people.size.toString())
+                    CardLabel(stringResource(R.string.media_people), trailing = state.people.size.toString())
                     GroupCard {
                         state.people.forEachIndexed { index, conversation ->
                             CardRow(
@@ -249,8 +252,8 @@ private fun Results(
         if (state.groups.isNotEmpty()) {
             item(key = "messages", contentType = "label") {
                 CardLabel(
-                    "Messages",
-                    trailing = if (state.hitCount == 1) "1 match" else "${state.hitCount} matches",
+                    stringResource(R.string.media_messages),
+                    trailing = pluralStringResource(R.plurals.media_search_matches, state.hitCount, state.hitCount),
                     modifier = Modifier.padding(top = EssageTheme.spacing.s),
                 )
             }
@@ -333,7 +336,7 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
             Text(
-                text = if (outgoing) "You" else "Them",
+                text = stringResource(if (outgoing) R.string.media_search_you else R.string.media_search_them),
                 style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                 color = if (outgoing) colors.accentText else colors.contentMuted,
             )

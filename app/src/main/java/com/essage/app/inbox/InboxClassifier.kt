@@ -1,5 +1,7 @@
 package com.essage.app.inbox
 
+import androidx.annotation.StringRes
+import com.essage.app.R
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
@@ -8,21 +10,21 @@ import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.ThreadSample
 
 /** The smart inbox chips, in display order. [category] null means "everything but spam". */
-enum class InboxFilter(val label: String, val category: MessageCategory?) {
-    All("All", null),
+enum class InboxFilter(@StringRes val label: Int, val category: MessageCategory?) {
+    All(R.string.inbox_filter_all, null),
 
     /** Your agents only (Settings > Agents); offered when there is at least one. */
-    Agents("Agents", null),
+    Agents(R.string.inbox_filter_agents, null),
 
     /** Threads with unread messages (spam left out, as under All); offered while there are any. */
-    Unread("Unread", null),
-    Personal("Personal", MessageCategory.Personal),
-    Codes("Codes", MessageCategory.Otp),
-    Transactions("Transactions", MessageCategory.Transaction),
-    Deliveries("Deliveries", MessageCategory.Delivery),
-    Promotions("Promotions", MessageCategory.Promotion),
-    Alerts("Alerts", MessageCategory.Alert),
-    Spam("Spam", MessageCategory.Spam),
+    Unread(R.string.inbox_filter_unread, null),
+    Personal(R.string.inbox_filter_personal, MessageCategory.Personal),
+    Codes(R.string.inbox_filter_codes, MessageCategory.Otp),
+    Transactions(R.string.inbox_filter_transactions, MessageCategory.Transaction),
+    Deliveries(R.string.inbox_filter_deliveries, MessageCategory.Delivery),
+    Promotions(R.string.inbox_filter_promotions, MessageCategory.Promotion),
+    Alerts(R.string.inbox_filter_alerts, MessageCategory.Alert),
+    Spam(R.string.inbox_filter_spam, MessageCategory.Spam),
 }
 
 /** What the classifier decided for one thread; cached per (thread, latest message time). */

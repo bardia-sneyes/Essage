@@ -25,12 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.essage.app.R
 import com.essage.app.util.Links
 import com.essage.core.designsystem.component.softShadow
 import com.essage.core.designsystem.theme.EssageMotion
@@ -79,7 +81,7 @@ fun LinkCard(url: String, onLongClick: () -> Unit, modifier: Modifier = Modifier
                 .background(colors.incoming, shape)
                 .border(1.dp, colors.glassBorder, shape)
                 .combinedClickable(
-                    onClickLabel = "Open link",
+                    onClickLabel = stringResource(R.string.set_open_link),
                     onClick = {
                         try {
                             uri.openUri(url)

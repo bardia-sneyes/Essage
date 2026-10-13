@@ -1,13 +1,16 @@
 package com.essage.app.details
 
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.R
 import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationHeader
 import com.essage.app.conversation.ConversationViewModel
 import com.essage.app.conversation.MuteDuration
 import com.essage.app.util.Addresses
+import com.essage.app.util.AppText
 import com.essage.app.util.Links
 import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationFlags
@@ -177,68 +180,71 @@ class ConversationDetailsViewModel(
 
     private val addresses: List<String> get() = header.value.addresses
 
-    fun rename(name: String?) = write("Rename") {
+    fun rename(name: String?) = write("Rename", R.string.media_details_rename_failed) {
         prefs.rename(threadId, addresses, name)
-        _notice.value = if (name.isNullOrBlank()) "Name removed" else "Renamed to ${name.trim()}"
+        _notice.value = if (name.isNullOrBlank()) AppText.get(R.string.media_details_name_removed) else AppText.get(R.string.media_details_renamed, name.trim())
     }
 
     fun togglePin() {
         val pinned = state.value.pinned
-        write("Pin") {
+        write("Pin", R.string.media_details_pin_failed) {
             if (pinned) prefs.unpin(threadId) else prefs.pin(threadId, addresses)
-            _notice.value = if (pinned) "Unpinned" else "Pinned to the top of the inbox"
+            _notice.value = AppText.get(if (pinned) R.string.media_details_unpinned else R.string.media_details_pinned)
         }
     }
 
     fun toggleArchive() {
         val archived = state.value.archived
-        write("Archive") {
+        write("Archive", R.string.media_details_archive_failed) {
             if (archived) prefs.unarchive(threadId) else prefs.archive(threadId, addresses)
-            _notice.value = if (archived) "Moved to the inbox" else "Archived"
+            _notice.value = AppText.get(if (archived) R.string.media_details_unarchived else R.string.media_details_archived)
         }
     }
 
-    fun mute(duration: MuteDuration) = write("Mute") {
+    fun mute(duration: MuteDuration) = write("Mute", R.string.media_details_mute_failed) {
         prefs.mute(threadId, addresses, duration.untilMillis(System.currentTimeMillis()))
     }
 
-    fun unmute() = write("Unmute") { prefs.unmute(threadId) }
+    fun unmute() = write("Unmute", R.string.media_details_unmute_failed) { prefs.unmute(threadId) }
 
     fun block(deleteThread: Boolean, onDeleted: () -> Unit) {
         val address = addresses.singleOrNull() ?: return
-        write("Block") {
+        write("Block", R.string.media_details_block_failed) {
             if (!blocking.block(address)) {
-                _notice.value = "Couldn't block $address"
+                _notice.value = AppText.get(R.string.media_details_block_error, address)
                 return@write
             }
             if (deleteThread) {
                 delete()
                 onDeleted()
             } else {
-                _notice.value = "Blocked $address"
+                _notice.value = AppText.get(R.string.media_details_blocked, address)
             }
         }
     }
 
     fun unblock() {
         val address = addresses.singleOrNull() ?: return
-        write("Unblock") {
+        write("Unblock", R.string.media_details_unblock_failed) {
             blocking.unblock(address)
-            _notice.value = "Unblocked $address"
+            _notice.value = AppText.get(R.string.media_details_unblocked, address)
         }
     }
 
     fun toggleSpam() {
         val address = addresses.singleOrNull() ?: return
         val wasSpam = state.value.spam
-        write(if (wasSpam) "Not spam" else "Report spam") {
+        write(
+            if (wasSpam) "Not spam" else "Report spam",
+            if (wasSpam) R.string.media_details_not_spam_failed else R.string.media_details_report_spam_failed,
+        ) {
             if (wasSpam) spamLists.markNotSpam(address) else spamLists.reportSpam(address)
-            _notice.value = if (wasSpam) "Marked as not spam" else "Reported as spam"
+            _notice.value = AppText.get(if (wasSpam) R.string.media_details_marked_not_spam else R.string.media_details_reported_spam)
         }
     }
 
     /** Deletes the whole conversation, then [onDeleted] (to leave the screen). */
-    fun deleteThread(onDeleted: () -> Unit) = write("Delete") {
+    fun deleteThread(onDeleted: () -> Unit) = write("Delete", R.string.media_details_delete_failed) {
         delete()
         onDeleted()
     }
@@ -251,14 +257,15 @@ class ConversationDetailsViewModel(
         onThreadDeleted(threadId)
     }
 
-    private fun write(what: String, block: suspend () -> Unit) {
+    /** Runs [block]; [what] names it in the log, [failed] is the notice when it throws. */
+    private fun write(what: String, @StringRes failed: Int, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 block()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "$what failed", e)
-                _notice.value = "$what failed"
+                _notice.value = AppText.get(failed)
             }
         }
     }
