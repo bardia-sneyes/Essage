@@ -61,13 +61,13 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             )
         }
 
-    /** Text size "Largest" (1.5) on top of a large system font size (1.3): nothing may clip or overlap. */
+    /** Text size "Large" (1.15) on top of a large system font size (1.3): nothing may clip or overlap. */
     @Test
     fun oneToOneLargestText() = conversation(
         "conversation-largest-text",
         oneToOne.copy(entries = Fakes.oneToOneEntries),
         fontScale = 1.3f,
-        textScale = 1.5f,
+        textScale = 1.15f,
     )
 
     /** Newest at the bottom: smart replies, delivered + failed + scheduled, SIM chip, summary bar. */

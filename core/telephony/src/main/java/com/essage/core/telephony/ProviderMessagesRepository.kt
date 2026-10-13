@@ -11,7 +11,13 @@ import android.provider.Telephony.Threads
 import android.util.Log
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 /** [MessagesRepository] reading and writing the system Telephony provider. */
@@ -25,8 +31,12 @@ internal class ProviderMessagesRepository(
     override fun conversations(): Flow<List<Conversation>> =
         providerFlow(resolver, messageStoreUris) { queryConversations(threadId = null) }
 
-    override fun messages(threadId: Long): Flow<List<Message>> =
-        providerFlow(resolver, messageStoreUris) { queryMessages(threadId) }
+    override fun messages(threadId: Long): Flow<List<Message>> = flow {
+        // A long thread shows its newest screenfuls at once; the full history follows.
+        val recent = queryMessages(threadId, newest = FIRST_WINDOW)
+        if (recent.size >= FIRST_WINDOW) emit(recent)
+        emitAll(providerFlow(resolver, messageStoreUris) { queryMessages(threadId) })
+    }.flowOn(Dispatchers.IO)
 
     override suspend fun conversation(threadId: Long): Conversation? = withContext(Dispatchers.IO) {
         queryConversations(threadId).firstOrNull()
@@ -281,10 +291,46 @@ internal class ProviderMessagesRepository(
         ThreadSample(incoming, sent.isNotEmpty())
     }
 
-    private fun queryMessages(threadId: Long): List<Message> =
-        (querySms(threadId) + queryMms(threadId)).sortedWith(MessageOrder)
+    override suspend fun threadSamples(threadIds: Collection<Long>, limit: Int): Map<Long, ThreadSample> =
+        withContext(Dispatchers.IO) {
+            if (threadIds.isEmpty()) return@withContext emptyMap()
+            // One pass over what the user sent (ids only) instead of a query per thread.
+            val wrote = sentThreadIds()
+            coroutineScope {
+                threadIds.chunked((threadIds.size + SAMPLE_PARALLELISM - 1) / SAMPLE_PARALLELISM)
+                    .map { chunk ->
+                        async {
+                            chunk.associateWith { id -> ThreadSample(incomingBodies(id, limit), id in wrote) }
+                        }
+                    }
+                    .awaitAll()
+                    .fold(HashMap<Long, ThreadSample>(threadIds.size)) { all, part -> all.apply { putAll(part) } }
+            }
+        }
 
-    private fun querySms(threadId: Long): List<Message> = resolver.queryList(
+    /** Threads with at least one SMS that is neither received (1) nor a draft (3). */
+    private fun sentThreadIds(): Set<Long> = resolver.queryList(
+        uri = Sms.CONTENT_URI,
+        projection = arrayOf(SmsColumns.THREAD_ID),
+        selection = "${SmsColumns.TYPE} NOT IN (?, 3)",
+        selectionArgs = arrayOf(SmsType.INBOX.toString()),
+    ) { c -> c.long(SmsColumns.THREAD_ID) }.toHashSet()
+
+    private fun incomingBodies(threadId: Long, limit: Int): List<String> = resolver.queryList(
+        uri = Sms.CONTENT_URI,
+        projection = arrayOf(SmsColumns.BODY),
+        selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} = ?",
+        selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
+        sortOrder = "${SmsColumns.DATE} DESC LIMIT $limit",
+    ) { c -> c.string(SmsColumns.BODY).orEmpty() }
+
+    /** The thread oldest first; with [newest], only that many of its latest messages. */
+    private fun queryMessages(threadId: Long, newest: Int? = null): List<Message> {
+        val all = (querySms(threadId, newest) + queryMms(threadId, newest)).sortedWith(MessageOrder)
+        return if (newest != null && all.size > newest) all.takeLast(newest) else all
+    }
+
+    private fun querySms(threadId: Long, newest: Int? = null): List<Message> = resolver.queryList(
         uri = Sms.CONTENT_URI,
         projection = arrayOf(
             SmsColumns.ID,
@@ -299,7 +345,7 @@ internal class ProviderMessagesRepository(
         ),
         selection = "${SmsColumns.THREAD_ID} = ?",
         selectionArgs = arrayOf(threadId.toString()),
-        sortOrder = "${SmsColumns.DATE} ASC",
+        sortOrder = if (newest != null) "${SmsColumns.DATE} DESC LIMIT $newest" else "${SmsColumns.DATE} ASC",
     ) { c ->
         val type = c.int(SmsColumns.TYPE)
         Message(
@@ -329,7 +375,7 @@ internal class ProviderMessagesRepository(
         val status: Int,
     )
 
-    private fun queryMms(threadId: Long): List<Message> {
+    private fun queryMms(threadId: Long, newest: Int? = null): List<Message> {
         val rows = resolver.queryList(
             uri = Mms.CONTENT_URI,
             projection = arrayOf(
@@ -346,6 +392,7 @@ internal class ProviderMessagesRepository(
             ),
             selection = "${MmsColumns.THREAD_ID} = ?",
             selectionArgs = arrayOf(threadId.toString()),
+            sortOrder = newest?.let { "${MmsColumns.DATE} DESC LIMIT $it" },
         ) { c ->
             MmsRow(
                 id = c.long(MmsColumns.ID),
@@ -483,5 +530,11 @@ internal class ProviderMessagesRepository(
     private companion object {
         /** Stays well below SQLite's bound-parameter limit. */
         const val MAX_SQL_ARGS = 500
+
+        /** Threads sampled side by side; the provider serves a few binder calls at once well. */
+        const val SAMPLE_PARALLELISM = 4
+
+        /** Messages in the first, quick load of a long thread: a few screens' worth. */
+        const val FIRST_WINDOW = 60
     }
 }

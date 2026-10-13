@@ -301,12 +301,13 @@ fun ConversationScreen(
     val newestKey = entries?.firstOrNull()?.key
     var focusPending by rememberSaveable { mutableStateOf(focusKey != null) }
     var flashKey by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(newestKey) {
+    // A long thread arrives newest first, then with its history: a focus target may come later.
+    LaunchedEffect(newestKey, entries?.size) {
         val list = entries ?: return@LaunchedEffect
         if (focusPending) {
-            focusPending = false
             val index = list.indexOfFirst { it.key == focusKey }
             if (index >= 0) {
+                focusPending = false
                 // Bottom-anchored list: land a couple of rows above the bottom edge, not on it.
                 listState.scrollToItem((index + trailingRows - 2).coerceAtLeast(0))
                 flashKey = focusKey

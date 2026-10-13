@@ -1,9 +1,14 @@
 package com.essage.app
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.util.Log
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import com.essage.app.inbox.InboxSnapshot
+import com.essage.app.inbox.InboxSource
+import java.io.File
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -46,6 +51,30 @@ class EssageApp : Application() {
 
     /** Pins, archive, mutes, blocked senders, scheduled messages and backup. */
     val data: EssageData by lazy { EssageData.create(this) }
+
+    /**
+     * The inbox, kept for the whole process and saved between runs, so no screen waits for it
+     * after the first start. Started by the first screen (not by a receiver waking the process).
+     */
+    val inbox: InboxSource by lazy {
+        InboxSource(
+            repository = telephony.repository,
+            prefs = data.conversations,
+            spam = data.spam,
+            otpRules = data.otpRules,
+            hideCodes = settings.settings.map { it.otpHideFromInbox },
+            drafts = data.drafts,
+            scope = appScope,
+            snapshot = InboxSnapshot(File(noBackupFilesDir, "inbox.json")),
+            canRead = ::canReadMessages,
+            canReadContacts = { granted(Manifest.permission.READ_CONTACTS) },
+        )
+    }
+
+    /** Essage may read the message store (it is the SMS app, or was granted READ_SMS). */
+    fun canReadMessages(): Boolean = granted(Manifest.permission.READ_SMS)
+
+    private fun granted(permission: String): Boolean = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** Runs export / import outside any screen so leaving Settings doesn't cancel them. */
     val backup: BackupController by lazy { BackupController(data.backup, appScope) }

@@ -33,7 +33,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.essage.app.catalog.CatalogScreen
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
 import com.essage.app.inbox.ArchivedScreen
@@ -59,7 +58,6 @@ object Routes {
             "&title={title}&members={members}"
     const val NEW_MESSAGE = "new?draft={draft}&shared={shared}"
     const val SETTINGS = "settings"
-    const val CATALOG = "catalog"
     const val SEARCH = "search"
     const val ARCHIVED = "archived"
     const val BLOCKED = "settings/blocked"
@@ -299,7 +297,6 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     screen(Routes.SETTINGS) {
         SettingsScreen(
             onBack = { nav.popBackStack() },
-            onOpenCatalog = { nav.navigate(Routes.CATALOG) },
             onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
             onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
             onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
@@ -343,13 +340,6 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                     nav.navigate(Routes.conversation(threadId, addresses))
                 }
             },
-        )
-    }
-    screen(Routes.CATALOG) {
-        val settings by app.settings.settings.collectAsStateWithLifecycle()
-        CatalogScreen(
-            themeMode = settings.themeMode,
-            onThemeModeChange = { mode -> app.settings.update { it.copy(themeMode = mode) } },
         )
     }
 }

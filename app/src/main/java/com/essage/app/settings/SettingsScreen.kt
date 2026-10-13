@@ -54,7 +54,6 @@ import com.essage.core.telephony.SimCard
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onOpenCatalog: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenScheduled: () -> Unit,
     /** Opens the spam filter lists; the row stays hidden until this is wired up. */
@@ -93,7 +92,6 @@ fun SettingsScreen(
         version = version,
         onUpdate = store::update,
         onBack = onBack,
-        onOpenCatalog = onOpenCatalog,
         onOpenBlocked = onOpenBlocked,
         onOpenScheduled = onOpenScheduled,
         onOpenSpamFilters = onOpenSpamFilters,
@@ -123,7 +121,6 @@ internal fun SettingsContent(
     version: String,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
     onBack: () -> Unit,
-    onOpenCatalog: () -> Unit,
     onOpenBlocked: () -> Unit,
     onOpenScheduled: () -> Unit,
     onAllowOverlay: () -> Unit,
@@ -398,27 +395,17 @@ internal fun SettingsContent(
                 }
             }
         }
-        item(key = "about") {
-            Section("About", stagger, 7) {
-                GroupCard {
-                    CardRow(
-                        title = "Design system",
-                        subtitle = "Every color, type style and component",
-                        leading = { IconTile(GlyphType.Sparkle, hue = 0.85f) },
-                        trailing = { Chevron() },
-                        onClick = onOpenCatalog,
-                    )
-                }
-                Text(
-                    text = "Essage $version",
-                    style = EssageTheme.typography.caption,
-                    color = EssageTheme.colors.contentMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = spacing.l),
-                )
-            }
+        item(key = "version") {
+            Text(
+                text = "Essage $version",
+                style = EssageTheme.typography.caption,
+                color = EssageTheme.colors.contentMuted,
+                textAlign = TextAlign.Center,
+                modifier = with(stagger) { Modifier.enter("version", 7) }
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.gutter)
+                    .padding(top = spacing.l),
+            )
         }
     }
 }
@@ -494,8 +481,6 @@ internal fun textSizeLabel(step: TextSize): String = when (step) {
     TextSize.Small -> "Small"
     TextSize.Default -> "Default"
     TextSize.Large -> "Large"
-    TextSize.Larger -> "Larger"
-    TextSize.Largest -> "Largest"
 }
 
 internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {

@@ -26,12 +26,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +79,7 @@ import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** How long a swiped-away thread can still be brought back. */
@@ -89,11 +91,10 @@ internal fun inboxViewModel(): InboxViewModel {
     val app = LocalContext.current.essageApp
     return viewModel {
         InboxViewModel(
+            source = app.inbox,
             repository = app.telephony.repository,
             prefs = app.data.conversations,
             spam = app.data.spam,
-            otpRules = app.data.otpRules,
-            hideCodes = app.settings.settings.map { it.otpHideFromInbox },
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::onThreadDeleted,
             drafts = app.data.drafts,
@@ -312,16 +313,37 @@ internal fun InboxContent(
         InboxRows.merge(if (agentsOnly) emptyList() else state.items, shownAgents)
     }
     // Threads present on the first load glide in one after another; anything later just appears.
+    // Only once per process: coming back to the inbox shows it as it was, with nothing to wait for.
+    val intro = remember { !InboxIntro.played }
     val introKeys = remember(state.loading) {
-        if (state.loading) emptyMap() else (state.pinned + state.items).take(EssageMotion.STAGGER_LIMIT).mapIndexed { i, it -> it.threadId to i }.toMap()
+        if (state.loading || !intro) emptyMap() else (state.pinned + state.items).take(EssageMotion.STAGGER_LIMIT).mapIndexed { i, it -> it.threadId to i }.toMap()
     }
-    val played = remember { HashSet<Long>() }
+    LaunchedEffect(state.loading) { if (!state.loading) InboxIntro.played = true }
+    val played = remember { HashSet<Long>().apply { if (!intro) addAll(listOf(TITLE_KEY, SEARCH_KEY, FILTERS_KEY)) } }
     val entranceIndex: (InboxItem, Int) -> Int? = { item, _ ->
         introKeys[item.threadId]?.takeIf { played.add(item.threadId) }?.plus(HEADER_STAGGER)
     }
     val statusBars = WindowInsets.statusBars.asPaddingValues()
     val navBars = WindowInsets.navigationBars.asPaddingValues()
     val topInset = statusBars.calculateTopPadding() + 60.dp
+    // Only the row being opened carries shared elements; it gets them one frame before leaving.
+    var opening by rememberSaveable { mutableStateOf<Long?>(null) }
+    val openScope = rememberCoroutineScope()
+    val pendingOpen = remember { arrayOfNulls<Job>(1) }
+    val openRow: (InboxItem) -> Unit = open@{ item ->
+        // A second tap while the first is on its way opens nothing more.
+        if (pendingOpen[0]?.isActive == true) return@open
+        val ready = opening == item.threadId
+        opening = item.threadId
+        pendingOpen[0] = openScope.launch {
+            if (!ready) {
+                withFrameNanos { }
+                withFrameNanos { }
+            }
+            onOpenConversation(item.conversation)
+        }
+    }
+    val sharedRow: (InboxItem) -> Boolean = { it.threadId == opening }
 
     Box(
         Modifier
@@ -415,12 +437,13 @@ internal fun InboxContent(
                             items = pinned,
                             now = state.now,
                             reduced = reduced,
-                            onOpen = { onOpenConversation(it.conversation) },
+                            onOpen = openRow,
                             onLongPress = onLongPress,
                             startAction = rowStart,
                             endAction = rowEnd,
                             grouped = true,
                             entranceIndex = entranceIndex,
+                            shared = sharedRow,
                         )
                         if (rows.isNotEmpty()) listLabel("label-inbox", "Recent")
                     } else if (rows.isNotEmpty()) {
@@ -455,11 +478,12 @@ internal fun InboxContent(
                                 items = run.items,
                                 now = state.now,
                                 reduced = reduced,
-                                onOpen = { onOpenConversation(it.conversation) },
+                                onOpen = openRow,
                                 onLongPress = onLongPress,
                                 startAction = rowStart,
                                 endAction = rowEnd,
                                 entranceIndex = entranceIndex,
+                                shared = sharedRow,
                             )
                             is InboxRows.Run.Agent -> item(key = "agent-${run.thread.agent.id}", contentType = "agent") {
                                 Box(
@@ -521,6 +545,11 @@ internal fun InboxContent(
             }
         }
     }
+}
+
+/** Whether the inbox's first-load entrance has played in this process. */
+internal object InboxIntro {
+    @Volatile var played = false
 }
 
 private const val TITLE = "Messages"

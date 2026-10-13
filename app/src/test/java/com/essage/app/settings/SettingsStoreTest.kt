@@ -27,10 +27,10 @@ class SettingsStoreTest {
 
     @Test
     fun themeAndTextSizeSurviveANewStore() {
-        SettingsStore(context).update { it.copy(themeMode = ThemeMode.Dark, textSize = TextSize.Largest) }
+        SettingsStore(context).update { it.copy(themeMode = ThemeMode.Dark, textSize = TextSize.Large) }
         val reread = SettingsStore(context).current
         assertEquals(ThemeMode.Dark, reread.themeMode)
-        assertEquals(TextSize.Largest, reread.textSize)
+        assertEquals(TextSize.Large, reread.textSize)
     }
 
     @Test
@@ -50,7 +50,7 @@ class SettingsStoreTest {
 
     @Test
     fun stepsScaleAsSpecified() {
-        assertEquals(listOf(0.9f, 1.0f, 1.15f, 1.3f, 1.5f), TextSize.entries.map { it.scale })
+        assertEquals(listOf(0.9f, 1.0f, 1.15f), TextSize.entries.map { it.scale })
         assertTrue(TextSize.entries.zipWithNext().all { (a, b) -> a.scale < b.scale })
     }
 
@@ -58,5 +58,11 @@ class SettingsStoreTest {
     fun stepsAreFoundByName() {
         TextSize.entries.forEach { assertEquals(it, TextSize.fromName(it.name)) }
         assertEquals(TextSize.Default, TextSize.fromName(null))
+    }
+
+    @Test
+    fun retiredStepsBecomeLarge() {
+        assertEquals(TextSize.Large, TextSize.fromName("Larger"))
+        assertEquals(TextSize.Large, TextSize.fromName("Largest"))
     }
 }

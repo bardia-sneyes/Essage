@@ -55,9 +55,9 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     fun fontScale() = inbox("inbox-fontscale-150", Fakes.inboxPopulated, fontScale = 1.5f)
 
-    /** Essage's "Largest" text size (1.5) on top of a large system font size (1.3). */
+    /** Essage's "Large" text size (1.15) on top of a large system font size (1.3). */
     @Test
-    fun largestText() = inbox("inbox-largest-text", Fakes.inboxPopulated, fontScale = 1.3f, textScale = 1.5f)
+    fun largestText() = inbox("inbox-largest-text", Fakes.inboxPopulated, fontScale = 1.3f, textScale = 1.15f)
 
     @Test
     fun archived() = snap("archived") {

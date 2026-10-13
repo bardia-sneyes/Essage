@@ -43,12 +43,17 @@ fun EssageRoot(
 
     LifecycleResumeEffect(Unit) {
         isDefault = role.isDefault()
+        // Back from the role or permission dialogs (or Settings): the inbox may read more now.
+        app.inbox.refresh()
         onPauseOrDispose { }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { /* Each feature re-checks its own permission when used. */ }
+    ) {
+        // Each feature re-checks its own permission when used; the inbox looks up names again.
+        app.inbox.refresh()
+    }
 
     val roleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),

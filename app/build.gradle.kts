@@ -42,6 +42,16 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // A release build (R8, not debuggable, baseline profile) that installs over the debug app:
+        // same package and key, so it is how the app should be judged for speed on a phone.
+        // Debuggable builds run Compose several times slower.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
@@ -79,6 +89,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.process)
+    // Installs the baseline profile (ours and the libraries') on sideloaded builds too; Compose
+    // brings it in already, this keeps it if that ever changes.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)

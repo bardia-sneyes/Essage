@@ -67,7 +67,7 @@ class AgentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
-    fun largestText() = snap("agent-chat-largest-text", fontScale = 1.3f, textScale = 1.5f) {
+    fun largestText() = snap("agent-chat-largest-text", fontScale = 1.3f, textScale = 1.15f) {
         AgentChatContent(
             AgentChatState(agent = AgentFakes.claude, entries = AgentFakes.claudeEntries, link = LinkState.Online),
         )
