@@ -23,7 +23,10 @@ import com.essage.core.agents.AgentHub
 import com.essage.core.agents.AgentMessage
 import com.essage.core.agents.AgentStore
 import com.essage.core.agents.KeystoreSecretBox
+import com.essage.app.cleanup.MessageCleanup
 import com.essage.app.otp.CodeCleanup
+import com.essage.app.settings.CodeAutoDelete
+import com.essage.app.settings.OldMessagesAutoDelete
 import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
@@ -115,6 +118,7 @@ class EssageApp : Application() {
                 override fun onStart(owner: LifecycleOwner) {
                     lock.onForeground()
                     inForeground = true
+                    sweepSpam()
                     syncAgentListening()
                     appScope.launch { syncAgentService() }
                 }
@@ -138,10 +142,11 @@ class EssageApp : Application() {
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
-        // Auto-delete old codes: re-arm the alarm and sweep once at start and whenever the setting changes.
+        // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and
+        // whenever either setting changes.
         appScope.launch {
-            settings.settings.map { it.otpAutoDelete }.distinctUntilChanged().collect { setting ->
-                CodeCleanup.schedule(this@EssageApp, setting)
+            settings.settings.map { it.otpAutoDelete to it.oldMessagesAutoDelete }.distinctUntilChanged().collect { (codes, old) ->
+                CodeCleanup.schedule(this@EssageApp, enabled = codes != CodeAutoDelete.Off || old != OldMessagesAutoDelete.Off)
                 try {
                     CodeCleanup.run(this@EssageApp)
                 } catch (e: Exception) {
@@ -149,11 +154,27 @@ class EssageApp : Application() {
                 }
             }
         }
+        // A new "Delete spam" age applies at once (the sweep also runs each time Essage opens).
+        appScope.launch {
+            settings.settings.map { it.spamAutoDelete }.distinctUntilChanged().collect { if (inForeground) sweepSpam() }
+        }
         // Keep the telephony layer's options in step with the user's settings.
         appScope.launch {
             settings.settings.collect { current ->
                 telephony.options.deliveryReports = current.deliveryReports
                 telephony.options.autoDownloadMms = current.autoDownloadMms
+            }
+        }
+    }
+
+    /** Deletes old spam, on screen only: it needs the sorted inbox, which a receiver never starts. */
+    private fun sweepSpam() {
+        appScope.launch {
+            try {
+                MessageCleanup.deleteSpam(this@EssageApp)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w("EssageApp", "Spam cleanup failed", e)
             }
         }
     }

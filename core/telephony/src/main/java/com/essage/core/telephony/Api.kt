@@ -164,6 +164,19 @@ interface MessagesRepository {
     suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int = 500): List<Message> = emptyList()
 
     /**
+     * Deletes every SMS and MMS dated before [beforeMillis] (drafts and locked messages stay).
+     * [onlyThreads] limits it to those threads (an empty list deletes nothing); [keepThreads],
+     * [keepSms] and [keepMms] (message ids) are left alone. Returns how many messages went.
+     */
+    suspend fun deleteBefore(
+        beforeMillis: Long,
+        onlyThreads: Collection<Long>? = null,
+        keepThreads: Collection<Long> = emptyList(),
+        keepSms: Collection<Long> = emptyList(),
+        keepMms: Collection<Long> = emptyList(),
+    ): Int = 0
+
+    /**
      * The newest [limit] incoming SMS bodies of a thread (newest first) and whether the user
      * sent anything in it. One small provider query each; runs on IO.
      */
