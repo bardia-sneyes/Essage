@@ -149,6 +149,9 @@ interface MessagesRepository {
     /** Flags the newest incoming message of a thread as unread again. */
     suspend fun markThreadUnread(threadId: Long) {}
 
+    /** Marks every message in every thread read and seen ("Mark all read"). */
+    suspend fun markAllRead() {}
+
     /**
      * Received texts (SMS only) dated before [beforeMillis], oldest first, at most [limit].
      * For housekeeping such as deleting old one-time codes. Runs on IO.

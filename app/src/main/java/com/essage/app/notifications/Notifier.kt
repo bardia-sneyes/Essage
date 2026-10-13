@@ -172,6 +172,18 @@ class Notifier(private val context: Context) {
         cancelWaitingMms(threadId, active)
     }
 
+    /**
+     * "Mark all read": every thread notification goes, bubbled ones aside (see [cancelThread]).
+     * Code cards stay until they time out, since the code may still be needed.
+     */
+    fun cancelAllThreads() {
+        val active = activeNotifications()
+        active.filter { it.tag == TAG_THREAD && it.notification.flags and Notification.FLAG_BUBBLE == 0 }
+            .forEach { manager.cancel(TAG_THREAD, it.id) }
+        active.filter { it.tag?.startsWith(ConversationIds.PENDING_MMS_TAG_PREFIX) == true }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
     /** A thread was deleted: its notifications, bubble, shortcut and own channel all go. */
     fun onThreadDeleted(threadId: Long) {
         manager.cancel(TAG_THREAD, threadId.toInt())

@@ -8,7 +8,7 @@ package com.essage.app.notifications
 object ConversationIds {
     private const val SHORTCUT_PREFIX = "thread_"
     private const val CHANNEL_PREFIX = "conversation_"
-    private const val PENDING_MMS_PREFIX = "mms_pending:"
+    const val PENDING_MMS_TAG_PREFIX = "mms_pending:"
 
     /** Shortcut id, also the LocusId and the channel's conversation id. */
     fun shortcutId(threadId: Long): String = "$SHORTCUT_PREFIX$threadId"
@@ -29,7 +29,7 @@ object ConversationIds {
         id.takeIf { it.startsWith(CHANNEL_PREFIX) }?.removePrefix(CHANNEL_PREFIX)?.toLongOrNull()?.takeIf { it >= 0 }
 
     /** Notification tag of "picture message waiting" notices in one thread (id = the MMS row). */
-    fun pendingMmsTag(threadId: Long): String = "$PENDING_MMS_PREFIX$threadId"
+    fun pendingMmsTag(threadId: Long): String = "$PENDING_MMS_TAG_PREFIX$threadId"
 
     /**
      * Data URI of a thread's bubble activity. Distinct per thread so documentLaunchMode="always"

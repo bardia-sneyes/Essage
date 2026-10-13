@@ -1,5 +1,10 @@
 package com.essage.app.inbox
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -97,6 +102,7 @@ internal fun inboxViewModel(): InboxViewModel {
             spam = app.data.spam,
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::onThreadDeleted,
+            onAllRead = app.notifier::cancelAllThreads,
             drafts = app.data.drafts,
         )
     }
@@ -195,6 +201,20 @@ fun InboxScreen(
         onLongPress = { menuFor = it },
         onArchive = actions.archive,
         onDelete = actions.delete,
+        onMarkAllRead = {
+            val count = (state.pinned + state.items).count { it.conversation.unreadCount > 0 } +
+                state.archived.count { it.conversation.unreadCount > 0 }
+            viewModel.markAllRead()
+            val unreadAgents = agents.filter { it.unread > 0 }
+            if (unreadAgents.isNotEmpty()) {
+                app.appScope.launch(Dispatchers.IO) { unreadAgents.forEach { app.agentStore.markRead(it.agent.id) } }
+                unreadAgents.forEach { app.agentNotifier.cancelChat(it.agent.id) }
+            }
+            val total = count + unreadAgents.size
+            scope.launch {
+                snackbar.show(if (total == 1) "1 conversation marked read" else "$total conversations marked read")
+            }
+        },
         agents = agents,
         agentsOnly = agentsOnly && agents.isNotEmpty(),
         onOpenAgent = onOpenAgent,
@@ -279,6 +299,8 @@ internal fun InboxContent(
     onLongPress: (InboxItem) -> Unit,
     onArchive: (InboxItem) -> Unit,
     onDelete: (InboxItem) -> Unit,
+    /** The top bar's "Mark all read", offered while anything is unread. */
+    onMarkAllRead: () -> Unit = {},
     /** Your agents, mixed into the list by their latest message like any conversation. */
     agents: List<AgentThread> = emptyList(),
     /** The Agents chip is on: only agents show. */
@@ -308,7 +330,11 @@ internal fun InboxContent(
     }
     val pinned = if (agentsOnly) emptyList() else state.pinned
     // Agents sit among the threads by time; under any chip but All and Agents they stay out.
-    val shownAgents = if (agentsOnly || filter == InboxFilter.All) agents else emptyList()
+    val shownAgents = when {
+        agentsOnly || filter == InboxFilter.All -> agents
+        filter == InboxFilter.Unread -> agents.filter { it.unread > 0 }
+        else -> emptyList()
+    }
     val rows = remember(state.items, shownAgents, agentsOnly) {
         InboxRows.merge(if (agentsOnly) emptyList() else state.items, shownAgents)
     }
@@ -452,9 +478,13 @@ internal fun InboxContent(
                     if (pinned.isEmpty() && rows.isEmpty()) {
                         item(key = "empty", contentType = "empty") {
                             EmptyState(
-                                title = if (filter == InboxFilter.All) "No messages yet" else "No ${filter.label.lowercase()} threads",
-                                detail = "Texts you send and receive land here",
-                                glyph = GlyphType.Compose,
+                                title = when (filter) {
+                                    InboxFilter.All -> "No messages yet"
+                                    InboxFilter.Unread -> "All caught up"
+                                    else -> "No ${filter.label.lowercase()} threads"
+                                },
+                                detail = if (filter == InboxFilter.Unread) "Nothing waits to be read" else "Texts you send and receive land here",
+                                glyph = if (filter == InboxFilter.Unread) GlyphType.Check else GlyphType.Compose,
                                 action = if (filter == InboxFilter.All) {
                                     {
                                         EssageButton(
@@ -522,6 +552,13 @@ internal fun InboxContent(
             collapse = { if (state.loading) 0f else collapse },
             backdrop = backdrop,
             actions = {
+                AnimatedVisibility(
+                    visible = unread > 0 && !state.loading,
+                    enter = fadeIn(EssageMotion.snappy()) + scaleIn(EssageMotion.bouncy(), initialScale = 0.6f),
+                    exit = fadeOut(EssageMotion.snappy()) + scaleOut(EssageMotion.snappy(), targetScale = 0.6f),
+                ) {
+                    GlyphButton(type = GlyphType.Read, label = "Mark all read", onClick = onMarkAllRead)
+                }
                 GlyphButton(type = GlyphType.Settings, label = "Settings", onClick = onOpenSettings)
             },
         )
