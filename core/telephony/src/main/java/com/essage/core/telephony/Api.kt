@@ -28,8 +28,13 @@ data class Conversation(
     val snippet: String,
     val dateMillis: Long,
     val unreadCount: Int,
+    /** A name the user gave the conversation (a group); null shows the members' names. */
+    val customTitle: String? = null,
 ) {
-    val title: String get() = recipients.joinToString(", ") { it.label }
+    val title: String get() = customTitle ?: membersTitle
+
+    /** The members' names, whatever the conversation is called. */
+    val membersTitle: String get() = recipients.joinToString(", ") { it.label }
 
     /** More than one other person: replies go out as one group MMS. */
     val isGroup: Boolean get() = recipients.size > 1

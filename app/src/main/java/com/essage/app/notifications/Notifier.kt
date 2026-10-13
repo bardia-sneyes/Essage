@@ -52,15 +52,21 @@ class Notifier(private val context: Context) {
             PackageManager.PERMISSION_GRANTED
     }
 
-    /** Adds [sms] to its thread's MessagingStyle notification, creating it if needed. */
-    fun showMessage(sms: IncomingSms, sender: Recipient) {
+    /**
+     * Adds [sms] to its thread's MessagingStyle notification, creating it if needed. [groupName]
+     * is the name the user gave the conversation; it titles the notification instead of the sender.
+     */
+    fun showMessage(sms: IncomingSms, sender: Recipient, groupName: String? = null) {
         val icon = ConversationAvatar.icon(context, sender.label)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
         style.addMessage(previewText(sms), sms.dateMillis, person)
+        if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
+        val title = groupName ?: sender.label
+        val titleIcon = if (groupName != null) ConversationAvatar.icon(context, groupName) else icon
         // A new message is one of the two moments the shortcut is refreshed (rate limits).
-        conversations.publish(sms.threadId, sender.label, sms.address, icon)
-        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, sender.label, style, alert = true, icon = icon))
+        conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, titleIcon)
+        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, title, style, alert = true, icon = titleIcon))
     }
 
     /** After the user sent something in [threadId]: refresh its shortcut so it ranks as recent. */

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.app.attachments.LocationPart
 import com.essage.app.search.SearchText
+import com.essage.app.util.Links
 import com.essage.app.util.TimeFormat
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
@@ -351,8 +352,6 @@ private fun bubbleShape(outgoing: Boolean, startsRun: Boolean, endsRun: Boolean)
     }
 }
 
-private val urlPattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+""")
-private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
 
 private fun annotate(
     text: String,
@@ -368,13 +367,9 @@ private fun annotate(
     }
     val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
     val linked = ArrayList<IntRange>()
-    urlPattern.findAll(text).forEach { match ->
-        val raw = match.value.trimEnd { it in TRAILING_PUNCTUATION }
-        if (raw.isEmpty()) return@forEach
-        val url = if (raw.startsWith("www.", ignoreCase = true)) "https://$raw" else raw
-        val start = match.range.first
-        addLink(LinkAnnotation.Url(url, linkStyle), start, start + raw.length)
-        linked += start until start + raw.length
+    Links.find(text).forEach { link ->
+        addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
+        linked += link.start until link.end
     }
     // What the extractor found beyond plain URLs: bare domains, e-mail addresses, phone numbers.
     extractions.forEach { found ->

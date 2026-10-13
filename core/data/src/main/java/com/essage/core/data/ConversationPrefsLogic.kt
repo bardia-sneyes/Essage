@@ -12,10 +12,12 @@ internal data class PrefEntry(
     val mutedUntilMillis: Long? = null,
     /** Since when no thread matches this entry; null while matched. */
     val orphanedAtMillis: Long? = null,
+    /** The name the user gave the conversation (groups); null keeps the members' names. */
+    val name: String? = null,
 ) {
-    val isEmpty: Boolean get() = pinnedAtMillis == null && archivedAtMillis == null && mutedUntilMillis == null
+    val isEmpty: Boolean get() = pinnedAtMillis == null && archivedAtMillis == null && mutedUntilMillis == null && name == null
 
-    fun toFlags() = ConversationFlags(threadId, participantKey, pinnedAtMillis, archivedAtMillis, mutedUntilMillis)
+    fun toFlags() = ConversationFlags(threadId, participantKey, pinnedAtMillis, archivedAtMillis, mutedUntilMillis, name)
 }
 
 /** What [ConversationPrefsLogic.reconcile] needs to know about a live thread. */
@@ -76,6 +78,10 @@ internal object ConversationPrefsLogic {
     fun unmute(entries: List<PrefEntry>, threadId: Long) =
         update(entries, threadId, null) { it.copy(mutedUntilMillis = null) }
 
+    /** A blank [name] clears it. */
+    fun rename(entries: List<PrefEntry>, threadId: Long, key: String, name: String?) =
+        update(entries, threadId, key) { it.copy(name = name?.trim()?.takeIf { n -> n.isNotEmpty() }) }
+
     fun forget(entries: List<PrefEntry>, threadId: Long) = entries.filterNot { it.threadId == threadId }
 
     /** See [ConversationPrefs.reconcile]. */
@@ -126,7 +132,8 @@ internal object ConversationPrefsLogic {
         val archived = ArrayList<ConversationItem>()
         for (conversation in conversations) {
             val flags = byId[conversation.threadId]?.toFlags()
-            val item = ConversationItem(conversation, flags, flags?.isMuted(now) == true)
+            val named = flags?.name?.let { conversation.copy(customTitle = it) } ?: conversation
+            val item = ConversationItem(named, flags, flags?.isMuted(now) == true)
             when {
                 flags?.isPinned == true -> pinned += item
                 flags?.isArchived == true -> archived += item
@@ -153,6 +160,7 @@ internal object ConversationPrefsLogic {
         pinnedAtMillis = listOfNotNull(a.pinnedAtMillis, b.pinnedAtMillis).minOrNull(),
         archivedAtMillis = listOfNotNull(a.archivedAtMillis, b.archivedAtMillis).maxOrNull(),
         mutedUntilMillis = listOfNotNull(a.mutedUntilMillis, b.mutedUntilMillis).maxOrNull(),
+        name = a.name ?: b.name,
     ).let { if (it.pinnedAtMillis != null) it.copy(archivedAtMillis = null) else it }
 
     private fun clearExpiredMute(entry: PrefEntry, now: Long): PrefEntry {

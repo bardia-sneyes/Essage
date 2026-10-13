@@ -55,6 +55,7 @@ class InboxSnapshot(private val file: File) {
                     .put("d", c.dateMillis)
                     .put("s", c.snippet)
                     .put("u", c.unreadCount)
+                    .putOpt("nm", c.customTitle)
                     .put(
                         "r",
                         JSONArray().also { people ->
@@ -86,6 +87,7 @@ class InboxSnapshot(private val file: File) {
                 snippet = o.getString("s"),
                 dateMillis = o.getLong("d"),
                 unreadCount = o.getInt("u"),
+                customTitle = o.optStringOrNull("nm"),
             ),
             code = o.optStringOrNull("c"),
             category = MessageCategory.entries.firstOrNull { it.name == o.optString("k") } ?: MessageCategory.Personal,

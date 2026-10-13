@@ -79,6 +79,15 @@ internal class SqlConversationPrefs(
 
     override suspend fun unmute(threadId: Long) = modify { ConversationPrefsLogic.unmute(it, threadId) }
 
+    override suspend fun rename(threadId: Long, addresses: List<String>, name: String?) = modify {
+        ConversationPrefsLogic.rename(it, threadId, ParticipantKey.of(addresses), name)
+    }
+
+    override fun nameOf(threadId: Long): String? {
+        ensureLoaded()
+        return state.value.firstOrNull { it.threadId == threadId }?.name
+    }
+
     override suspend fun forget(threadId: Long) = modify { ConversationPrefsLogic.forget(it, threadId) }
 
     override fun isMuted(threadId: Long, address: String?, nowMillis: Long): Boolean {
@@ -137,6 +146,7 @@ internal class SqlConversationPrefs(
                         archivedAtMillis = c.longOrNull(DataDatabase.Prefs.ARCHIVED_AT),
                         mutedUntilMillis = c.longOrNull(DataDatabase.Prefs.MUTED_UNTIL),
                         orphanedAtMillis = c.longOrNull(DataDatabase.Prefs.ORPHANED_AT),
+                        name = c.stringOrNull(DataDatabase.Prefs.NAME),
                     ),
                 )
             }
@@ -154,6 +164,7 @@ internal class SqlConversationPrefs(
                     putOrNull(DataDatabase.Prefs.ARCHIVED_AT, e.archivedAtMillis)
                     putOrNull(DataDatabase.Prefs.MUTED_UNTIL, e.mutedUntilMillis)
                     putOrNull(DataDatabase.Prefs.ORPHANED_AT, e.orphanedAtMillis)
+                    if (e.name == null) putNull(DataDatabase.Prefs.NAME) else put(DataDatabase.Prefs.NAME, e.name)
                 }
                 insertOrThrow(DataDatabase.Prefs.TABLE, null, values)
             }

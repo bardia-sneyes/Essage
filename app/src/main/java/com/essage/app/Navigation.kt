@@ -35,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
+import com.essage.app.details.ConversationDetailsScreen
 import com.essage.app.inbox.ArchivedScreen
 import com.essage.app.inbox.InboxScreen
 import com.essage.app.search.SearchScreen
@@ -67,6 +68,16 @@ object Routes {
     const val AGENT = "agent/{agentId}"
     const val AGENTS = "settings/agents"
     const val AGENT_EDIT = "settings/agents/edit?id={id}"
+    const val DETAILS = "details/{threadId}?title={title}&members={members}"
+
+    fun details(threadId: Long, title: String? = null, members: Int = 0): String = buildString {
+        append("details/").append(threadId)
+        val query = listOfNotNull(
+            title?.let { "title=" + Uri.encode(it) },
+            "members=$members".takeIf { members > 0 },
+        )
+        if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
+    }
 
     fun agent(id: Long) = "agent/$id"
 
@@ -262,6 +273,43 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 // Always replace what was parked before, like a share from another app.
                 PendingShare.put(attachments)
                 nav.navigate(Routes.newMessage(text.ifEmpty { null }, shared = attachments.isNotEmpty()))
+            },
+            onOpenDetails = { threadId, title, members ->
+                nav.navigate(Routes.details(threadId, title, members)) { launchSingleTop = true }
+            },
+        )
+    }
+    screen(
+        route = Routes.DETAILS,
+        arguments = listOf(
+            navArgument("threadId") { type = NavType.LongType },
+            optionalString("title"),
+            navArgument("members") {
+                type = NavType.IntType
+                defaultValue = 0
+            },
+        ),
+    ) { entry ->
+        val args = entry.arguments
+        val scope = rememberCoroutineScope()
+        ConversationDetailsScreen(
+            threadId = args?.getLong("threadId") ?: -1L,
+            titleHint = args?.getString("title"),
+            membersHint = args?.getInt("members") ?: 0,
+            onBack = { nav.popBackStack() },
+            onMessage = { address ->
+                scope.launch {
+                    val threadId = try {
+                        app.telephony.repository.threadIdFor(listOf(address))
+                    } catch (e: Exception) {
+                        Log.w("Navigation", "No thread for a group member", e)
+                        return@launch
+                    }
+                    nav.navigate(Routes.conversation(threadId, listOf(address)))
+                }
+            },
+            onDeleted = {
+                if (!nav.popBackStack(Routes.INBOX, inclusive = false)) nav.navigate(Routes.INBOX)
             },
         )
     }

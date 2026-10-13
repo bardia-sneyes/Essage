@@ -16,7 +16,7 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *   "format": "essage-backup", "version": 1, "createdAt": <millis>, "includesAttachments": <bool>,
  *   "counts": { "sms": <n>, "mms": <n> },
  *   "prefs": {
- *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil" } ],
+ *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil", "name" } ],
  *     "blocked": [ "<address>" ],
  *     "spam": { "words": [ "<phrase>" ], "removedDefaults": [ "<phrase>" ],
  *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] }
@@ -52,6 +52,7 @@ internal data class PrefRecord(
     val pinnedAtMillis: Long?,
     val archivedAtMillis: Long?,
     val mutedUntilMillis: Long?,
+    val name: String? = null,
 )
 
 internal data class SpamSenderRecord(val pattern: String, val isPrefix: Boolean)
@@ -151,6 +152,7 @@ internal class BackupWriter(private val json: JsonWriter) {
             json.optional("pinnedAt", p.pinnedAtMillis)
             json.optional("archivedAt", p.archivedAtMillis)
             json.optional("mutedUntil", p.mutedUntilMillis)
+            p.name?.let { json.name("name").value(it) }
             json.endObject()
         }
         json.endArray()
@@ -369,6 +371,7 @@ internal class BackupReader(private val json: JsonReader) {
                         var pinned: Long? = null
                         var archived: Long? = null
                         var muted: Long? = null
+                        var name: String? = null
                         json.beginObject()
                         while (json.hasNext()) {
                             when (json.nextName()) {
@@ -376,11 +379,12 @@ internal class BackupReader(private val json: JsonReader) {
                                 "pinnedAt" -> pinned = nullableLong()
                                 "archivedAt" -> archived = nullableLong()
                                 "mutedUntil" -> muted = nullableLong()
+                                "name" -> name = nullableString()
                                 else -> json.skipValue()
                             }
                         }
                         json.endObject()
-                        conversations += PrefRecord(key, pinned, archived, muted)
+                        conversations += PrefRecord(key, pinned, archived, muted, name)
                     }
                     json.endArray()
                 }

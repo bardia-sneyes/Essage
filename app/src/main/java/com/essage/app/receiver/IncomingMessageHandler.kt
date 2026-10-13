@@ -45,7 +45,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         val muted = isMuted(sms)
 
         if (code == null) {
-            if (!onScreen && !muted) app.notifier.showMessage(sms, sender)
+            if (!onScreen && !muted) app.notifier.showMessage(sms, sender, groupName(sms.threadId))
             return
         }
 
@@ -92,6 +92,13 @@ class IncomingMessageHandler(private val app: EssageApp) {
     }
 
     private fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)
+
+    private fun groupName(threadId: Long): String? = try {
+        app.data.conversations.nameOf(threadId)
+    } catch (e: Exception) {
+        Log.w(TAG, "Name lookup failed", e)
+        null
+    }
 
     private fun isMuted(threadId: Long, address: String): Boolean = try {
         app.data.conversations.isMuted(threadId, address)

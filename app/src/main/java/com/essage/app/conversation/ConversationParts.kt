@@ -194,8 +194,13 @@ internal fun ConversationMenu(
     onNotifications: (() -> Unit)? = null,
     /** Opens the system's bubble setting for this conversation; null hides it (e.g. inside a bubble). */
     onBubble: (() -> Unit)? = null,
+    /** Opens the conversation's details screen. */
+    onDetails: (() -> Unit)? = null,
 ) {
     EssageDialog(title = "Conversation", onDismiss = onDismiss) {
+        if (onDetails != null) {
+            EssageButton(text = "Details", style = EssageButtonStyle.Outline, onClick = onDetails)
+        }
         if (canBlock) {
             EssageButton(text = if (blocked) "Unblock" else "Block", style = EssageButtonStyle.Outline, onClick = onBlock)
             EssageButton(text = if (isSpam) "Not spam" else "Report spam", style = EssageButtonStyle.Outline, onClick = onSpam)

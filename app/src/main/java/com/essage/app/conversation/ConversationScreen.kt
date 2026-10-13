@@ -155,6 +155,8 @@ fun ConversationScreen(
     inBubble: Boolean = false,
     /** Opens the recipient picker with this text and media in the composer (Forward). */
     onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
+    /** Opens the conversation's details (people, shared media, settings); null hides the way in. */
+    onOpenDetails: ((threadId: Long, title: String, members: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -355,6 +357,12 @@ fun ConversationScreen(
             actions = ConversationActions(
                 onBack = onBack,
                 onOpenMenu = { showMenu = true },
+                onOpenDetails = onOpenDetails?.let { open ->
+                    {
+                        val current = viewModel.header.value
+                        open(threadId, current.title, current.addresses.size.takeIf { it > 0 } ?: membersHint)
+                    }
+                },
                 onUnblock = viewModel::unblock,
                 onAllowExact = {
                     val intent = viewModel.exactAlarmSettingsIntent()
@@ -459,6 +467,12 @@ fun ConversationScreen(
 
     if (showMenu) {
         ConversationMenu(
+            onDetails = onOpenDetails?.let { open ->
+                {
+                    showMenu = false
+                    open(threadId, header.title, header.addresses.size.takeIf { it > 0 } ?: membersHint)
+                }
+            },
             muted = mutedUntil != null,
             canBlock = header.addresses.size == 1,
             blocked = blocked,
@@ -640,6 +654,7 @@ internal data class ConversationViewState(
 internal class ConversationActions(
     val onBack: () -> Unit,
     val onOpenMenu: () -> Unit,
+    val onOpenDetails: (() -> Unit)? = null,
     val onUnblock: () -> Unit,
     val onAllowExact: () -> Unit,
     val onSendScheduledNow: (Long) -> Unit,
@@ -842,6 +857,8 @@ internal fun ConversationContent(
                         title = header.title.ifEmpty { "Conversation" },
                         subtitle = listOfNotNull(baseSubtitle, muteLabel).joinToString(" · ").ifEmpty { null },
                         onBack = actions.onBack,
+                        onTitleClick = actions.onOpenDetails,
+                        titleClickLabel = "Details",
                         background = Color.Transparent,
                         actions = {
                             GlyphButton(type = GlyphType.More, label = "Conversation options", onClick = actions.onOpenMenu)

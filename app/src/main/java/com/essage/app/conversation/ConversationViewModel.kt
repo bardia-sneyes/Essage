@@ -105,7 +105,13 @@ class ConversationViewModel(
             addresses = fallbackAddresses,
         ),
     )
-    val header: StateFlow<ConversationHeader> = _header.asStateFlow()
+    /** The thread's own header, under the name the user gave it (a group's name) when there is one. */
+    val header: StateFlow<ConversationHeader> = combine(
+        _header,
+        prefs.flags().map { it[threadId]?.name }.distinctUntilChanged().catch { emit(null) },
+    ) { header, name ->
+        if (name == null) header else header.copy(title = name, subtitle = header.recipients.joinToString(", ") { it.label }.ifEmpty { header.subtitle })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _header.value)
 
     private val messages: StateFlow<List<Message>?> = repository.messages(threadId)
         .catch { e ->

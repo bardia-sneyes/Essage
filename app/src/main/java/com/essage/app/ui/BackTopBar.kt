@@ -1,6 +1,10 @@
 package com.essage.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +41,9 @@ fun BackTopBar(
     leading: (@Composable () -> Unit)? = null,
     titleWrapper: @Composable (title: @Composable (Modifier) -> Unit) -> Unit = { it(Modifier) },
     background: Color = EssageTheme.colors.background,
+    /** Makes the avatar and title one target (e.g. open the conversation's details). */
+    onTitleClick: (() -> Unit)? = null,
+    titleClickLabel: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
@@ -50,29 +57,45 @@ fun BackTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphButton(type = GlyphType.Back, label = "Back", onClick = onBack)
-        leading?.invoke()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            titleWrapper { titleModifier ->
-                Text(
-                    text = title,
-                    style = EssageTheme.typography.title.copy(textDirection = TextDirection.ContentOrLtr),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = titleModifier.semantics { heading() },
-                )
-            }
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    // Usually a phone number: keep "+98 912 ..." in order under a right-to-left UI.
-                    style = EssageTheme.typography.caption.copy(
-                        fontSize = EssageTheme.typography.label.fontSize,
-                        textDirection = TextDirection.ContentOrLtr,
-                    ),
-                    color = EssageTheme.colors.contentMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Row(
+            Modifier
+                .weight(1f)
+                .then(
+                    if (onTitleClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = titleClickLabel, role = Role.Button, onClick = onTitleClick)
+                    } else {
+                        Modifier
+                    },
+                ),
+            horizontalArrangement = Arrangement.spacedBy(spacing.m - spacing.xxs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leading?.invoke()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                titleWrapper { titleModifier ->
+                    Text(
+                        text = title,
+                        style = EssageTheme.typography.title.copy(textDirection = TextDirection.ContentOrLtr),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = titleModifier.semantics { heading() },
+                    )
+                }
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        // Usually a phone number: keep "+98 912 ..." in order under a right-to-left UI.
+                        style = EssageTheme.typography.caption.copy(
+                            fontSize = EssageTheme.typography.label.fontSize,
+                            textDirection = TextDirection.ContentOrLtr,
+                        ),
+                        color = EssageTheme.colors.contentMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         actions()

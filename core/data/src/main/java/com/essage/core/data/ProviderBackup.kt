@@ -92,7 +92,7 @@ internal class ProviderBackup(
     private suspend fun currentPrefs(): BackupPrefs {
         val conversations = prefs.snapshot()
             .filter { it.participantKey.isNotEmpty() && !it.isEmpty }
-            .map { PrefRecord(it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis) }
+            .map { PrefRecord(it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis, it.name) }
         val blocked = (blocking.systemList() + blocking.localAddresses())
             .distinctBy { ParticipantKey.normalize(it) }
         return BackupPrefs(conversations, blocked, spam.backup())
@@ -387,7 +387,7 @@ internal class ProviderBackup(
         if (backup == null) return 0
         prefs.restore(
             backup.conversations.map {
-                PrefEntry(-1, it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis)
+                PrefEntry(-1, it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis, name = it.name)
             },
         )
         var restoredBlocks = 0
