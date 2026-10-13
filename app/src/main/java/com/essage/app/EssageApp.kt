@@ -1,5 +1,6 @@
 package com.essage.app
 
+import com.essage.app.util.AppText
 import com.essage.app.linkpreview.LinkPreviews
 import android.Manifest
 import android.app.Application
@@ -124,6 +125,7 @@ class EssageApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppText.install(this)
         notifier.createChannels()
         agentNotifier.createChannels()
         ProcessLifecycleOwner.get().lifecycle.addObserver(

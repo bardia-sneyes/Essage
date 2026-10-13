@@ -88,6 +88,7 @@ fun SettingsScreen(
     }
     val version = remember { versionName(context) }
     val canLock = remember { AppLock.canLock(context) }
+    var language by remember { mutableStateOf(AppLanguage.current(context)) }
 
     SettingsContent(
         settings = settings,
@@ -106,6 +107,11 @@ fun SettingsScreen(
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
         canLock = canLock,
+        language = language.takeIf { AppLanguage.supported },
+        onLanguageChange = { choice ->
+            language = choice
+            AppLanguage.apply(context, choice)
+        },
         onAppLockChange = { on ->
             // Proves the lock works (and that it's the owner) before turning it on or off.
             app.lock.authenticate(context, if (on) "Turn on app lock" else "Turn off app lock") { ok ->
@@ -148,6 +154,9 @@ internal fun SettingsContent(
     /** The phone has a screen lock, so app lock can be turned on. */
     canLock: Boolean = true,
     onAppLockChange: (Boolean) -> Unit = { on -> onUpdate { it.copy(appLock = on) } },
+    /** Essage's own language; null hides the row (before Android 13). */
+    language: AppLanguage? = null,
+    onLanguageChange: (AppLanguage) -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
     var confirmOld by remember { mutableStateOf<OldMessagesAutoDelete?>(null) }
@@ -204,6 +213,18 @@ internal fun SettingsContent(
                         }
                     }
                     TextSizePreview(Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding))
+                    if (language != null) {
+                        ChoiceCardRow(
+                            title = "Language",
+                            detail = "Essage's own language, whatever the phone uses",
+                            glyph = GlyphType.Compose,
+                            hue = 0.3f,
+                            options = AppLanguage.entries.map { it to languageLabel(it) },
+                            selected = language,
+                            onSelect = onLanguageChange,
+                            divider = true,
+                        )
+                    }
                 }
             }
         }
@@ -605,6 +626,13 @@ internal fun codeAutoDeleteLabel(value: CodeAutoDelete): String = when (value) {
     CodeAutoDelete.TwentyFourHours -> "24 hours"
     CodeAutoDelete.SevenDays -> "7 days"
     CodeAutoDelete.ThirtyDays -> "30 days"
+}
+
+/** Each language by its own name, so it can be found whatever the current one is. */
+internal fun languageLabel(value: AppLanguage): String = when (value) {
+    AppLanguage.System -> "System"
+    AppLanguage.English -> "English"
+    AppLanguage.Persian -> "فارسی"
 }
 
 internal fun spamAutoDeleteLabel(value: SpamAutoDelete): String = when (value) {
