@@ -55,7 +55,8 @@ internal object AgentHttp {
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", accept)
                 setRequestProperty("User-Agent", "Essage")
-                if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+                // A token that is already a whole credential ("Basic …", OpenCode) goes as is.
+                if (!token.isNullOrBlank()) setRequestProperty("Authorization", if (token.startsWith("Basic ")) token else "Bearer $token")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
                 hook?.attach(this)
                 if (body != null) {
@@ -92,9 +93,10 @@ internal object AgentHttp {
         token: String?,
         body: Any? = null,
         readTimeoutMs: Int = 20_000,
+        headers: Map<String, String> = emptyMap(),
         hook: IoHook? = null,
     ): Any? {
-        val connection = open(url, method, token, body, readTimeoutMs = readTimeoutMs, hook = hook)
+        val connection = open(url, method, token, body, readTimeoutMs = readTimeoutMs, headers = headers, hook = hook)
         val host = connection.url.host
         val text = try {
             connection.inputStream.use { readSmall(it) }

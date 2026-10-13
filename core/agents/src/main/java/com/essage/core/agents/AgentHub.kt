@@ -6,6 +6,12 @@ import com.essage.core.agents.net.ChannelClient
 import com.essage.core.agents.net.ChannelEvent
 import com.essage.core.agents.net.ChatTurn
 import com.essage.core.agents.net.OpenAiClient
+import com.essage.core.agents.net.OpenCodeClient
+import com.essage.core.agents.net.OpenCodePermission
+import com.essage.core.agents.server.AgentLauncher
+import com.essage.core.agents.server.ComputerLinks
+import com.essage.core.agents.server.Liveness
+import com.essage.core.agents.server.StartResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +37,9 @@ sealed interface LinkState {
 
     /** Retrying after [error] (what went wrong, for the user). */
     data class Offline(val error: String) : LinkState
+
+    /** Its [computer] answers, but Claude Code isn't running there; the user can start it. */
+    data class Stopped(val computer: String) : LinkState
 }
 
 /** What the app does when something arrives while the user may not be looking. */
@@ -61,8 +70,15 @@ class AgentHub(
     private val scope: CoroutineScope,
     /** Debug builds: also allow loopback and the emulator's host (see [TailnetGuard]). */
     private val allowLocal: Boolean = false,
+    /** SSH links to the computers agents were set up on; null leaves those agents unreachable. */
+    private val computers: ComputerLinks? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private val launcher = computers?.let { AgentLauncher(store, it) }
+
+    /** Which API each OpenCode agent's server speaks (true: v2), learnt on first use. */
+    private val openCodeV2 = ConcurrentHashMap<Long, Boolean>()
+
     var events: AgentEvents = object : AgentEvents {}
 
     private val _streaming = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -130,9 +146,24 @@ class AgentHub(
         }
     }
 
-    /** Stops the reply being written (stateless agents; Claude Code can't be interrupted from here). */
+    /** Stops the reply being written (Claude Code can't be interrupted from here). */
     fun stop(agentId: Long) {
         runs[agentId]?.cancel()
+    }
+
+    /**
+     * Starts an agent again on its computer. Claude Code first answers [StartResult.NeedsConfirm]:
+     * the user confirms its development channel warning, then this runs again with [confirm].
+     */
+    suspend fun start(agentId: Long, confirm: Boolean = false): StartResult {
+        val agent = io { store.agent(agentId) } ?: return StartResult.Failed("This agent was removed.")
+        val launcher = launcher ?: return StartResult.Failed("Essage can't start ${agent.name}.")
+        val result = io { launcher.start(agent, confirm) }
+        if (result == StartResult.Started && !agent.kind.isRequestResponse) {
+            listeners.remove(agentId)?.cancel()
+            listen(agentId)
+        }
+        return result
     }
 
     fun newSession(agentId: Long) {
@@ -151,6 +182,12 @@ class AgentHub(
             val decision = if (allow) Decision.Allow else Decision.Deny
             io { store.decide(agentId, requestId, decision) }
             try {
+                if (agent.kind == AgentKind.OpenCode) {
+                    val session = io { store.remoteSession(agentId) } ?: return@launch
+                    val (url, local) = endpoint(agent)
+                    OpenCodeClient(url, io { store.token(agentId) }, local).answer(openCodeV2[agentId] == true, session, requestId, allow)
+                    return@launch
+                }
                 channel(agent).decide(requestId, allow)
             } catch (e: CancellationException) {
                 throw e
@@ -158,7 +195,7 @@ class AgentHub(
                 Log.w(TAG, "Permission answer not delivered", e)
                 io {
                     store.decide(agentId, requestId, decision)
-                    store.insert(agentId, Role.Notice, "Your answer didn't reach ${agent.name}: ${e.message}", MessageState.Failed)
+                    store.insert(agentId, Role.Notice, "Your answer didn't reach ${agent.name}: ${explainNow(agent, e)}", MessageState.Failed)
                 }
             }
         }
@@ -181,16 +218,22 @@ class AgentHub(
         }
     }
 
-    private suspend fun stream(agent: Agent, replyId: Long) {
-        val client = OpenAiClient(agent.baseUrl, io { store.token(agent.id) }, allowLocal)
-        val turns = io { history(agent, replyId) }
+    private suspend fun stream(agent: Agent, replyId: Long, healed: Boolean = false) {
         val text = StringBuilder()
         var lastFlush = clock()
         try {
+            val (url, local) = endpoint(agent)
+            if (agent.kind == AgentKind.OpenCode) {
+                openCode(agent, replyId, url, local, text)
+                return
+            }
+            val client = OpenAiClient(url, io { store.token(agent.id) }, local)
+            val turns = io { history(agent, replyId) }
             client.complete(
                 model = agent.model.ifBlank { agent.kind.defaultModel },
                 turns = turns,
                 user = if (agent.kind == AgentKind.OpenClaw) "essage:${agent.sessionId}" else null,
+                headers = if (agent.kind == AgentKind.Hermes) mapOf("X-Hermes-Session-Id" to "essage-${agent.sessionId}") else emptyMap(),
             ) { piece ->
                 text.append(piece)
                 val now = text.toString()
@@ -221,18 +264,66 @@ class AgentHub(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Reply from ${agent.name} failed", e)
-            val reason = (e as? AgentException)?.message ?: "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
-            io { store.update(replyId, text = text.toString().trim(), state = MessageState.Failed, error = reason) }
+            // An agent on a computer may just need its link renewed or the agent started again.
+            if (!healed && text.isEmpty() && isUnreachable(e) && heal(agent)) {
+                _streaming.update { it - replyId }
+                return stream(agent, replyId, healed = true)
+            }
+            io { store.update(replyId, text = text.toString().trim(), state = MessageState.Failed, error = explainNow(agent, e)) }
         } finally {
             _streaming.update { it - replyId }
+        }
+    }
+
+    /** One OpenCode turn: the new message out, the reply and any tool questions in from its event stream. */
+    private suspend fun openCode(agent: Agent, replyId: Long, url: String, local: Boolean, text: StringBuilder) {
+        val client = OpenCodeClient(url, io { store.token(agent.id) }, local)
+        val v2 = openCodeV2[agent.id] ?: client.info().v2.also { openCodeV2[agent.id] = it }
+        val message = io { store.readMessages(agent.id) }.lastOrNull { it.role == Role.User }?.text ?: return
+        var session = io { store.remoteSession(agent.id) } ?: client.createSession(v2, "Essage").also { id -> io { store.setRemoteSession(agent.id, id) } }
+        var lastFlush = clock()
+        val onText: (String) -> Unit = { now ->
+            text.setLength(0)
+            text.append(now)
+            _streaming.update { it + (replyId to now) }
+            if (clock() - lastFlush > FLUSH_MS) {
+                lastFlush = clock()
+                store.update(replyId, text = now)
+            }
+        }
+        val onPermission: (OpenCodePermission) -> Unit = { asked ->
+            val request = PermissionRequest(asked.id, asked.tool, asked.description, asked.preview)
+            val id = store.insertOnce(agent.id, Role.Permission, asked.description, "perm-${asked.id}", request)
+            if (id != null) store.message(id)?.let { events.onPermission(agent, it) }
+        }
+        val reply = try {
+            try {
+                client.turn(v2, session, message, agent.model, onText, onPermission)
+            } catch (e: AgentException) {
+                // The server forgot the session (reinstalled, data cleared): start a new one.
+                if (e.reason != AgentException.Reason.NotFound) throw e
+                session = client.createSession(v2, "Essage")
+                io { store.setRemoteSession(agent.id, session) }
+                client.turn(v2, session, message, agent.model, onText, onPermission)
+            }
+        } catch (e: CancellationException) {
+            val stopped = session
+            scope.launch { runCatching { client.abort(v2, stopped) } }
+            throw e
+        }
+        if (reply.isBlank()) {
+            io { store.update(replyId, text = "", state = MessageState.Failed, error = "${agent.name} sent an empty reply.") }
+        } else {
+            io { store.update(replyId, text = reply.trim(), state = MessageState.Done) }
+            io { store.message(replyId) }?.let { events.onReply(agent, it) }
         }
     }
 
     /** What a stateless agent is sent: the system prompt, then this session's finished turns. */
     private fun history(agent: Agent, replyId: Long): List<ChatTurn> {
         val messages = store.readMessages(agent.id)
-        if (agent.kind == AgentKind.OpenClaw) {
-            // The gateway keeps the session; it only needs what is new.
+        if (agent.kind.keepsSession) {
+            // The server keeps the session; it only needs what is new.
             val last = messages.lastOrNull { it.role == Role.User }
             return listOfNotNull(last?.let { ChatTurn("user", it.text) })
         }
@@ -261,8 +352,7 @@ class AgentHub(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Message to ${agent.name} not delivered", e)
-            val reason = (e as? AgentException)?.message ?: "Not delivered: ${e.message}"
-            io { store.update(messageId, state = MessageState.Failed, error = reason) }
+            io { store.update(messageId, state = MessageState.Failed, error = explainNow(agent, e)) }
         }
     }
 
@@ -323,8 +413,7 @@ class AgentHub(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val reason = (e as? AgentException)?.message ?: (e.message ?: "Connection failed")
-                    _links.update { it + (agentId to LinkState.Offline(reason)) }
+                    _links.update { it + (agentId to offline(agent, e)) }
                     _busy.update { it - agentId }
                 }
                 delay(backoff)
@@ -384,7 +473,64 @@ class AgentHub(
         ProbeResult.Failed(e.message ?: "Couldn't connect.")
     }
 
-    private suspend fun channel(agent: Agent) = ChannelClient(agent.baseUrl, io { store.token(agent.id) }, allowLocal)
+    private suspend fun channel(agent: Agent): ChannelClient {
+        val (url, local) = endpoint(agent)
+        return ChannelClient(url, io { store.token(agent.id) }, local)
+    }
+
+    // ---- Agents on the user's computers ---------------------------------------------------------
+
+    /** Where to reach [agent] now: its own address, or the phone end of a forward to its computer. */
+    private suspend fun endpoint(agent: Agent): Pair<String, Boolean> {
+        val links = computers
+        if (agent.computerId == null || links == null) return agent.baseUrl to allowLocal
+        return io { links.baseUrl(agent) } to true
+    }
+
+    private fun isUnreachable(e: Exception): Boolean =
+        (e as? AgentException)?.reason == AgentException.Reason.Unreachable
+
+    /**
+     * After [agent] couldn't be reached: renews the SSH link and, when the computer answers but
+     * the agent doesn't, starts the agent again (not Claude Code, which needs the user's
+     * confirmation). True when it is worth trying again.
+     */
+    private suspend fun heal(agent: Agent): Boolean {
+        val computerId = agent.computerId ?: return false
+        val links = computers ?: return false
+        val launcher = launcher ?: return false
+        io { links.drop(computerId) }
+        return when (io { launcher.liveness(agent) }) {
+            Liveness.Up -> true
+            Liveness.Down -> agent.kind != AgentKind.ClaudeCode && io { launcher.start(agent) } == StartResult.Started
+            Liveness.Unreachable -> false
+        }
+    }
+
+    /** The link state after the Claude Code stream of [agent] failed with [e]. */
+    private suspend fun offline(agent: Agent, e: Exception): LinkState {
+        val reason = explain(agent, e)
+        val computerId = agent.computerId ?: return LinkState.Offline(reason)
+        val launcher = launcher ?: return LinkState.Offline(reason)
+        return when (io { launcher.liveness(agent) }) {
+            Liveness.Down -> LinkState.Stopped(io { store.computer(computerId)?.name } ?: "your computer")
+            Liveness.Unreachable -> {
+                computers?.let { links -> io { links.drop(computerId) } }
+                LinkState.Offline(reason)
+            }
+            Liveness.Up -> LinkState.Offline(reason)
+        }
+    }
+
+    /** [e] in words for the user; for an agent on a computer, its name rather than the forward's address. */
+    private suspend fun explain(agent: Agent, e: Exception): String = io { explainNow(agent, e) }
+
+    private fun explainNow(agent: Agent, e: Exception): String {
+        val text = (e as? AgentException)?.message ?: "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
+        val computerId = agent.computerId ?: return text
+        val name = store.computer(computerId)?.name ?: return text
+        return text.replace("127.0.0.1", name)
+    }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 

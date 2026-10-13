@@ -38,6 +38,8 @@ class OpenAiClient(
         model: String,
         turns: List<ChatTurn>,
         user: String? = null,
+        /** Extra request headers (Hermes names its session with one). */
+        headers: Map<String, String> = emptyMap(),
         onDelta: (String) -> Unit,
     ): Completion = cancellableIo { hook ->
         TailnetGuard.check(baseUrl, allowLocal)
@@ -53,6 +55,7 @@ class OpenAiClient(
             token = token,
             body = request,
             accept = "text/event-stream, application/json",
+            headers = headers,
             hook = hook,
         )
         val host = connection.url.host

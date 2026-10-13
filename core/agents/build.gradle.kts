@@ -23,6 +23,11 @@ android {
 
 dependencies {
     api(libs.kotlinx.coroutines.android)
+    // SSH to the user's own computer over Tailscale: sign in, set agents up, tunnel to them (Apache 2.0).
+    implementation(libs.sshj)
+    // sshj's crypto (Ed25519 keys, curve25519 key exchange); MIT-style Bouncy Castle licence.
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.bouncycastle.pkix)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
