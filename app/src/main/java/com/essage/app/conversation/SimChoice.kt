@@ -32,11 +32,4 @@ object SimChoice {
     /** "SIM 1" markers by subscription id, or empty when there's nothing to tell apart. */
     fun markers(active: List<SimCard>, name: (Int) -> String = { "SIM $it" }): Map<Int, String> =
         if (active.size < 2) emptyMap() else active.associate { it.subscriptionId to slotLabel(it, name) }
-
-    /** The SIM after [current], wrapping around; for a chip that cycles on tap. */
-    fun next(active: List<SimCard>, current: Int): Int {
-        if (active.isEmpty()) return -1
-        val index = active.indexOfFirst { it.subscriptionId == current }
-        return active[(index + 1).mod(active.size)].subscriptionId
-    }
 }

@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import com.essage.app.linkpreview.LinkCard
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -12,7 +13,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -152,6 +152,11 @@ internal fun MessageBubble(
         animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
         label = "bubbleSelected",
     )
+    val inset by animateDpAsState(
+        targetValue = if (selectionMode) spacing.s else 0.dp,
+        animationSpec = EssageMotion.standard<Dp>().orSnap(reduced),
+        label = "bubbleInset",
+    )
     val starredLabel = stringResource(R.string.conv_starred)
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
     val tint = colors.content
@@ -169,8 +174,9 @@ internal fun MessageBubble(
                     )
                 }
             }
-            // While picking, the bubble sits inside its highlight with room on every side.
-            .padding(if (selectionMode) spacing.s else 0.dp)
+            // While picking, the bubble sits inside its highlight with room on every side. It moves
+            // in by layout, not by scaling, so its fill, border and shadow stay one shape.
+            .padding(inset)
             .then(
                 if (selectionMode) {
                     Modifier.combinedClickable(
@@ -196,13 +202,7 @@ internal fun MessageBubble(
         }
         Column(
             Modifier
-                .weight(1f)
-                .graphicsLayer {
-                    // A picked bubble settles in a touch, on a spring.
-                    val s = 1f - 0.03f * picked
-                    scaleX = s
-                    scaleY = s
-                },
+                .weight(1f),
             horizontalAlignment = align,
         ) {
             Column(Modifier.fillMaxWidth(0.8f), horizontalAlignment = align) {
