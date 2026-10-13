@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.app.linkpreview.LinkCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -110,6 +111,8 @@ internal fun MessageBubble(
     onQuoteClick: (String) -> Unit = {},
     /** Drag the bubble toward the end edge to reply to it; null turns the gesture off. */
     onSwipeReply: (() -> Unit)? = null,
+    /** Show a card for the first link in the text (off for spam). */
+    linkPreview: Boolean = false,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -296,6 +299,12 @@ internal fun MessageBubble(
                         }
                     }
                     }
+                }
+                val previewUrl = remember(entry.text, linkPreview, failed) {
+                    if (linkPreview && !failed) Links.first(entry.text) else null
+                }
+                if (previewUrl != null) {
+                    LinkCard(url = previewUrl, onLongClick = onLongPress, modifier = Modifier.padding(top = spacing.xs))
                 }
                 if (code != null || entry.chips.isNotEmpty()) {
                     FlowRow(

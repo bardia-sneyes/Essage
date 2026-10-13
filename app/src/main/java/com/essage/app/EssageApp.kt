@@ -1,5 +1,6 @@
 package com.essage.app
 
+import com.essage.app.linkpreview.LinkPreviews
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -52,6 +53,9 @@ class EssageApp : Application() {
     val settings: SettingsStore by lazy { SettingsStore(this) }
     val notifier: Notifier by lazy { Notifier(this) { settings.current.notificationPreview } }
     val incomingHandler: IncomingMessageHandler by lazy { IncomingMessageHandler(this) }
+
+    /** Cards under links in threads (Settings > Messages > Link previews). */
+    val linkPreviews: LinkPreviews by lazy { LinkPreviews(this, { settings.current.linkPreviews }, appScope) }
 
     /** Fingerprint, face or screen lock in front of Essage (Settings > Privacy). */
     val lock: AppLock by lazy { AppLock({ settings.current }) }

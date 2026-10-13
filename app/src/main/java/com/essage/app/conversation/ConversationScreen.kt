@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
+import com.essage.app.linkpreview.LocalLinkPreviews
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -337,7 +339,8 @@ fun ConversationScreen(
         }
     }
 
-    CompositionLocalProvider(LocalAttachmentMedia provides attach.media) {
+    val linkPreviewsOn = app.settings.settings.collectAsStateWithLifecycle().value.linkPreviews != LinkPreviewsSetting.Off
+    CompositionLocalProvider(LocalAttachmentMedia provides attach.media, LocalLinkPreviews provides app.linkPreviews) {
         ConversationContent(
             state = ConversationViewState(
                 threadId = threadId,
@@ -362,6 +365,7 @@ fun ConversationScreen(
                 attachSheetOpen = attach.sheetOpen,
                 recording = attach.recording,
                 replyTo = viewModel.replyTo,
+                linkPreviews = linkPreviewsOn && !isSpam,
             ),
             listState = listState,
             snackbar = snackbar,
@@ -683,6 +687,8 @@ internal data class ConversationViewState(
     val recording: VoiceRecording? = null,
     /** The message the next send replies to, shown over the composer. */
     val replyTo: ReplyTarget? = null,
+    /** Cards under links (the setting is on and the thread isn't spam). */
+    val linkPreviews: Boolean = false,
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
@@ -862,6 +868,7 @@ internal fun ConversationContent(
                                 starred = entry.key in state.starredKeys,
                                 onQuoteClick = actions.onJumpTo,
                                 onSwipeReply = actions.onReplyTo?.let { reply -> { reply(entry.message) } },
+                                linkPreview = state.linkPreviews,
                             )
                         }
                     }
