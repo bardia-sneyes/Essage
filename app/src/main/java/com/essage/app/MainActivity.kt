@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.essage.app.lock.LockGate
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -57,11 +58,13 @@ class MainActivity : ComponentActivity() {
             }
 
             EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
-                EssageRoot(
-                    app = app,
-                    launch = pendingLaunch,
-                    onLaunchHandled = { pendingLaunch = null },
-                )
+                LockGate(app) {
+                    EssageRoot(
+                        app = app,
+                        launch = pendingLaunch,
+                        onLaunchHandled = { pendingLaunch = null },
+                    )
+                }
             }
         }
     }

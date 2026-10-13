@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.app.ui.CardRadius
 import com.essage.app.ui.CardRow
@@ -174,12 +175,12 @@ private val Benefits = listOf(
 
 /** The launcher mark at poster size: three slabs, the middle one short, on the brand sheen. */
 @Composable
-private fun LogoMark(modifier: Modifier = Modifier) {
+internal fun LogoMark(modifier: Modifier = Modifier, size: Dp = 88.dp) {
     val colors = EssageTheme.colors
     val shape = RoundedCornerShape(26.dp)
     Box(
         modifier
-            .size(88.dp)
+            .size(size)
             .glow(shape, 30.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.3f)
             .background(colors.brand, shape)
             .gradientBorder(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.4f), Color.Transparent)), shape),

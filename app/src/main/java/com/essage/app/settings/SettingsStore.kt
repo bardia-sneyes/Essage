@@ -20,6 +20,52 @@ enum class CodeAutoDelete(val millis: Long) {
     FifteenMinutes(15 * 60_000L),
     OneHour(60 * 60_000L),
     TwentyFourHours(24 * 60 * 60_000L),
+    SevenDays(7 * DAY_MILLIS),
+    ThirtyDays(30 * DAY_MILLIS),
+}
+
+private const val DAY_MILLIS = 24 * 60 * 60_000L
+
+/** How old a message judged spam must be before it is deleted by itself. */
+enum class SpamAutoDelete(val millis: Long) {
+    Off(0L),
+    SevenDays(7 * DAY_MILLIS),
+    ThirtyDays(30 * DAY_MILLIS),
+}
+
+/** How old any message must be before it is deleted by itself (starred and pinned stay). */
+enum class OldMessagesAutoDelete(val millis: Long) {
+    Off(0L),
+    SixMonths(182 * DAY_MILLIS),
+    OneYear(365 * DAY_MILLIS),
+    TwoYears(730 * DAY_MILLIS),
+}
+
+/** What a message notification shows of the text. */
+enum class NotificationPreview {
+    /** Sender and text, everywhere. */
+    Show,
+
+    /** Sender and text once unlocked; "New message" on the lock screen. */
+    HideOnLockScreen,
+
+    /** "New message" only, even unlocked. */
+    Hide,
+}
+
+/** When Essage asks for the fingerprint, face or screen lock again after leaving it. */
+enum class LockAfter(val millis: Long) {
+    Immediately(0L),
+    OneMinute(60_000L),
+    FiveMinutes(5 * 60_000L),
+    FifteenMinutes(15 * 60_000L),
+}
+
+/** When the card under a message with a link is fetched. */
+enum class LinkPreviews {
+    On,
+    WifiOnly,
+    Off,
 }
 
 /** Essage's own text size, applied on top of the system font size (see EssageTheme.textScale). */
@@ -65,6 +111,13 @@ data class AppSettings(
     val notifySpam: Boolean = false,
     /** Keep Claude Code agents connected while Essage is closed (a quiet ongoing notification). */
     val agentsInBackground: Boolean = false,
+    /** Ask for the fingerprint, face or screen lock to open Essage. */
+    val appLock: Boolean = false,
+    val lockAfter: LockAfter = LockAfter.OneMinute,
+    val notificationPreview: NotificationPreview = NotificationPreview.Show,
+    val linkPreviews: LinkPreviews = LinkPreviews.On,
+    val spamAutoDelete: SpamAutoDelete = SpamAutoDelete.Off,
+    val oldMessagesAutoDelete: OldMessagesAutoDelete = OldMessagesAutoDelete.Off,
 )
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
@@ -99,6 +152,12 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_BACKUP_MEDIA, next.backupIncludeMedia)
             putBoolean(KEY_NOTIFY_SPAM, next.notifySpam)
             putBoolean(KEY_AGENTS_BACKGROUND, next.agentsInBackground)
+            putBoolean(KEY_APP_LOCK, next.appLock)
+            putString(KEY_LOCK_AFTER, next.lockAfter.name)
+            putString(KEY_NOTIFICATION_PREVIEW, next.notificationPreview.name)
+            putString(KEY_LINK_PREVIEWS, next.linkPreviews.name)
+            putString(KEY_SPAM_AUTO_DELETE, next.spamAutoDelete.name)
+            putString(KEY_OLD_AUTO_DELETE, next.oldMessagesAutoDelete.name)
         }
     }
 
@@ -126,7 +185,18 @@ class SettingsStore(context: Context) {
             backupIncludeMedia = prefs.getBoolean(KEY_BACKUP_MEDIA, defaults.backupIncludeMedia),
             notifySpam = prefs.getBoolean(KEY_NOTIFY_SPAM, defaults.notifySpam),
             agentsInBackground = prefs.getBoolean(KEY_AGENTS_BACKGROUND, defaults.agentsInBackground),
+            appLock = prefs.getBoolean(KEY_APP_LOCK, defaults.appLock),
+            lockAfter = enumOf(KEY_LOCK_AFTER, defaults.lockAfter),
+            notificationPreview = enumOf(KEY_NOTIFICATION_PREVIEW, defaults.notificationPreview),
+            linkPreviews = enumOf(KEY_LINK_PREVIEWS, defaults.linkPreviews),
+            spamAutoDelete = enumOf(KEY_SPAM_AUTO_DELETE, defaults.spamAutoDelete),
+            oldMessagesAutoDelete = enumOf(KEY_OLD_AUTO_DELETE, defaults.oldMessagesAutoDelete),
         )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOf(key: String, default: E): E {
+        val name = prefs.getString(key, null) ?: return default
+        return enumValues<E>().firstOrNull { it.name == name } ?: default
     }
 
     private companion object {
@@ -147,5 +217,11 @@ class SettingsStore(context: Context) {
         const val KEY_BACKUP_MEDIA = "backup_include_media"
         const val KEY_NOTIFY_SPAM = "notify_spam"
         const val KEY_AGENTS_BACKGROUND = "agents_in_background"
+        const val KEY_APP_LOCK = "app_lock"
+        const val KEY_LOCK_AFTER = "lock_after"
+        const val KEY_NOTIFICATION_PREVIEW = "notification_preview"
+        const val KEY_LINK_PREVIEWS = "link_previews"
+        const val KEY_SPAM_AUTO_DELETE = "spam_auto_delete"
+        const val KEY_OLD_AUTO_DELETE = "old_messages_auto_delete"
     }
 }

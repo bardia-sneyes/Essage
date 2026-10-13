@@ -1,5 +1,6 @@
 package com.essage.app.notifications
 
+import com.essage.app.lock.LockGate
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -48,8 +49,10 @@ class BubbleActivity : ComponentActivity() {
                 onDispose {}
             }
             EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
-                Box(Modifier.fillMaxSize().background(EssageTheme.colors.background)) {
-                    BubbleConversation(threadId = threadId, onBack = ::finish)
+                LockGate(app) {
+                    Box(Modifier.fillMaxSize().background(EssageTheme.colors.background)) {
+                        BubbleConversation(threadId = threadId, onBack = ::finish)
+                    }
                 }
             }
         }

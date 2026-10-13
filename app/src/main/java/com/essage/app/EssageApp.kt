@@ -15,6 +15,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.essage.app.agents.ActiveAgentChat
 import com.essage.app.agents.AgentLinkService
 import com.essage.app.agents.AgentNotifier
+import com.essage.app.lock.AppLock
 import com.essage.app.notifications.Notifier
 import com.essage.core.agents.Agent
 import com.essage.core.agents.AgentEvents
@@ -46,8 +47,11 @@ import kotlinx.coroutines.launch
 class EssageApp : Application() {
     val telephony: Telephony by lazy { Telephony.create(this) }
     val settings: SettingsStore by lazy { SettingsStore(this) }
-    val notifier: Notifier by lazy { Notifier(this) }
+    val notifier: Notifier by lazy { Notifier(this) { settings.current.notificationPreview } }
     val incomingHandler: IncomingMessageHandler by lazy { IncomingMessageHandler(this) }
+
+    /** Fingerprint, face or screen lock in front of Essage (Settings > Privacy). */
+    val lock: AppLock by lazy { AppLock({ settings.current }) }
 
     /** Pins, archive, mutes, blocked senders, scheduled messages and backup. */
     val data: EssageData by lazy { EssageData.create(this) }
@@ -109,17 +113,22 @@ class EssageApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
+                    lock.onForeground()
                     inForeground = true
                     syncAgentListening()
                     appScope.launch { syncAgentService() }
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
+                    lock.onBackground()
                     inForeground = false
                     syncAgentListening()
                 }
             },
         )
+        appScope.launch {
+            settings.settings.map { it.appLock }.distinctUntilChanged().collect { lock.onSettingChanged(it) }
+        }
         // Turning "Stay connected" on or off, or adding the first Claude Code agent, takes effect at once.
         appScope.launch {
             settings.settings.map { it.agentsInBackground }.distinctUntilChanged().collect { syncAgentService() }

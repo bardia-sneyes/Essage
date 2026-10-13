@@ -32,7 +32,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.conversation.SimChoice
 import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
+import com.essage.app.lock.AppLock
 import com.essage.app.ui.CardLabel
+import com.essage.app.ui.MessageGlyph
+import com.essage.app.ui.MessageGlyphIcon
+import com.essage.app.ui.ConfirmDialog
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.CardRowTextStart
 import com.essage.app.ui.Chevron
@@ -83,6 +87,7 @@ fun SettingsScreen(
         isDefault = app.telephony.role.isDefault()
     }
     val version = remember { versionName(context) }
+    val canLock = remember { AppLock.canLock(context) }
 
     SettingsContent(
         settings = settings,
@@ -100,6 +105,13 @@ fun SettingsScreen(
         onAllowOverlay = { openOverlaySettings(context) },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
+        canLock = canLock,
+        onAppLockChange = { on ->
+            // Proves the lock works (and that it's the owner) before turning it on or off.
+            app.lock.authenticate(context, if (on) "Turn on app lock" else "Turn off app lock") { ok ->
+                if (ok) store.update { it.copy(appLock = on) }
+            }
+        },
         backupSection = {
             BackupSection(
                 controller = app.backup,
@@ -133,8 +145,24 @@ internal fun SettingsContent(
     onOpenStarred: (() -> Unit)? = null,
     /** Agents: their own section, shown once a screen is wired up. */
     onOpenAgents: (() -> Unit)? = null,
+    /** The phone has a screen lock, so app lock can be turned on. */
+    canLock: Boolean = true,
+    onAppLockChange: (Boolean) -> Unit = { on -> onUpdate { it.copy(appLock = on) } },
 ) {
     val spacing = EssageTheme.spacing
+    var confirmOld by remember { mutableStateOf<OldMessagesAutoDelete?>(null) }
+    confirmOld?.let { choice ->
+        ConfirmDialog(
+            title = "Delete messages older than ${oldMessagesLabel(choice).lowercase()}?",
+            message = "Essage removes them from this phone now and keeps doing so. Starred messages and pinned conversations stay.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                confirmOld = null
+                onUpdate { it.copy(oldMessagesAutoDelete = choice) }
+            },
+            onDismiss = { confirmOld = null },
+        )
+    }
     LargeTitleScaffold(title = "Settings", onBack = onBack) { stagger ->
         item(key = "appearance") {
             Section("Appearance", stagger, 1) {
@@ -283,6 +311,16 @@ internal fun SettingsContent(
                         onCheckedChange = { on -> onUpdate { it.copy(autoDownloadMms = on) } },
                         divider = true,
                     )
+                    ChoiceCardRow(
+                        title = "Link previews",
+                        detail = "A card with the page's title and picture under a link. Never for spam.",
+                        glyph = GlyphType.Image,
+                        hue = 0.28f,
+                        options = LinkPreviews.entries.map { it to linkPreviewsLabel(it) },
+                        selected = settings.linkPreviews,
+                        onSelect = { choice -> onUpdate { it.copy(linkPreviews = choice) } },
+                        divider = true,
+                    )
                     if (onOpenStarred != null) {
                         CardRow(
                             title = "Starred messages",
@@ -336,6 +374,77 @@ internal fun SettingsContent(
                             onClick = onOpenAgents,
                         )
                     }
+                }
+            }
+        }
+        item(key = "security") {
+            Section("Lock & notifications", stagger, 4) {
+                GroupCard {
+                    CardRow(
+                        title = "App lock",
+                        subtitle = if (canLock || settings.appLock) {
+                            "Fingerprint, face or screen lock to open Essage. Codes still pop up."
+                        } else {
+                            "Set a screen lock on your phone first"
+                        },
+                        leading = { IconTile(hue = 0.15f) { size, tint -> MessageGlyphIcon(MessageGlyph.Lock, size = size, color = tint) } },
+                        trailing = {
+                            EssageSwitch(
+                                checked = settings.appLock,
+                                onCheckedChange = onAppLockChange,
+                                enabled = canLock || settings.appLock,
+                            )
+                        },
+                    )
+                    if (settings.appLock) {
+                        ChoiceCardRow(
+                            title = "Lock again after",
+                            detail = "How long Essage can be away before it asks again",
+                            glyph = GlyphType.Clock,
+                            hue = 0.2f,
+                            options = LockAfter.entries.map { it to lockAfterLabel(it) },
+                            selected = settings.lockAfter,
+                            onSelect = { choice -> onUpdate { it.copy(lockAfter = choice) } },
+                            divider = true,
+                        )
+                    }
+                    ChoiceCardRow(
+                        title = "Message text in notifications",
+                        detail = "Hidden text reads “New message” until you open Essage",
+                        glyph = GlyphType.Mute,
+                        hue = 0.25f,
+                        options = NotificationPreview.entries.map { it to notificationPreviewLabel(it) },
+                        selected = settings.notificationPreview,
+                        onSelect = { choice -> onUpdate { it.copy(notificationPreview = choice) } },
+                        divider = true,
+                    )
+                }
+            }
+        }
+        item(key = "cleanup") {
+            Section("Clean up", stagger, 4) {
+                GroupCard {
+                    ChoiceCardRow(
+                        title = "Delete spam",
+                        detail = "Removes texts judged spam once they are this old",
+                        glyph = GlyphType.Block,
+                        hue = 0.35f,
+                        options = SpamAutoDelete.entries.map { it to spamAutoDeleteLabel(it) },
+                        selected = settings.spamAutoDelete,
+                        onSelect = { choice -> onUpdate { it.copy(spamAutoDelete = choice) } },
+                    )
+                    ChoiceCardRow(
+                        title = "Delete old messages",
+                        detail = "Every message older than this. Starred messages and pinned conversations stay.",
+                        glyph = GlyphType.Trash,
+                        hue = 0.45f,
+                        options = OldMessagesAutoDelete.entries.map { it to oldMessagesLabel(it) },
+                        selected = settings.oldMessagesAutoDelete,
+                        onSelect = { choice ->
+                            if (choice == OldMessagesAutoDelete.Off) onUpdate { it.copy(oldMessagesAutoDelete = choice) } else confirmOld = choice
+                        },
+                        divider = true,
+                    )
                 }
             }
         }
@@ -494,6 +603,40 @@ internal fun codeAutoDeleteLabel(value: CodeAutoDelete): String = when (value) {
     CodeAutoDelete.FifteenMinutes -> "15 minutes"
     CodeAutoDelete.OneHour -> "1 hour"
     CodeAutoDelete.TwentyFourHours -> "24 hours"
+    CodeAutoDelete.SevenDays -> "7 days"
+    CodeAutoDelete.ThirtyDays -> "30 days"
+}
+
+internal fun spamAutoDeleteLabel(value: SpamAutoDelete): String = when (value) {
+    SpamAutoDelete.Off -> "Off"
+    SpamAutoDelete.SevenDays -> "7 days"
+    SpamAutoDelete.ThirtyDays -> "30 days"
+}
+
+internal fun oldMessagesLabel(value: OldMessagesAutoDelete): String = when (value) {
+    OldMessagesAutoDelete.Off -> "Off"
+    OldMessagesAutoDelete.SixMonths -> "6 months"
+    OldMessagesAutoDelete.OneYear -> "1 year"
+    OldMessagesAutoDelete.TwoYears -> "2 years"
+}
+
+internal fun lockAfterLabel(value: LockAfter): String = when (value) {
+    LockAfter.Immediately -> "Right away"
+    LockAfter.OneMinute -> "1 minute"
+    LockAfter.FiveMinutes -> "5 minutes"
+    LockAfter.FifteenMinutes -> "15 minutes"
+}
+
+internal fun notificationPreviewLabel(value: NotificationPreview): String = when (value) {
+    NotificationPreview.Show -> "Show"
+    NotificationPreview.HideOnLockScreen -> "Hide on lock screen"
+    NotificationPreview.Hide -> "Always hide"
+}
+
+internal fun linkPreviewsLabel(value: LinkPreviews): String = when (value) {
+    LinkPreviews.On -> "On"
+    LinkPreviews.WifiOnly -> "Wi-Fi only"
+    LinkPreviews.Off -> "Off"
 }
 
 private fun openOverlaySettings(context: Context) {

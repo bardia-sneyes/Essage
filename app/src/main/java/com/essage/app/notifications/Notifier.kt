@@ -1,6 +1,7 @@
 package com.essage.app.notifications
 
 import com.essage.app.conversation.Quotes
+import com.essage.app.settings.NotificationPreview
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -27,7 +28,11 @@ import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 
 /** Builds and posts every notification Essage shows. Safe to call from any thread. */
-class Notifier(private val context: Context) {
+class Notifier(
+    private val context: Context,
+    /** What message notifications show of the text (Settings > Privacy). */
+    private val preview: () -> NotificationPreview = { NotificationPreview.Show },
+) {
     private val manager = NotificationManagerCompat.from(context)
     private val me: Person = Person.Builder().setName("You").setKey("self").build()
 
@@ -61,7 +66,8 @@ class Notifier(private val context: Context) {
         val icon = ConversationAvatar.icon(context, sender.label)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
-        style.addMessage(previewText(sms), sms.dateMillis, person)
+        val text = if (preview() == NotificationPreview.Hide) HIDDEN_TEXT else previewText(sms)
+        style.addMessage(text, sms.dateMillis, person)
         if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
         val title = groupName ?: sender.label
         val titleIcon = if (groupName != null) ConversationAvatar.icon(context, groupName) else icon
@@ -88,7 +94,8 @@ class Notifier(private val context: Context) {
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
     fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
         val style = existingStyle(threadId) ?: return
-        val text = if (failed) "Not sent: $body" else body
+        val shown = if (preview() == NotificationPreview.Hide) "Reply" else body
+        val text = if (failed) "Not sent: $shown" else shown
         style.addMessage(text, System.currentTimeMillis(), null as Person?)
         val icon = ConversationAvatar.icon(context, label)
         if (!failed) conversations.publish(threadId, label, address, icon)
@@ -243,7 +250,17 @@ class Notifier(private val context: Context) {
         val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent(threadId), icon)
             .setDesiredHeight(BUBBLE_HEIGHT_DP)
             .build()
-        return NotificationCompat.Builder(context, conversations.channelFor(threadId))
+        val builder = NotificationCompat.Builder(context, conversations.channelFor(threadId))
+        if (preview() != NotificationPreview.Show) {
+            // The lock screen gets neither the sender nor the text.
+            val publicVersion = NotificationCompat.Builder(context, conversations.channelFor(threadId))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Essage")
+                .setContentText(HIDDEN_TEXT)
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
+        }
+        return builder
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
             .setShortcutId(shortcutId)
@@ -375,3 +392,6 @@ class Notifier(private val context: Context) {
         private const val CODE_TIMEOUT_MS = 15 * 60 * 1000L
     }
 }
+
+/** Stands in for a message's text when previews are hidden. */
+private const val HIDDEN_TEXT = "New message"
