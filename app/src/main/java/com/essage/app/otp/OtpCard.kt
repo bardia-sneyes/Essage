@@ -140,7 +140,13 @@ internal fun OtpCard(
     }
 
     LaunchedEffect(Unit) {
-        if (!reducedMotion) enter.animateTo(1f, EssageMotion.expressive())
+        if (!reducedMotion) {
+            // A code often wakes Essage from cold: the first frames of a fresh window come late,
+            // and a spring started before them would jump. Start once frames flow.
+            withFrameMillis { }
+            withFrameMillis { }
+            enter.animateTo(1f, EssageMotion.expressive())
+        }
     }
     LaunchedEffect(touches, copied, picking) {
         // The clock waits while the user is choosing.
@@ -177,7 +183,9 @@ internal fun OtpCard(
                 .onSizeChanged { cardHeight = it.height }
                 .graphicsLayer {
                     val e = enter.value
-                    translationY = dragY.value - (1f - e) * (cardHeight * 0.6f + 40f)
+                    // A short drop: the window is only as tall as the card, so anything further would be cut
+                    // off at its top edge mid-flight.
+                    translationY = dragY.value - (1f - e) * 16.dp.toPx()
                     val scale = 0.9f + 0.1f * e
                     scaleX = scale
                     scaleY = scale
@@ -204,6 +212,9 @@ internal fun OtpCard(
                 )
                 .glow(CardShape, 34.dp, brush = brand, offsetY = 14.dp, alpha = if (colors.isDark) 0.16f else 0.22f)
                 .softShadow(CardShape, EssageTheme.elevation.high, colors.shadow)
+                // The card's face gets its own layer: the turning border and the draining clock
+                // redraw every frame, and must not drag the two blurred glows above along.
+                .graphicsLayer()
                 .background(if (colors.isDark) colors.surface else colors.background, CardShape)
                 .drawBehind {
                     // A faint gray light pooling in the card's top corner.
