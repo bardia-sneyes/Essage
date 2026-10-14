@@ -2,6 +2,8 @@ package com.essage.app.receiver
 
 import kotlinx.coroutines.launch
 import com.essage.app.widget.EssageWidget
+import android.app.KeyguardManager
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import com.essage.app.ActiveConversation
@@ -21,6 +23,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * What happens after a text is stored: OTP popup, code notification or message notification.
+ *
+ * A text with a one-time code gets one alert: the popup when it shows (screen on and unlocked),
+ * otherwise the code notification. With the popup up the code notification is still posted, silently, so the code
+ * stays in the shade after the popup goes.
  *
  * Muted threads: no message notification at all. A one-time code is still surfaced (it is
  * time-critical and the user asked for it): the popup shows as usual and the code notification
@@ -54,7 +60,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
 
         val settings = app.settings.current
-        withContext(Dispatchers.Main) {
+        val popup = withContext(Dispatchers.Main) {
             if (settings.otpAutoCopy) copySensitive(app, code.code)
             settings.otpOverlay &&
                 Settings.canDrawOverlays(app) &&
@@ -70,10 +76,9 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 sms = sms,
                 sender = sender,
                 code = code.code,
-                // Alerts even with the popup up: banking and payment apps can make Android hide
-                // every other app's popup without telling Essage, and the code is needed exactly
-                // there. Notifications are never hidden that way.
-                silent = muted,
+                // With the popup up the card is the alert, and the notification only waits in the
+                // shade: two cards dropping down at once read as two messages.
+                silent = muted || (popup && userCanSeePopup()),
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
         }
@@ -96,6 +101,16 @@ class IncomingMessageHandler(private val app: EssageApp) {
         if (ActiveConversation.isShowing(mms.threadId)) return
         if (isMuted(mms.threadId, mms.address)) return
         app.notifier.showWaitingMms(mms, sender)
+    }
+
+    /**
+     * A popup is drawn over apps, not over the lock screen or a dark screen; there the
+     * notification has to alert.
+     */
+    private fun userCanSeePopup(): Boolean {
+        val power = app.getSystemService(PowerManager::class.java)
+        val keyguard = app.getSystemService(KeyguardManager::class.java)
+        return power?.isInteractive != false && keyguard?.isKeyguardLocked != true
     }
 
     private fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)

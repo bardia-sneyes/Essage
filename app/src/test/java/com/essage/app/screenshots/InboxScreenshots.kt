@@ -87,7 +87,19 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     /** The code popup as it lands over whatever app is open (here: the inbox). */
     @Test
-    fun otpPopup() = snap("otp-popup", advanceMillis = 1_500) {
+    fun otpPopup() = otpPopupOver("otp-popup", body = null)
+
+    /** With the message text, so "Not the code?" is offered; a bank's long name, copied already. */
+    @Test
+    fun otpPopupWithBody() = otpPopupOver(
+        "otp-popup-body",
+        body = "Your Northwind Savings Bank code is 48291377. Ref 5521. Don't share it.",
+        sender = "Northwind Savings Bank",
+        code = "48291377",
+        copied = true,
+    )
+
+    private fun otpPopupOver(name: String, body: String?, sender: String = "Google", code: String = "482913", copied: Boolean = false) = snap(name, advanceMillis = 1_500) {
         // A hand-driven clock: the spring-in finishes, the 8 s auto-dismiss doesn't fire.
         Box {
             InboxContent(
@@ -108,7 +120,7 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
                     .align(Alignment.TopCenter)
                     .statusBarsPadding(),
             ) {
-                OtpCard(sender = "Google", code = "482913", initiallyCopied = false, onCopy = {}, onDismissed = {})
+                OtpCard(sender = sender, code = code, initiallyCopied = copied, onCopy = {}, onDismissed = {}, body = body)
             }
         }
     }

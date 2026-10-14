@@ -2,6 +2,10 @@ package com.essage.app.otp
 
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
@@ -256,7 +260,7 @@ internal fun OtpCard(
                         cornerRadius = CornerRadius(h),
                     )
                 }
-                .padding(start = OtpInset, end = OtpInset, top = OtpInset, bottom = spacing.xl + spacing.xs),
+                .padding(start = OtpInset, end = OtpInset, top = OtpInset, bottom = spacing.xl),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
                 val dismissLabel = stringResource(R.string.inbox_otp_dismiss)
@@ -272,11 +276,36 @@ internal fun OtpCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = stringResource(R.string.inbox_otp_verification_code),
-                            style = type.caption.copy(fontSize = 13.sp),
-                            color = colors.contentMuted,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.inbox_otp_verification_code),
+                                style = type.caption.copy(fontSize = 13.sp),
+                                color = colors.contentMuted,
+                                maxLines = 1,
+                            )
+                            // "Not the code?" rides the caption line instead of taking a row of its own.
+                            if (numbers.isNotEmpty() && !picking) {
+                                Text(
+                                    text = " · ",
+                                    style = type.caption.copy(fontSize = 13.sp),
+                                    color = colors.contentMuted,
+                                )
+                                Text(
+                                    text = stringResource(R.string.inbox_otp_not_the_code),
+                                    style = type.caption.copy(fontSize = 13.sp, fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                                    color = colors.content,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(role = Role.Button) {
+                                            picking = true
+                                            touches++
+                                        }
+                                        .padding(vertical = spacing.xxs),
+                                )
+                            }
+                        }
                     }
                     Box(
                         Modifier
@@ -312,39 +341,58 @@ internal fun OtpCard(
                         compact = true,
                     )
                 } else {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = spacing.xs),
-                        contentAlignment = Alignment.Center,
+                    // The code and its copy button share one row: the card stays short.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.m),
                     ) {
-                        CodeText(
-                            code = shown,
-                            delayMillis = ROLL_DELAY_MS,
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        )
-                    }
-                    CopyPill(copied = copied)
-                    if (numbers.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.inbox_otp_not_the_code),
-                            style = type.caption.copy(fontSize = 13.sp),
-                            color = colors.contentMuted,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) {
-                                    picking = true
-                                    touches++
-                                }
-                                .padding(horizontal = spacing.chipH, vertical = spacing.chipV),
-                        )
+                        FittedCode(shown, Modifier.weight(1f))
+                        CopyPill(copied = copied)
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * The code as large as the space beside the copy button allows: 40sp, shrinking for long codes
+ * (and large text settings) down to 24sp, past which it scrolls.
+ */
+@Composable
+private fun FittedCode(code: String, modifier: Modifier = Modifier) {
+    val base = EssageTheme.typography.code.copy(fontSize = 40.sp, lineHeight = 46.sp)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        // A little air before the copy button; glyph edges overhang their measured box.
+        val available = constraints.maxWidth * 0.94f
+        val style = remember(code, available, base) {
+            // CodeText's own extras: 2dp between digits and a gap in the middle of 6 and 8 digit codes.
+            fun width(candidate: TextStyle): Float = with(density) {
+                val text = measurer.measure(code, candidate, softWrap = false, maxLines = 1).size.width
+                val gaps = 2.dp.toPx() * (code.length - 1)
+                val split = if (code.length == 6 || code.length == 8) candidate.lineHeight.toPx() * 0.28f else 0f
+                text + gaps + split
+            }
+            val full = width(base)
+            if (full <= available) {
+                base
+            } else {
+                val scale = (available / full).coerceAtLeast(MIN_CODE_SP / 40f)
+                base.copy(fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
+            }
+        }
+        CodeText(
+            code = code,
+            delayMillis = ROLL_DELAY_MS,
+            style = style,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        )
+    }
+}
+
+private const val MIN_CODE_SP = 24f
 
 /** An app-icon-like tile for the sender: a rounded square in the sender's gray. */
 @Composable
@@ -365,7 +413,7 @@ private fun SenderIcon(sender: String) {
     }
 }
 
-/** "Tap to copy" on glass, morphing into a sheen "Copied" with a check that pops in. */
+/** "Copy" on glass, morphing into a sheen "Copied" with a check that pops in. Sized to its label, beside the code. */
 @Composable
 private fun CopyPill(copied: Boolean) {
     val colors = EssageTheme.colors
@@ -378,13 +426,11 @@ private fun CopyPill(copied: Boolean) {
                 .togetherWith(fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) + scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 1.05f))
         },
         contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxWidth(),
         label = "otpCopied",
     ) { isCopied ->
         Row(
             Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 40.dp)
                 .then(
                     if (isCopied) {
                         Modifier
@@ -394,9 +440,9 @@ private fun CopyPill(copied: Boolean) {
                         Modifier.background(colors.content.copy(alpha = 0.07f), shape)
                     },
                 )
-                .padding(horizontal = EssageTheme.spacing.cardPadding),
+                .padding(horizontal = EssageTheme.spacing.chipH),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.xs + EssageTheme.spacing.xxs, Alignment.CenterHorizontally),
         ) {
             if (isCopied) {
                 val pop = remember { Animatable(if (reduced) 1f else 0f) }
@@ -419,7 +465,7 @@ private fun CopyPill(copied: Boolean) {
             } else {
                 Glyph(GlyphType.Copy, size = 17.dp, color = colors.content)
                 Text(
-                    stringResource(R.string.inbox_otp_tap_to_copy),
+                    stringResource(R.string.inbox_notif_copy),
                     style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.content,
                 )
