@@ -1,5 +1,7 @@
 package com.essage.app.conversation
 
+import com.essage.core.designsystem.theme.rememberPersianText
+import com.essage.core.designsystem.theme.withPersianFont
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import com.essage.app.linkpreview.LinkCard
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -137,8 +140,9 @@ internal fun MessageBubble(
         fontFamily = type.fonts.semiBold,
         fontWeight = FontWeight.SemiBold,
     )
-    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions) {
-        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions)
+    val persian = type.fonts.persian
+    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions, persian) {
+        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions).withPersianFont(persian)
     }
     val reduced = EssageTheme.reducedMotion
     val ring by animateFloatAsState(
@@ -294,10 +298,11 @@ internal fun MessageBubble(
                             }
                             val subject = message.subject
                             if (!subject.isNullOrBlank()) {
-                                Text(text = subject, style = type.bodyStrong, color = ink)
+                                Text(text = rememberPersianText(subject), style = type.bodyStrong.copy(textDirection = TextDirection.Content), color = ink)
                             }
                             if (entry.text.isNotEmpty()) {
-                                Text(text = body, style = type.body, color = ink)
+                                // Each message runs in its own text's direction, whatever the app's language.
+                                Text(text = body, style = type.body.copy(textDirection = TextDirection.Content), color = ink)
                             }
                         }
                     }
@@ -461,8 +466,8 @@ private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: 
                 )
             }
             Text(
-                text = quote.text,
-                style = type.label,
+                text = rememberPersianText(quote.text),
+                style = type.label.copy(textDirection = TextDirection.Content),
                 color = ink.copy(alpha = 0.72f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

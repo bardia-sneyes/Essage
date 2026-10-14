@@ -21,8 +21,12 @@ import androidx.compose.ui.text.font.Typeface as ComposeTypeface
 
 /**
  * Inter (variable) for everything: the text cut at small sizes, the display cut ("Inter Display",
- * the same file at optical size 32) for headlines. Persian and Arabic come from Vazirmatn, chained
- * in as a glyph fallback so mixed text sets in both without any per-string choice.
+ * the same file at optical size 32) for headlines. Persian and Arabic come from Vazirmatn.
+ *
+ * Vazirmatn is chained in as a glyph fallback, but some phones (Samsung's) put their own Arabic
+ * font ahead of an app's fallbacks, so it can't be relied on alone: with the app in Persian the
+ * chain starts with Vazirmatn instead, and Persian runs in what people write (messages, names, the
+ * text field) carry [persian] directly as a span (see [withPersianFont]).
  *
  * Compose picks one typeface per weight, so each weight is its own family here.
  */
@@ -34,6 +38,8 @@ class EssageFonts(
     val bold: FontFamily,
     val displaySemiBold: FontFamily,
     val displayBold: FontFamily,
+    /** Vazirmatn alone, every weight: set directly on Persian runs. */
+    val persian: FontFamily = Persian,
 ) {
     /** The text family matching [weight]. */
     fun text(weight: FontWeight): FontFamily = when {
@@ -58,6 +64,14 @@ class EssageFonts(
             ),
         )
 
+        private fun persianFont(weight: Int) = Font(
+            R.font.vazirmatn,
+            FontWeight(weight),
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+        )
+
+        val Persian = FontFamily(persianFont(400), persianFont(500), persianFont(600), persianFont(700))
+
         /** Inter only, resolved by Compose; Arabic script falls back to the system font. */
         val Default = EssageFonts(
             regular = resourceFamily(400, TEXT_OPSZ),
@@ -71,9 +85,15 @@ class EssageFonts(
         @Volatile
         private var cached: EssageFonts? = null
 
-        /** Inter with Vazirmatn chained in for Arabic script; [Default] if the platform refuses. */
-        fun withPersianFallback(context: Context): EssageFonts {
-            cached?.let { return it }
+        @Volatile
+        private var cachedPersianFirst: EssageFonts? = null
+
+        /**
+         * Inter with Vazirmatn chained in for Arabic script; [Default] if the platform refuses.
+         * [persianFirst] (the app in Persian) starts the chain with Vazirmatn and falls back to Inter.
+         */
+        fun withPersianFallback(context: Context, persianFirst: Boolean = false): EssageFonts {
+            (if (persianFirst) cachedPersianFirst else cached)?.let { return it }
             val built = try {
                 val resources = context.applicationContext?.resources ?: context.resources
                 fun font(res: Int, weight: Int, opsz: Float?): AndroidFont {
@@ -89,8 +109,8 @@ class EssageFonts(
                 fun family(weight: Int, opsz: Float): FontFamily {
                     val latin = AndroidFontFamily.Builder(font(R.font.inter, weight, opsz)).build()
                     val persian = AndroidFontFamily.Builder(font(R.font.vazirmatn, weight, null)).build()
-                    val typeface = AndroidTypeface.CustomFallbackBuilder(latin)
-                        .addCustomFallback(persian)
+                    val typeface = AndroidTypeface.CustomFallbackBuilder(if (persianFirst) persian else latin)
+                        .addCustomFallback(if (persianFirst) latin else persian)
                         .setSystemFallback("sans-serif")
                         .setStyle(FontStyle(weight, FontStyle.FONT_SLANT_UPRIGHT))
                         .build()
@@ -111,7 +131,7 @@ class EssageFonts(
                 Log.w("EssageFonts", "Font fallback chain refused, using Compose resource fonts", e)
                 Default
             }
-            cached = built
+            if (persianFirst) cachedPersianFirst = built else cached = built
             return built
         }
     }

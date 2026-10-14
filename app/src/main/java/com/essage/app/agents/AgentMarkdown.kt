@@ -1,5 +1,6 @@
 package com.essage.app.agents
 
+import com.essage.core.designsystem.theme.withPersianFont
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -175,7 +177,10 @@ private fun RichText(
             if (caret) withStyle(SpanStyle(color = ink.copy(alpha = blink))) { append(" ▍") }
         }
     }
-    Text(text = text, style = style, color = ink, modifier = modifier)
+    // Each reply runs in its own text's direction: Persian right to left in an English UI too.
+    val directed = if (style.textDirection == TextDirection.Unspecified) style.copy(textDirection = TextDirection.Content) else style
+    val persian = EssageTheme.typography.fonts.persian
+    Text(text = remember(text, persian) { text.withPersianFont(persian) }, style = directed, color = ink, modifier = modifier)
 }
 
 /** A fenced code block: a darker inset card, the language on top with Copy, the code scrolling sideways. */

@@ -1,5 +1,7 @@
 package com.essage.app.inbox
 
+import com.essage.core.designsystem.theme.rememberPersianText
+import com.essage.core.designsystem.theme.withPersianFont
 import com.essage.app.R
 import com.essage.app.conversation.Quotes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -239,7 +241,7 @@ internal fun ConversationRow(
                 Box(Modifier.weight(1f)) {
                     SharedBounds(SharedKeys.title(conversation.threadId), enabled = shared) { flying ->
                         Text(
-                            text = conversation.title,
+                            text = rememberPersianText(conversation.title),
                             // A bare number ("+44 7700...") must not be reordered in a right-to-left UI.
                             style = (if (unread) type.bodyStrong else type.bodyStrong.copy(fontFamily = type.fonts.medium, fontWeight = FontWeight.Medium))
                                 .copy(textDirection = TextDirection.ContentOrLtr),
@@ -284,11 +286,13 @@ internal fun ConversationRow(
                 Text(
                     // A draft stands in for the last message; an MMS with only a picture has no text to preview.
                     text = if (draft != null) {
-                        remember(draft, draftLabel, draftPrefix) { draftPreview(draft, draftLabel, draftPrefix) }
+                        remember(draft, draftLabel, draftPrefix, type.fonts.persian) {
+                            draftPreview(draft, draftLabel, draftPrefix).withPersianFont(type.fonts.persian)
+                        }
                     } else {
-                        remember(conversation.snippet, attachmentLabel) {
+                        remember(conversation.snippet, attachmentLabel, type.fonts.persian) {
                             val snippet = Quotes.parse(conversation.snippet)?.reply ?: conversation.snippet
-                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { attachmentLabel })
+                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { attachmentLabel }).withPersianFont(type.fonts.persian)
                         }
                     },
                     style = type.body.copy(fontSize = type.body.fontSize * 0.94f),

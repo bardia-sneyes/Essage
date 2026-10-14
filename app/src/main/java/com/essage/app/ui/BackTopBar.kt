@@ -1,5 +1,6 @@
 package com.essage.app.ui
 
+import com.essage.core.designsystem.theme.rememberPersianText
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import androidx.compose.foundation.background
@@ -78,7 +79,7 @@ fun BackTopBar(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 titleWrapper { titleModifier ->
                     Text(
-                        text = title,
+                        text = rememberPersianText(title),
                         style = EssageTheme.typography.title.copy(textDirection = TextDirection.ContentOrLtr),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

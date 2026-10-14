@@ -154,6 +154,37 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         rtl = true,
     )
 
+    /** An English phone, Persian chat: bubbles and the field run right to left, the emoji at the end. */
+    @Test
+    fun mixedDirectionsLtr() = conversation(
+        "conversation-mixed-ltr",
+        oneToOne.copy(
+            threadId = 31,
+            header = Fakes.persianHeader,
+            entries = Fakes.mixedEntries,
+            scheduled = emptyList(),
+            replies = emptyList(),
+            summary = null,
+            draft = "من تا یه ساعت دیگه آزادم اگه خواستی یه زنگ بزن؟ 😊",
+        ),
+    )
+
+    /** A Persian phone: the English bubble and draft still read left to right. */
+    @Test
+    fun mixedDirectionsRtl() = conversation(
+        "conversation-mixed-rtl",
+        oneToOne.copy(
+            threadId = 31,
+            header = Fakes.persianHeader,
+            entries = Fakes.mixedEntries,
+            scheduled = emptyList(),
+            replies = emptyList(),
+            summary = null,
+            draft = "See you at 5? 😊",
+        ),
+        rtl = true,
+    )
+
     @Test
     fun reactions() = conversation(
         "conversation-reactions",

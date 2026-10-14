@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.core.designsystem.theme.rememberPersianText
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -147,7 +149,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
                 color = colors.accentText,
             )
             Text(
-                text = if (open) "" else summary.text,
+                text = rememberPersianText(if (open) "" else summary.text),
                 style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = colors.contentMuted,
                 maxLines = 1,
@@ -166,7 +168,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
                 Modifier.padding(start = spacing.cardPadding, end = spacing.cardPadding, bottom = spacing.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
-                Text(summary.text, style = EssageTheme.typography.body)
+                Text(rememberPersianText(summary.text), style = EssageTheme.typography.body.copy(textDirection = TextDirection.Content))
                 val facts = summary.keyFacts.filter { it.type != ExtractionType.AccountNumber }.take(MAX_FACTS)
                 if (facts.isNotEmpty()) {
                     FlowRow(

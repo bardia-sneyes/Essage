@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
 import com.essage.app.linkpreview.LocalLinkPreviews
 import android.content.ActivityNotFoundException
@@ -91,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -1137,6 +1139,17 @@ private fun Composer(
                 }
             }
         }
+        if (sims.size > 1 && recording == null) {
+            // The SIM rides above the field as a chip of its own, lined up with the field's text,
+            // rather than inside the field's glass where it doubled the box.
+            val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
+            SimChip(
+                sim = sim,
+                sims = sims,
+                onChoose = onChooseSim,
+                modifier = Modifier.padding(start = spacing.gutter + ComposerSideButton + spacing.s, top = spacing.s),
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1156,15 +1169,6 @@ private fun Composer(
                 backdrop = backdrop,
             ) {
                 Column {
-                    if (sims.size > 1) {
-                        val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
-                        SimChip(
-                            sim = sim,
-                            sims = sims,
-                            onChoose = onChooseSim,
-                            modifier = Modifier.padding(start = spacing.m, end = spacing.m, top = spacing.m),
-                        )
-                    }
                     if (recording != null) {
                         RecordingBar(recording = recording, slide = slide, onCancel = onVoiceCancel)
                     } else {
@@ -1218,6 +1222,9 @@ private fun Composer(
         }
     }
 }
+
+/** The attach button beside the field, and Send / mic on the other side. */
+private val ComposerSideButton = 44.dp
 
 /**
  * Send: a quiet glass disc while there is nothing to send, morphing on a spring into a glowing
@@ -1440,8 +1447,8 @@ private fun ReplyPreview(target: ReplyTarget, onCancel: () -> Unit, modifier: Mo
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = target.snippet,
-                style = type.label,
+                text = rememberPersianText(target.snippet),
+                style = type.label.copy(textDirection = TextDirection.Content),
                 color = colors.contentMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

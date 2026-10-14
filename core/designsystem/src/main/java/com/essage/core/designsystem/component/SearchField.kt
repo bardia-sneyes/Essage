@@ -21,11 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.PersianFontTransformation
 import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.theme.rememberPersianText
 
 /**
  * A glass pill query box: lens, text, and a clear button once there is text. Focus lights a
@@ -50,6 +53,7 @@ fun SearchField(
         label = "searchRing",
     )
     val angle = rememberSweepAngle(active = focused)
+    val persian = EssageTheme.typography.fonts.persian
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -70,14 +74,19 @@ fun SearchField(
                 .padding(vertical = spacing.m),
         ) {
             if (value.isEmpty()) {
-                Text(placeholder, style = EssageTheme.typography.body, color = colors.contentMuted)
+                Text(
+                    rememberPersianText(placeholder),
+                    style = EssageTheme.typography.body.copy(textDirection = TextDirection.Content),
+                    color = colors.contentMuted,
+                )
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = EssageTheme.typography.body.copy(color = colors.content),
+                textStyle = EssageTheme.typography.body.copy(color = colors.content, textDirection = TextDirection.Content),
                 cursorBrush = SolidColor(colors.accentText),
+                visualTransformation = remember(persian) { PersianFontTransformation(persian) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 interactionSource = interaction,

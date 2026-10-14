@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -96,7 +97,9 @@ fun EssageTheme(
     }
     val reducedMotion = rememberAnimationsRemoved(context)
     val colors = target.animated(reducedMotion)
-    val typography = remember(context) { essageTypography(EssageFonts.withPersianFallback(context)) }
+    // With the app in Persian most text is Persian: Vazirmatn leads the chain.
+    val persianFirst = LocalConfiguration.current.locales[0]?.language == "fa"
+    val typography = remember(context, persianFirst) { essageTypography(EssageFonts.withPersianFallback(context, persianFirst)) }
 
     CompositionLocalProvider(
         LocalEssageColors provides colors,

@@ -1,5 +1,7 @@
 package com.essage.core.designsystem.component
 
+import com.essage.core.designsystem.theme.rememberPersianText
+import com.essage.core.designsystem.theme.PersianFontTransformation
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -54,14 +57,25 @@ fun EssageTextField(
         label = "fieldRing",
     )
     val angle = rememberSweepAngle(active = focused)
+    // What the user types sets its own direction: Persian runs right to left even in an English UI,
+    // and English left to right in a Persian one. A caller's explicit direction wins.
+    val persian = EssageTheme.typography.fonts.persian
+    val style = (textStyle ?: EssageTheme.typography.body).let {
+        if (it.textDirection == TextDirection.Unspecified) it.copy(textDirection = TextDirection.Content) else it
+    }
 
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
-        textStyle = (textStyle ?: EssageTheme.typography.body).copy(color = colors.content),
+        textStyle = style.copy(color = colors.content),
         singleLine = singleLine,
-        visualTransformation = visualTransformation,
+        // Persian in Vazirmatn as it is typed, unless the caller transforms the text itself.
+        visualTransformation = if (visualTransformation == VisualTransformation.None) {
+            remember(persian) { PersianFontTransformation(persian) }
+        } else {
+            visualTransformation
+        },
         keyboardOptions = keyboardOptions,
         interactionSource = interaction,
         cursorBrush = SolidColor(colors.accentText),
@@ -75,7 +89,7 @@ fun EssageTextField(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) {
-                    Text(placeholder, style = textStyle ?: EssageTheme.typography.body, color = colors.contentMuted)
+                    Text(rememberPersianText(placeholder), style = style, color = colors.contentMuted)
                 }
                 inner()
             }

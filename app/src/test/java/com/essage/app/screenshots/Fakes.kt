@@ -353,6 +353,21 @@ object Fakes {
         )
     }
 
+    /** Persian and English side by side, emoji and punctuation at the ends: each runs its own way. */
+    val mixedEntries: List<ConversationEntry> by lazy {
+        val out = Direction.Outgoing
+        entries(
+            listOf(
+                message("هنوز سر کاری؟", 40 * MINUTE, address = "+989121230001"),
+                message("کی میرسی؟", 39 * MINUTE, address = "+989121230001"),
+                message("امشب تا دیروقت کار دارم فردا حرف بزنیم 😬", 30 * MINUTE, out, MessageStatus.Delivered),
+                message("Can you bring the blue umbrella? Thanks!", 20 * MINUTE, address = "+989121230001"),
+                message("من تا یه ساعت دیگه آزادم، اگه خواستی یه زنگ بزن؟ ساعت 5 خوبه!", 10 * MINUTE, out, MessageStatus.Sent),
+            ),
+            persianHeader,
+        )
+    }
+
     // Reactions: tapback texts fold onto their bubbles --------------------------------------
 
     val reactionEntries: List<ConversationEntry> by lazy {
