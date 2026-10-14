@@ -25,19 +25,24 @@ class OpenCodeClient(
         "Basic " + Base64.getEncoder().encodeToString("opencode:$it".toByteArray(Charsets.UTF_8))
     }
 
-    /** Which API the server speaks; v1 answers `/global/health`, v2 `/api/info`. */
+    /**
+     * Which API the server speaks. v2 answers `/api/info` with JSON; v1 has no such route (and v2
+     * serves its web app, not JSON, on v1's `/global/health`), so v2 is asked first.
+     */
     suspend fun info(): OpenCodeInfo = cancellableIo { hook ->
         TailnetGuard.check(baseUrl, allowLocal)
-        try {
-            val health = AgentHttp.json("$baseUrl/global/health", "GET", auth, hook = hook) as? Map<String, Any?>
-            OpenCodeInfo(health?.str("version").orEmpty(), v2 = false)
-        } catch (e: AgentException) {
-            if (e.reason != AgentException.Reason.NotFound) throw e
+        val v2 = try {
             @Suppress("UNCHECKED_CAST")
             val info = AgentHttp.json("$baseUrl/api/info", "GET", auth, hook = hook) as? Map<String, Any?>
-            val data = info?.obj("data") ?: info
-            OpenCodeInfo(data?.str("version").orEmpty(), v2 = true)
+            (info?.obj("data") ?: info)?.str("version")
+        } catch (e: AgentException) {
+            if (e.reason == AgentException.Reason.Auth || e.reason == AgentException.Reason.Unreachable) throw e
+            null
         }
+        if (v2 != null) return@cancellableIo OpenCodeInfo(v2, v2 = true)
+        @Suppress("UNCHECKED_CAST")
+        val health = AgentHttp.json("$baseUrl/global/health", "GET", auth, hook = hook) as? Map<String, Any?>
+        OpenCodeInfo(health?.str("version").orEmpty(), v2 = false)
     }
 
     /** `provider/model` names the server can run, from its configured providers. */
@@ -234,8 +239,9 @@ internal class OpenCodeTurn(
             "permission.asked", "permission.updated" -> {
                 val id = p.str("id") ?: return
                 if (!asked.add(id)) return
-                val tool = p.str("permission") ?: p.str("type") ?: p.str("tool") ?: "tool"
-                val patterns = p.list("patterns")?.mapNotNull { it as? String }.orEmpty()
+                // v1: permission + patterns; v2: action + resources.
+                val tool = p.str("permission") ?: p.str("action") ?: p.str("type") ?: "tool"
+                val patterns = (p.list("patterns") ?: p.list("resources"))?.mapNotNull { it as? String }.orEmpty()
                 val title = p.str("title")
                 val preview = p.obj("metadata")?.let { meta ->
                     meta.str("command") ?: meta.str("filepath") ?: meta.str("path") ?: meta.str("diff")

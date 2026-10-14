@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.ui.ConfirmDialog
+import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
+import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.util.AppText
 import com.essage.app.util.copyPlain
@@ -82,6 +85,8 @@ data class AgentForm(
     val hasSavedToken: Boolean = false,
     val model: String = "",
     val systemPrompt: String = "",
+    /** The computer it was set up on (its address and token are Essage's to manage), or null. */
+    val computer: String? = null,
 )
 
 sealed interface TestState {
@@ -104,12 +109,17 @@ class AgentEditorViewModel(
     var models by mutableStateOf<List<String>>(emptyList())
         private set
     private var testJob: Job? = null
+    private var computerId: Long? = null
+    private var savedAddress: String? = null
 
     init {
         if (agentId != null) {
             viewModelScope.launch {
                 val agent = withContext(Dispatchers.IO) { store.agent(agentId) }
                 if (agent != null) {
+                    computerId = agent.computerId
+                    savedAddress = agent.baseUrl
+                    val computer = agent.computerId?.let { id -> withContext(Dispatchers.IO) { store.computer(id) } }
                     form = AgentForm(
                         kind = agent.kind,
                         name = agent.name,
@@ -117,7 +127,10 @@ class AgentEditorViewModel(
                         hasSavedToken = agent.hasToken,
                         model = agent.model,
                         systemPrompt = agent.systemPrompt,
+                        computer = computer?.name,
                     )
+                    // An agent on a computer lists its models straight away: there is nothing to test.
+                    if (computer != null && agent.kind.usesModel) models = hub.models(agentId)
                 }
                 loaded = true
             }
@@ -137,6 +150,8 @@ class AgentEditorViewModel(
 
     /** The address as it will be saved, or null with what's wrong. */
     fun resolvedAddress(): Pair<String?, String?> {
+        // An agent on a computer keeps the forward Essage set up; it isn't the user's to type.
+        if (computerId != null) return savedAddress to null
         val normalized = TailnetGuard.normalize(form.address)
             ?: return null to AppText.get(R.string.agent_address_invalid)
         return withDefaultPort(normalized, form.kind) to null
@@ -173,6 +188,7 @@ class AgentEditorViewModel(
             baseUrl = address,
             model = if (form.kind.usesModel) form.model.trim() else "",
             systemPrompt = if (form.kind == AgentKind.OpenAi) form.systemPrompt.trim() else "",
+            computerId = computerId,
         )
         viewModelScope.launch {
             val id = withContext(Dispatchers.IO) {
@@ -216,6 +232,7 @@ fun AgentEditorScreen(
     /** After saving: the new agent's chat when it was just added. */
     onSaved: (id: Long, isNew: Boolean) -> Unit,
     onDeleted: () -> Unit,
+    onSetUpComputer: () -> Unit = {},
 ) {
     val app = LocalContext.current.essageApp
     val context = LocalContext.current
@@ -258,6 +275,7 @@ fun AgentEditorScreen(
             copyPlain(context, text, "command")
             haptics.confirm()
         },
+        onSetUpComputer = if (agentId == null) onSetUpComputer else null,
     )
 
     if (confirmDelete) {
@@ -288,6 +306,7 @@ fun AgentEditorContent(
     onSave: () -> Unit = {},
     onDelete: (() -> Unit)? = null,
     onCopy: (String) -> Unit = {},
+    onSetUpComputer: (() -> Unit)? = null,
 ) {
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
@@ -297,7 +316,19 @@ fun AgentEditorContent(
         imeAware = true,
         overlay = { EssageSnackbarHost(state = snackbar) },
     ) { stagger ->
-        item(key = "kind") {
+        if (form.computer != null) {
+            item(key = "computer") {
+                Section(stagger, "computer", 1) {
+                    GroupCard {
+                        CardRow(
+                            title = stringResource(R.string.agent_runs_on, form.computer),
+                            subtitle = stringResource(R.string.agent_runs_on_detail),
+                            leading = { IconTile(GlyphType.Computer, hue = 0.7f) },
+                        )
+                    }
+                }
+            }
+        } else item(key = "kind") {
             Section(stagger, "kind", 1, stringResource(R.string.agent_kind_section)) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
@@ -326,6 +357,7 @@ fun AgentEditorContent(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (form.computer == null) {
                     FieldLabel(stringResource(R.string.agent_field_address))
                     EssageTextField(
                         value = form.address,
@@ -344,6 +376,7 @@ fun AgentEditorContent(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    }
                     if (form.kind.usesModel) {
                         FieldLabel(stringResource(R.string.agent_field_model))
                         EssageTextField(
@@ -389,13 +422,15 @@ fun AgentEditorContent(
                 ) {
                     TestResult(test)
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                        EssageButton(
-                            text = stringResource(if (test == TestState.Running) R.string.agent_testing else R.string.agent_test_connection),
-                            style = EssageButtonStyle.Outline,
-                            enabled = test != TestState.Running && form.address.isNotBlank(),
-                            onClick = onTest,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (form.computer == null) {
+                            EssageButton(
+                                text = stringResource(if (test == TestState.Running) R.string.agent_testing else R.string.agent_test_connection),
+                                style = EssageButtonStyle.Outline,
+                                enabled = test != TestState.Running && form.address.isNotBlank(),
+                                onClick = onTest,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         EssageButton(
                             text = stringResource(if (isNew) R.string.agent_add_agent else R.string.agent_save),
                             style = EssageButtonStyle.Accent,
@@ -407,13 +442,20 @@ fun AgentEditorContent(
                 }
             }
         }
-        item(key = "setup") {
+        if (form.computer == null) item(key = "setup") {
             Section(stagger, "setup", 4, stringResource(R.string.agent_setup_section)) {
                 GroupCard {
                     Column(
                         Modifier.padding(spacing.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(spacing.m),
                     ) {
+                        if (onSetUpComputer != null && form.kind != AgentKind.OpenAi) {
+                            Text(
+                                stringResource(R.string.agent_setup_easier),
+                                style = EssageTheme.typography.bodyStrong,
+                                modifier = Modifier.clickable(onClick = onSetUpComputer),
+                            )
+                        }
                         setupSteps(form.kind).forEach { step ->
                             Text(step.text, style = EssageTheme.typography.body)
                             step.command?.let { Command(it, onCopy) }
@@ -550,6 +592,14 @@ private fun setupSteps(kind: AgentKind): List<SetupStep> = when (kind) {
         SetupStep(stringResource(R.string.agent_setup_openai_2), "tailscale serve --bg --https=11434 http://127.0.0.1:11434"),
         SetupStep(stringResource(R.string.agent_setup_openai_3)),
     )
+    AgentKind.Hermes -> listOf(
+        SetupStep(stringResource(R.string.agent_setup_hermes_1)),
+        SetupStep(stringResource(R.string.agent_setup_openai_2).replace("Ollama", "Hermes"), "tailscale serve --bg --https=8642 http://127.0.0.1:8642"),
+    )
+    AgentKind.OpenCode -> listOf(
+        SetupStep(stringResource(R.string.agent_setup_opencode_1), "OPENCODE_SERVER_PASSWORD=<password> opencode serve --port 4096"),
+        SetupStep(stringResource(R.string.agent_setup_openai_2).replace("Ollama", "OpenCode"), "tailscale serve --bg --https=4096 http://127.0.0.1:4096"),
+    )
 }
 
 @Composable
@@ -557,12 +607,16 @@ private fun kindBlurb(kind: AgentKind) = when (kind) {
     AgentKind.ClaudeCode -> stringResource(R.string.agent_kind_blurb_claude)
     AgentKind.OpenClaw -> stringResource(R.string.agent_kind_blurb_openclaw)
     AgentKind.OpenAi -> stringResource(R.string.agent_kind_blurb_openai)
+    AgentKind.Hermes -> stringResource(R.string.agent_kind_blurb_hermes)
+    AgentKind.OpenCode -> stringResource(R.string.agent_kind_blurb_opencode)
 }
 
 private fun addressHint(kind: AgentKind) = when (kind) {
     AgentKind.ClaudeCode -> "laptop.tail1234.ts.net:8790"
     AgentKind.OpenClaw -> "laptop.tail1234.ts.net:18789"
     AgentKind.OpenAi -> "100.101.102.103:11434"
+    AgentKind.Hermes -> "laptop.tail1234.ts.net:8642"
+    AgentKind.OpenCode -> "laptop.tail1234.ts.net:4096"
 }
 
 @Composable
@@ -570,6 +624,8 @@ private fun tokenHint(kind: AgentKind) = when (kind) {
     AgentKind.ClaudeCode -> stringResource(R.string.agent_token_hint_claude)
     AgentKind.OpenClaw -> stringResource(R.string.agent_token_hint_openclaw)
     AgentKind.OpenAi -> stringResource(R.string.agent_token_hint_openai)
+    AgentKind.Hermes -> stringResource(R.string.agent_token_hint_hermes)
+    AgentKind.OpenCode -> stringResource(R.string.agent_token_hint_opencode)
 }
 
 /** The name placeholder; "Assistant" is a word, the other kinds are named after the product. */

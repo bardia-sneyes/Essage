@@ -473,6 +473,27 @@ class AgentHub(
         ProbeResult.Failed(e.message ?: "Couldn't connect.")
     }
 
+    /** The models [agentId]'s server offers (`provider/model` for OpenCode); empty when it lists none. */
+    suspend fun models(agentId: Long): List<String> = try {
+        val agent = io { store.agent(agentId) }
+        if (agent == null || !agent.kind.usesModel) {
+            emptyList()
+        } else {
+            val (url, local) = endpoint(agent)
+            val token = io { store.token(agentId) }
+            if (agent.kind == AgentKind.OpenCode) {
+                val client = OpenCodeClient(url, token, local)
+                client.models(openCodeV2[agentId] ?: client.info().v2.also { openCodeV2[agentId] = it })
+            } else {
+                OpenAiClient(url, token, local).models()
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
+    }
+
     private suspend fun channel(agent: Agent): ChannelClient {
         val (url, local) = endpoint(agent)
         return ChannelClient(url, io { store.token(agent.id) }, local)

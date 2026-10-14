@@ -16,8 +16,10 @@ data class Offer(
     /** What the user sees: "Claude Code", "Ollama". */
     val name: String,
     val state: State,
-    /** Version, models or why it can't be set up, one line. */
+    /** Its version, when it has one. */
     val detail: String = "",
+    /** What it needs before it can be set up ([State.Blocked]). */
+    val blocker: Blocker? = null,
     /** The port it answers on the computer (local model servers). */
     val port: Int = kind.defaultPort,
 ) {
@@ -31,15 +33,54 @@ data class Offer(
         /** Not on this computer. */
         Missing,
 
-        /** On the computer, but something it needs is missing ([detail] says what). */
+        /** On the computer, but something it needs is missing ([blocker] says what). */
         Blocked,
+    }
+
+    enum class Blocker {
+        /** tmux or screen, to keep Claude Code running. */
+        Terminal,
+
+        /** Node.js 18+, and Essage can't fetch it for this system. */
+        Node,
+
+        /** curl or wget, to fetch Node.js. */
+        Download,
     }
 
     val canSetUp: Boolean get() = state == State.Ready || state == State.Running
 }
 
 /** One step of setting an agent up, as the progress list shows it. */
-data class SetupStep(val offerId: String, val label: String, val state: State) {
+data class SetupStep(val offerId: String, val kind: Kind, val state: State) {
+    enum class Kind {
+        /** Getting Node.js ready (Claude Code's channel runs on it). */
+        Node,
+
+        /** Adding Essage's channel to Claude Code. */
+        Channel,
+
+        /** Preparing the agent's server (password, start scripts). */
+        Prepare,
+
+        /** Turning on the agent's API server. */
+        EnableApi,
+
+        Start,
+
+        /** Waiting for the user to confirm Claude Code's development channel warning. */
+        Confirm,
+
+        /** Reading its access token. */
+        Token,
+
+        /** Checking it answers through the SSH link. */
+        Check,
+
+        /** Listing a model server's models. */
+        Models,
+    }
+
     enum class State { Running, Done, Failed }
 }
 
@@ -110,9 +151,9 @@ class ServerSetup(
         val base = Offer(ID_CLAUDE, AgentKind.ClaudeCode, "Claude Code", Offer.State.Ready, scan.claudeVersion.orEmpty())
         return when {
             !scan.has("claude") -> base.copy(state = Offer.State.Missing)
-            !scan.canKeepRunning -> base.copy(state = Offer.State.Blocked, detail = if (scan.isMac) "Needs tmux: brew install tmux" else "Needs tmux: sudo apt install tmux")
-            scan.node == null && Recipes.nodePlatform(scan.os, scan.arch) == null -> base.copy(state = Offer.State.Blocked, detail = "Needs Node.js 18 or newer")
-            !scan.hasCurl && !scan.hasWget && scan.node == null -> base.copy(state = Offer.State.Blocked, detail = "Needs curl to fetch Node.js")
+            !scan.canKeepRunning -> base.copy(state = Offer.State.Blocked, blocker = Offer.Blocker.Terminal)
+            scan.node == null && Recipes.nodePlatform(scan.os, scan.arch) == null -> base.copy(state = Offer.State.Blocked, blocker = Offer.Blocker.Node)
+            !scan.hasCurl && !scan.hasWget && scan.node == null -> base.copy(state = Offer.State.Blocked, blocker = Offer.Blocker.Download)
             else -> base
         }
     }
@@ -149,10 +190,10 @@ class ServerSetup(
     // ---- Claude Code ----------------------------------------------------------------------------
 
     private fun claudeCode(offer: Offer, folder: String, steps: Steps): SetupOutcome {
-        val node = steps.run("Getting Node.js ready") { node() }
+        val node = steps.run(SetupStep.Kind.Node) { node() }
         val port = AgentKind.ClaudeCode.defaultPort
         val bridgePath = "$dir/essage-channel.mjs"
-        val token = steps.run("Adding Essage's channel to Claude Code") {
+        val token = steps.run(SetupStep.Kind.Channel) {
             link.write(bridgePath, bridge(), "644")
             val token = values(link.sh(Recipes.channelToken(newToken())), "token")["token"]
                 ?: throw SetupFailure("Couldn't create the channel's access key.")
@@ -186,7 +227,7 @@ class ServerSetup(
     }
 
     private fun startClaude(offer: Offer, port: Int, token: String, steps: Steps, confirm: Boolean): SetupOutcome {
-        val started = steps.run("Starting Claude Code") {
+        val started = steps.run(SetupStep.Kind.Start) {
             val result = link.sh(Recipes.runStart("claude-code", confirm), timeoutSeconds = 120)
             val v = values(result)
             when (v["state"]) {
@@ -199,10 +240,10 @@ class ServerSetup(
             }
         }
         if (!started) {
-            steps.pause("Confirm on your phone")
+            steps.pause(SetupStep.Kind.Confirm)
             return SetupOutcome.NeedsConfirm(offer, port, token)
         }
-        steps.run("Checking it answers") {
+        steps.run(SetupStep.Kind.Check) {
             check { ChannelClient(forwarded(port), token, allowLocal = true).info() }
         }
         return SetupOutcome.Ready(offer, "Claude Code", port, token)
@@ -212,7 +253,7 @@ class ServerSetup(
 
     private fun openCode(offer: Offer, folder: String, steps: Steps): SetupOutcome {
         val port = OPENCODE_PORT
-        val password = steps.run("Preparing OpenCode's server") {
+        val password = steps.run(SetupStep.Kind.Prepare) {
             val password = values(link.sh(secretFile("opencode.password", newToken())), "secret")["secret"]
                 ?: throw SetupFailure("Couldn't create OpenCode's password.")
             link.sh("mkdir -p ${Shell.quote(folder)}")
@@ -227,8 +268,8 @@ class ServerSetup(
             link.write("$dir/start-opencode.sh", Recipes.start("opencode", port, "sh $dir/run-opencode.sh", Recipes.Keep.Background).toByteArray(), "700")
             password
         }
-        steps.run("Starting OpenCode") { started("opencode", "OpenCode") }
-        val models = steps.run("Checking it answers") {
+        steps.run(SetupStep.Kind.Start) { started("opencode", "OpenCode") }
+        val models = steps.run(SetupStep.Kind.Check) {
             check {
                 val client = OpenCodeClient(forwarded(port), password, allowLocal = true)
                 val info = client.info()
@@ -242,19 +283,19 @@ class ServerSetup(
     // ---- Hermes ---------------------------------------------------------------------------------
 
     private fun hermes(offer: Offer, steps: Steps): SetupOutcome {
-        val api = steps.run("Turning on Hermes' API server") {
+        val api = steps.run(SetupStep.Kind.EnableApi) {
             values(link.sh(Recipes.hermesApi(newToken())), "key")
         }
         val key = api["key"] ?: throw SetupFailure("Couldn't turn on Hermes' API server.")
         val port = api["port"]?.toIntOrNull() ?: AgentKind.Hermes.defaultPort
-        steps.run("Starting Hermes") {
+        steps.run(SetupStep.Kind.Start) {
             link.write("$dir/run-hermes.sh", launcher(home, "exec hermes gateway run").toByteArray(), "700")
             link.write("$dir/start-hermes.sh", Recipes.start("hermes", port, "sh $dir/run-hermes.sh", Recipes.Keep.Background, waitSeconds = 90).toByteArray(), "700")
             // A gateway already running as a service has to read the new settings.
             link.sh(Recipes.hermesRestart(port), timeoutSeconds = 60)
             started("hermes", "Hermes")
         }
-        steps.run("Checking it answers") {
+        steps.run(SetupStep.Kind.Check) {
             check { OpenAiClient(forwarded(port), key, allowLocal = true).models() }
         }
         return SetupOutcome.Ready(offer, "Hermes", port, key, model = AgentKind.Hermes.defaultModel)
@@ -264,19 +305,19 @@ class ServerSetup(
 
     private fun openClaw(offer: Offer, steps: Steps): SetupOutcome {
         val port = AgentKind.OpenClaw.defaultPort
-        steps.run("Turning on OpenClaw's chat endpoint") {
+        steps.run(SetupStep.Kind.EnableApi) {
             sh(Recipes.openClawEnable(), "OpenClaw didn't accept the setting.")
         }
-        steps.run("Starting OpenClaw") {
+        steps.run(SetupStep.Kind.Start) {
             link.write("$dir/run-openclaw.sh", launcher(home, "exec openclaw gateway run").toByteArray(), "700")
             link.write("$dir/start-openclaw.sh", Recipes.start("openclaw", port, "sh $dir/run-openclaw.sh", Recipes.Keep.Background, waitSeconds = 90).toByteArray(), "700")
             started("openclaw", "OpenClaw")
         }
-        val token = steps.run("Reading its access token") {
+        val token = steps.run(SetupStep.Kind.Token) {
             link.write("$dir/openclaw-token.js", Recipes.OPENCLAW_TOKEN_JS.toByteArray(), "600")
             Recipes.values(link.sh(Recipes.openClawToken()).out)["token"]
         }
-        steps.run("Checking it answers") {
+        steps.run(SetupStep.Kind.Check) {
             check { OpenAiClient(forwarded(port), token, allowLocal = true).models() }
         }
         return SetupOutcome.Ready(offer, "OpenClaw", port, token, model = AgentKind.OpenClaw.defaultModel)
@@ -287,13 +328,13 @@ class ServerSetup(
     private fun localModels(offer: Offer, steps: Steps): SetupOutcome {
         val server = LOCAL_SERVERS.first { it.id == offer.id }
         if (offer.state != Offer.State.Running && server.launch != null) {
-            steps.run("Starting ${server.name}") {
+            steps.run(SetupStep.Kind.Start) {
                 link.write("$dir/run-${server.id}.sh", launcher(home, server.launch).toByteArray(), "700")
                 link.write("$dir/start-${server.id}.sh", Recipes.start(server.id, server.port, "sh $dir/run-${server.id}.sh", Recipes.Keep.Background).toByteArray(), "700")
                 started(server.id, server.name)
             }
         }
-        val models = steps.run("Finding its models") {
+        val models = steps.run(SetupStep.Kind.Models) {
             check { OpenAiClient(forwarded(server.port), null, allowLocal = true).models() }
         }
         val note = if (models.isEmpty()) "${server.name} has no models yet." else null
@@ -375,9 +416,9 @@ class ServerSetup(
     private class SetupFailure(message: String, val log: String? = null) : Exception(message)
 
     private class Steps(private val offerId: String, private val progress: (SetupStep) -> Unit) {
-        private var current: String? = null
+        private var current: SetupStep.Kind? = null
 
-        fun <T> run(label: String, block: () -> T): T {
+        fun <T> run(label: SetupStep.Kind, block: () -> T): T {
             current = label
             progress(SetupStep(offerId, label, SetupStep.State.Running))
             val value = block()
@@ -386,7 +427,7 @@ class ServerSetup(
             return value
         }
 
-        fun pause(label: String) {
+        fun pause(label: SetupStep.Kind) {
             progress(SetupStep(offerId, label, SetupStep.State.Running))
         }
 

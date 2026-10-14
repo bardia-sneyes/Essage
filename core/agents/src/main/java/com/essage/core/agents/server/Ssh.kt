@@ -165,17 +165,20 @@ class SshLink private constructor(
         private const val MAX_OUTPUT = 1 shl 20
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val KEEP_ALIVE_SECONDS = 20
+        private const val CHECK_MODE_TIMEOUT_MS = 10 * 60_000
 
         /**
          * Connects to [target] and signs in with the first of [auths] that works. [knownHostKey]
          * is the key pinned at first contact: a different one is refused. [allowLocal] lets
-         * loopback through (tests only).
+         * loopback through (tests only). [onBanner] gets what the computer says while signing in:
+         * Tailscale SSH in check mode sends a link there and waits until the user opens it.
          */
         fun open(
             target: SshTarget,
             auths: List<SshAuth>,
             knownHostKey: String?,
             allowLocal: Boolean = false,
+            onBanner: (String) -> Unit = {},
         ): SshLink {
             SshCrypto.install()
             try {
@@ -224,7 +227,7 @@ class SshLink private constructor(
             for (auth in auths) {
                 try {
                     when (auth) {
-                        SshAuth.Tailnet -> client.auth(target.user, AuthNone())
+                        SshAuth.Tailnet -> tailnetSignIn(client, target.user, onBanner)
                         is SshAuth.Key -> client.authPublickey(target.user, client.loadKeys(auth.privateKey, null, null))
                         is SshAuth.Password -> client.authPassword(target.user, auth.password)
                     }
@@ -240,6 +243,37 @@ class SshLink private constructor(
                 "${target.host} didn't let ${target.user} sign in.",
                 SshException.Reason.AuthFailed,
             )
+        }
+
+        /**
+         * Tailscale SSH's sign-in: the `none` method. In check mode the computer holds it open
+         * (up to half an hour) until the user confirms in the browser, with the link in a banner.
+         */
+        private fun tailnetSignIn(client: SSHClient, user: String, onBanner: (String) -> Unit) {
+            val transport = client.transport
+            val before = transport.timeoutMs
+            transport.timeoutMs = CHECK_MODE_TIMEOUT_MS
+            val watcher = thread(name = "ssh-banner", isDaemon = true) {
+                var last: String? = null
+                try {
+                    while (true) {
+                        val banner = client.userAuth.banner
+                        if (!banner.isNullOrBlank() && banner != last) {
+                            last = banner
+                            onBanner(banner)
+                        }
+                        Thread.sleep(400)
+                    }
+                } catch (e: InterruptedException) {
+                    // Signed in, or gave up.
+                }
+            }
+            try {
+                client.auth(user, AuthNone())
+            } finally {
+                watcher.interrupt()
+                transport.timeoutMs = before
+            }
         }
 
         private fun unreachable(target: SshTarget, e: IOException): SshException = when (e) {

@@ -86,7 +86,8 @@ class AgentHubTest {
 
             val chat = store.readMessages(id)
             assertEquals(listOf("first", "You said: first", "second", "You said: second"), chat.map { it.text })
-            assertEquals(2, replies.size)
+            // The reply is stored as done just before it is announced.
+            eventually("both replies announced") { replies.size == 2 }
             @Suppress("UNCHECKED_CAST")
             val lastTurns = Json.parseObject(server.requests.last().body)!!["messages"] as List<Map<String, Any?>>
             assertEquals(listOf("system", "user", "assistant", "user"), lastTurns.map { it["role"] })

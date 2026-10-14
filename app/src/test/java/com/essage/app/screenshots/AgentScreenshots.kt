@@ -60,6 +60,23 @@ class AgentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
+    fun stopped() = snap("agent-chat-stopped", advanceMillis = 1_500) {
+        AgentChatContent(
+            AgentChatState(
+                agent = AgentFakes.claudeOnStudio,
+                entries = AgentFakes.claudeEntries,
+                link = LinkState.Stopped("studio"),
+                computer = "studio",
+            ),
+        )
+    }
+
+    @Test
+    fun openCodeEmpty() = snap("agent-chat-opencode-empty") {
+        AgentChatContent(AgentChatState(agent = AgentFakes.openCode, entries = emptyList(), computer = "studio"))
+    }
+
+    @Test
     fun persianRtl() = snap("agent-chat-rtl", rtl = true) {
         AgentChatContent(
             AgentChatState(agent = AgentFakes.claude, entries = AgentFakes.claudeEntries, link = LinkState.Online),
@@ -76,18 +93,20 @@ class AgentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     fun settingsList() = snap("agents-settings") {
         AgentsContent(
-            agents = listOf(AgentFakes.claude, AgentFakes.muse, AgentFakes.llama),
+            agents = listOf(AgentFakes.claudeOnStudio, AgentFakes.openCode, AgentFakes.hermes, AgentFakes.llama),
+            computers = listOf(AgentFakes.studio),
             background = true,
             onBackgroundChange = {},
             onBack = {},
             onOpenAgent = {},
             onAddAgent = {},
+            onSetUpComputer = {},
         )
     }
 
     @Test
     fun settingsEmpty() = snap("agents-settings-empty") {
-        AgentsContent(agents = emptyList(), background = false, onBackgroundChange = {}, onBack = {}, onOpenAgent = {}, onAddAgent = {})
+        AgentsContent(agents = emptyList(), computers = emptyList(), background = false, onBackgroundChange = {}, onBack = {}, onOpenAgent = {}, onAddAgent = {}, onSetUpComputer = {})
     }
 
     @Test

@@ -58,12 +58,17 @@ data class ScanResult(
                 hasCurl = !values["curl"].isNullOrEmpty(),
                 hasWget = !values["wget"].isNullOrEmpty(),
                 programs = PROGRAMS.mapNotNull { name -> values["bin.$name"]?.takeIf { it.isNotEmpty() }?.let { name to it } }.toMap(),
-                claudeVersion = values["claude.version"]?.takeIf { it.isNotEmpty() },
+                claudeVersion = values["claude.version"]?.takeIf { it.isNotEmpty() }?.let(::shortVersion),
                 openPorts = PORTS.filter { values["port.$it"] == "open" }.toSet(),
                 nodePath = values["node.path"]?.takeIf { node != null && it.isNotEmpty() },
-                versions = PROGRAMS.mapNotNull { name -> values["version.$name"]?.takeIf { it.isNotEmpty() }?.let { name to it } }.toMap(),
+                versions = PROGRAMS.mapNotNull { name -> values["version.$name"]?.let(::shortVersion)?.let { name to it } }.toMap(),
             )
         }
+
+        private val VERSION = Regex("\\d+\\.\\d+(\\.\\d+)?")
+
+        /** "Hermes Agent v0.21.7+756.ge06 (2026.9.24) · stable" -> "0.21.7": what a row has room for. */
+        fun shortVersion(line: String): String? = VERSION.find(line)?.value ?: line.trim().take(24).takeIf { it.isNotEmpty() }
 
         fun nodeMajor(version: String): Int = version.trim().removePrefix("v").substringBefore('.').toIntOrNull() ?: 0
 
@@ -88,6 +93,7 @@ object ServerScripts {
         "\$HOME/.cargo/bin",
         "\$HOME/.lmstudio/bin",
         "\$HOME/.hermes/bin",
+        "\$HOME/.openclaw/bin",
         "/opt/homebrew/bin",
         "/usr/local/bin",
     ).joinToString(":", prefix = "export PATH=\"", postfix = ":\$PATH\"") +

@@ -21,8 +21,8 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** The glyph that marks an agent of [kind]: a prompt for Claude Code, a spark for the others. */
-fun agentGlyph(kind: AgentKind): GlyphType = if (kind == AgentKind.ClaudeCode) GlyphType.Terminal else GlyphType.Sparkle
+/** The glyph that marks an agent of [kind]: a prompt for coding agents (Claude Code, OpenCode), a spark for the others. */
+fun agentGlyph(kind: AgentKind): GlyphType = if (kind.isCodingAgent) GlyphType.Terminal else GlyphType.Sparkle
 
 /**
  * An agent's avatar: the same initials monogram as a contact, with a small inverted badge at

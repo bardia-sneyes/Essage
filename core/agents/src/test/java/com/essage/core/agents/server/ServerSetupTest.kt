@@ -75,6 +75,39 @@ class ServerSetupTest {
         link.close()
     }
 
+    /**
+     * OpenCode, Hermes and OpenClaw as the test account has them (ESSAGE_REAL_AGENTS set up):
+     * OpenCode gets Essage's own server, Hermes and OpenClaw are already running.
+     */
+    @Test
+    fun otherAgentsAreSetUp() {
+        assumeTrue("ESSAGE_REAL_AGENTS not set", System.getenv("ESSAGE_REAL_AGENTS") != null)
+        val link = link()
+        // OpenClaw needs Node 24, which this account keeps off its PATH.
+        link.sh("pkill -f 'opencode serve --port 4196' 2>/dev/null; rm -f ~/.essage/opencode.password; mkdir -p ~/.local/bin")
+        link.write(
+            link.sh("echo \$HOME").out.trim() + "/.local/bin/openclaw",
+            "#!/bin/sh\nPATH=\"\$HOME/.local/node24/bin:\$PATH\" exec \"\$HOME/.openclaw-npm/bin/openclaw\" \"\$@\"\n".toByteArray(),
+            "755",
+        )
+        val scan = ScanResult.parse(link.sh(ServerScripts.scan).out)
+        val setup = ServerSetup(link, scan, bridge, allowLocal = true)
+        val offers = setup.offers().associateBy { it.id }
+        for (id in listOf("opencode", "hermes", "openclaw")) {
+            val offer = offers.getValue(id)
+            assertTrue("$offer", offer.canSetUp)
+            val outcome = setup.setUp(offer, "~/EssageTest") { println(it) }
+            println(outcome)
+            assertTrue("$outcome", outcome is SetupOutcome.Ready)
+            assertTrue((outcome as SetupOutcome.Ready).token!!.length >= 16)
+        }
+        // Setting OpenCode up again keeps its password and finds it running.
+        val first = link.sh("cat ~/.essage/opencode.password").out.trim()
+        val again = setup.setUp(offers.getValue("opencode"), "~/EssageTest") {}
+        assertEquals(first, (again as SetupOutcome.Ready).token)
+        link.close()
+    }
+
     @Test
     fun portableNodeIsDownloadedAndChecked() {
         val link = link()
