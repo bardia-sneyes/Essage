@@ -107,11 +107,18 @@ class AppLock(
 
         /** The phone has a screen lock (PIN, pattern, password) the prompt can fall back to. */
         fun canLock(context: Context): Boolean {
+            val secure = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val manager = context.getSystemService(BiometricManager::class.java) ?: return false
-                return manager.canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+                val manager = context.getSystemService(BiometricManager::class.java) ?: return secure
+                return try {
+                    manager.canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+                } catch (e: SecurityException) {
+                    // Never crash Settings over the question: the screen lock still answers it.
+                    Log.w(TAG, "Can't ask about biometrics", e)
+                    secure
+                }
             }
-            return context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+            return secure
         }
     }
 }

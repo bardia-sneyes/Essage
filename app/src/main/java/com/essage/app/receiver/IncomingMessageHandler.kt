@@ -54,7 +54,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
 
         val settings = app.settings.current
-        val overlayShown = withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main) {
             if (settings.otpAutoCopy) copySensitive(app, code.code)
             settings.otpOverlay &&
                 Settings.canDrawOverlays(app) &&
@@ -70,7 +70,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 sms = sms,
                 sender = sender,
                 code = code.code,
-                silent = overlayShown || muted,
+                // Alerts even with the popup up: banking and payment apps can make Android hide
+                // every other app's popup without telling Essage, and the code is needed exactly
+                // there. Notifications are never hidden that way.
+                silent = muted,
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
         }

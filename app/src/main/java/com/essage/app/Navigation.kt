@@ -3,6 +3,7 @@ package com.essage.app
 import com.essage.app.agents.AgentChatScreen
 import com.essage.app.agents.AgentEditorScreen
 import com.essage.app.agents.AgentsScreen
+import com.essage.app.agents.ComputerSetupScreen
 import android.net.Uri
 import android.util.Log
 import androidx.activity.BackEventCompat
@@ -68,6 +69,7 @@ object Routes {
     const val AGENT = "agent/{agentId}"
     const val AGENTS = "settings/agents"
     const val AGENT_EDIT = "settings/agents/edit?id={id}"
+    const val COMPUTER_SETUP = "settings/agents/computer?id={id}"
     const val DETAILS = "details/{threadId}?title={title}&members={members}"
 
     fun details(threadId: Long, title: String? = null, members: Int = 0): String = buildString {
@@ -83,6 +85,9 @@ object Routes {
 
     /** [id] null: a new agent. */
     fun agentEdit(id: Long? = null) = if (id == null) "settings/agents/edit" else "settings/agents/edit?id=$id"
+
+    /** Setting agents up on a computer; [id] scans one set up before again. */
+    fun computerSetup(id: Long? = null) = if (id == null) "settings/agents/computer" else "settings/agents/computer?id=$id"
 
     /**
      * [addresses] are a fallback for threads the provider can't describe yet (a brand-new group).
@@ -203,6 +208,23 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onBack = { nav.popBackStack() },
             onOpenAgent = { id -> nav.navigate(Routes.agentEdit(id)) },
             onAddAgent = { nav.navigate(Routes.agentEdit()) },
+            onSetUpComputer = { id -> nav.navigate(Routes.computerSetup(id)) },
+        )
+    }
+    screen(
+        route = Routes.COMPUTER_SETUP,
+        arguments = listOf(
+            navArgument("id") {
+                type = NavType.LongType
+                defaultValue = -1L
+            },
+        ),
+    ) { entry ->
+        ComputerSetupScreen(
+            computerId = entry.arguments?.getLong("id")?.takeIf { it >= 0 },
+            onBack = { nav.popBackStack() },
+            onOpenAgent = { id -> nav.navigate(Routes.agent(id)) { popUpTo(Routes.COMPUTER_SETUP) { inclusive = true } } },
+            onAddByAddress = { nav.navigate(Routes.agentEdit()) { popUpTo(Routes.COMPUTER_SETUP) { inclusive = true } } },
         )
     }
     screen(
@@ -226,6 +248,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                     nav.popBackStack()
                 }
             },
+            onSetUpComputer = { nav.navigate(Routes.computerSetup()) { popUpTo(Routes.AGENT_EDIT) { inclusive = true } } },
             onDeleted = {
                 // Leave the editor and a chat of the agent that is gone.
                 nav.popBackStack(Routes.AGENT_EDIT, inclusive = true)

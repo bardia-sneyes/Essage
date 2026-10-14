@@ -21,7 +21,7 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         onSendScheduledNow = {}, onEditScheduled = {}, onCancelScheduled = {},
         onLongPressMessage = {}, onRetry = {}, onCopyCode = {}, onOpenAttachment = {},
         onDownload = {}, onChip = {}, onDraftChange = {}, onAttach = {}, onRemoveAttachment = {},
-        onNextSim = {}, onSend = {}, onSchedule = {}, onReply = {},
+        onChooseSim = {}, onSend = {}, onSchedule = {}, onReply = {},
     )
 
     private val summaryText = "Brunch Saturday at 11 for 3 people; Mara paid \$86.40 for tickets and asks for the blue umbrella."

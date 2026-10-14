@@ -28,6 +28,7 @@ import com.essage.core.agents.AgentHub
 import com.essage.core.agents.AgentMessage
 import com.essage.core.agents.AgentStore
 import com.essage.core.agents.KeystoreSecretBox
+import com.essage.core.agents.server.ComputerLinks
 import com.essage.app.cleanup.MessageCleanup
 import com.essage.app.otp.CodeCleanup
 import com.essage.app.settings.CodeAutoDelete
@@ -104,10 +105,14 @@ class EssageApp : Application() {
     val agentStore: AgentStore by lazy { AgentStore(this, KeystoreSecretBox()) }
     val agentNotifier: AgentNotifier by lazy { AgentNotifier(this) }
 
-    /** Debug builds may also reach agents on this machine or the emulator's host, for testing. */
+    /** Debug builds may also reach agents (and computers) on this machine or the emulator's host, for testing. */
+    val agentsAllowLocal: Boolean by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+
+    /** SSH links to the computers agents were set up on, kept while their agents are in use. */
+    val computerLinks: ComputerLinks by lazy { ComputerLinks(agentStore, allowLocal = agentsAllowLocal) }
+
     val agents: AgentHub by lazy {
-        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        AgentHub(agentStore, appScope, allowLocal = debuggable).also { hub ->
+        AgentHub(agentStore, appScope, allowLocal = agentsAllowLocal, computers = computerLinks).also { hub ->
             hub.events = object : AgentEvents {
                 override fun onReply(agent: Agent, message: AgentMessage) {
                     if (ActiveAgentChat.isShowing(agent.id)) agentStore.markRead(agent.id) else agentNotifier.onReply(agent, message)

@@ -109,6 +109,10 @@ import androidx.compose.ui.res.stringResource
 import com.essage.app.PendingShare
 import com.essage.app.essageApp
 import com.essage.app.ui.BackTopBar
+import com.essage.app.ui.EssageDialog
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.EssageButtonStyle
+import com.essage.core.designsystem.component.Tag
 import com.essage.app.ui.SharedKeys
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedElement
@@ -484,7 +488,7 @@ fun ConversationScreen(
                 onDraftChange = viewModel::updateDraft,
                 onAttach = { attach.sheetOpen = true },
                 onRemoveAttachment = viewModel::removeAttachment,
-                onNextSim = { viewModel.chooseSim(SimChoice.next(sims, subscriptionId)) },
+                onChooseSim = viewModel::chooseSim,
                 onSend = {
                     haptics.confirm()
                     viewModel.send()
@@ -716,7 +720,8 @@ internal class ConversationActions(
     val onDraftChange: (String) -> Unit,
     val onAttach: () -> Unit,
     val onRemoveAttachment: (OutgoingAttachment) -> Unit,
-    val onNextSim: () -> Unit,
+    /** Send the next message from this SIM (picked in the composer's SIM menu). */
+    val onChooseSim: (Int) -> Unit,
     val onSend: () -> Unit,
     val onSchedule: () -> Unit,
     val onReply: (String) -> Unit,
@@ -972,7 +977,7 @@ internal fun ConversationContent(
                 mms = state.attachments.isNotEmpty() || header.isGroup,
                 sims = state.sims,
                 subscriptionId = state.subscriptionId,
-                onNextSim = actions.onNextSim,
+                onChooseSim = actions.onChooseSim,
                 canSend = header.addresses.isNotEmpty(),
                 onSend = actions.onSend,
                 onSchedule = actions.onSchedule,
@@ -1032,7 +1037,7 @@ private fun Composer(
     mms: Boolean,
     sims: List<SimCard>,
     subscriptionId: Int,
-    onNextSim: () -> Unit,
+    onChooseSim: (Int) -> Unit,
     canSend: Boolean,
     onSend: () -> Unit,
     /** Long-press on Send: pick a time instead of sending now. */
@@ -1155,7 +1160,8 @@ private fun Composer(
                         val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
                         SimChip(
                             sim = sim,
-                            onClick = onNextSim,
+                            sims = sims,
+                            onChoose = onChooseSim,
                             modifier = Modifier.padding(start = spacing.m, end = spacing.m, top = spacing.m),
                         )
                     }
@@ -1282,22 +1288,23 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
     }
 }
 
-/** The SIM the next message leaves from, as a small pill with the system's SIM color. Tap for the other one. */
+/**
+ * The SIM the next message leaves from, as a small pill. A tap only opens a menu of the SIMs; the
+ * switch happens when one is picked there, so a stray touch near the text field changes nothing.
+ */
 @Composable
-private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SimChip(sim: SimCard, sims: List<SimCard>, onChoose: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val haptics = rememberEssageHaptics()
     val switchLabel = stringResource(R.string.conv_sim_switch, sim.label)
     val simName = rememberSimName()
+    var picking by remember { mutableStateOf(false) }
     Row(
         modifier
             .clip(EssageTheme.shapes.pill)
             .background(colors.content.copy(alpha = 0.07f))
-            .clickable(role = Role.Button) {
-                haptics.tick()
-                onClick()
-            }
+            .clickable(role = Role.Button) { picking = true }
             .semantics { contentDescription = switchLabel }
             .padding(start = spacing.s + spacing.xxs, end = spacing.s, top = spacing.xs, bottom = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -1316,6 +1323,44 @@ private fun SimChip(sim: SimCard, onClick: () -> Unit, modifier: Modifier = Modi
             overflow = TextOverflow.Ellipsis,
         )
         Glyph(GlyphType.ChevronDown, size = 12.dp, color = colors.contentMuted)
+    }
+    if (picking) {
+        SimPickerDialog(
+            current = sim.subscriptionId,
+            sims = sims,
+            onChoose = { id ->
+                picking = false
+                if (id != sim.subscriptionId) {
+                    haptics.tick()
+                    onChoose(id)
+                }
+            },
+            onDismiss = { picking = false },
+        )
+    }
+}
+
+/** "Send from": one row per SIM, the current one marked. */
+@Composable
+internal fun SimPickerDialog(current: Int, sims: List<SimCard>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    val spacing = EssageTheme.spacing
+    val simName = rememberSimName()
+    EssageDialog(
+        title = stringResource(R.string.conv_sim_pick_title),
+        onDismiss = onDismiss,
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.chipGap)) {
+                sims.forEach { option ->
+                    Tag(
+                        text = SimChoice.slotLabel(option, simName) + " · " + option.label,
+                        selected = option.subscriptionId == current,
+                        onClick = { onChoose(option.subscriptionId) },
+                    )
+                }
+            }
+        },
+    ) {
+        EssageButton(text = stringResource(R.string.inbox_cancel), onClick = onDismiss, style = EssageButtonStyle.Outline)
     }
 }
 

@@ -10,6 +10,7 @@ import com.essage.core.agents.AgentHub
 import com.essage.core.agents.AgentMessage
 import com.essage.core.agents.AgentStore
 import com.essage.core.agents.LinkState
+import com.essage.core.agents.server.StartResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,8 +42,47 @@ class AgentChatViewModel(
     val link: StateFlow<LinkState?> = hub.links.map { it[agentId] }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The computer the agent runs on, by name; null for an agent reached by its address. */
+    val computer: StateFlow<String?> = combine(agent, store.computers()) { agent, computers ->
+        agent?.computerId?.let { id -> computers.firstOrNull { it.id == id }?.name }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     var draft by mutableStateOf("")
         private set
+
+    /** Starting the agent on its computer, from the chat. */
+    var starting by mutableStateOf(false)
+        private set
+
+    /** Claude Code's development channel warning, waiting for the user's OK. */
+    var confirmingStart by mutableStateOf(false)
+        private set
+
+    /** Why the last start didn't work, until shown. */
+    var startError by mutableStateOf<String?>(null)
+        private set
+
+    fun start(confirm: Boolean = false) {
+        if (starting) return
+        confirmingStart = false
+        starting = true
+        viewModelScope.launch {
+            when (val result = hub.start(agentId, confirm)) {
+                StartResult.Started -> Unit
+                StartResult.NeedsConfirm -> confirmingStart = true
+                is StartResult.Failed -> startError = result.message
+            }
+            starting = false
+        }
+    }
+
+    fun cancelStart() {
+        confirmingStart = false
+    }
+
+    fun startErrorShown() {
+        startError = null
+    }
 
     fun updateDraft(text: String) {
         draft = text

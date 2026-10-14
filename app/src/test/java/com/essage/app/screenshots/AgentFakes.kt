@@ -3,6 +3,7 @@ package com.essage.app.screenshots
 import com.essage.app.agents.AgentEntries
 import com.essage.core.agents.Agent
 import com.essage.core.agents.AgentKind
+import com.essage.core.agents.Computer
 import com.essage.core.agents.AgentMessage
 import com.essage.core.agents.AgentThread
 import com.essage.core.agents.Decision
@@ -26,6 +27,18 @@ object AgentFakes {
     val llama = Agent(
         id = 3, name = "Llama", kind = AgentKind.OpenAi,
         baseUrl = "http://100.101.102.103:11434", model = "llama3.2", createdAt = now - Fakes.DAY,
+    )
+
+    val studio = Computer(id = 1, name = "studio", host = "studio.tail1234.ts.net", user = "me", signIn = Computer.SignIn.Tailnet, os = "Darwin", arch = "arm64")
+
+    val claudeOnStudio = claude.copy(id = 4, baseUrl = "http://127.0.0.1:8790", computerId = studio.id)
+    val openCode = Agent(
+        id = 5, name = "OpenCode", kind = AgentKind.OpenCode,
+        baseUrl = "http://127.0.0.1:4196", hasToken = true, computerId = studio.id, createdAt = now - Fakes.DAY,
+    )
+    val hermes = Agent(
+        id = 6, name = "Hermes", kind = AgentKind.Hermes,
+        baseUrl = "http://127.0.0.1:8642", model = "hermes-agent", hasToken = true, computerId = studio.id, createdAt = now - Fakes.DAY,
     )
 
     private var nextId = 100L

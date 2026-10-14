@@ -53,13 +53,6 @@ class SimChoiceTest {
     }
 
     @Test
-    fun nextCyclesThroughSims() {
-        assertEquals(7, SimChoice.next(both, 3))
-        assertEquals(3, SimChoice.next(both, 7))
-        assertEquals(3, SimChoice.next(both, -1))
-    }
-
-    @Test
     fun markersOnlyWithTwoSims() {
         assertEquals(emptyMap<Int, String>(), SimChoice.markers(listOf(sim1)))
         assertEquals(mapOf(3 to "SIM 1", 7 to "SIM 2"), SimChoice.markers(both))

@@ -139,6 +139,7 @@ fun AgentChatScreen(
     val streaming by viewModel.streaming.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val link by viewModel.link.collectAsStateWithLifecycle()
+    val computer by viewModel.computer.collectAsStateWithLifecycle()
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
@@ -161,6 +162,15 @@ fun AgentChatScreen(
     val copiedLabel = stringResource(R.string.agent_copied)
     val newSessionText = newSessionNotice(agent?.kind)
 
+    val startError = viewModel.startError
+    val startFailed = startError?.let { stringResource(R.string.agent_start_failed, it) }
+    LaunchedEffect(startError) {
+        if (startFailed != null) {
+            snackbar.show(startFailed)
+            viewModel.startErrorShown()
+        }
+    }
+
     fun copy(text: String, what: String) {
         copyPlain(context, text, what)
         haptics.confirm()
@@ -175,6 +185,8 @@ fun AgentChatScreen(
             busy = busy,
             link = link,
             draft = viewModel.draft,
+            computer = computer,
+            starting = viewModel.starting,
         ),
         listState = listState,
         snackbar = snackbar,
@@ -205,8 +217,27 @@ fun AgentChatScreen(
             },
             onCopyCode = { copy(it, "code") },
             onEdit = { onEditAgent(agentId) },
+            onStart = {
+                haptics.press()
+                viewModel.start()
+            },
         ),
     )
+
+    if (viewModel.confirmingStart) {
+        val where = computer ?: stringResource(R.string.agent_your_computer)
+        ConfirmDialog(
+            title = stringResource(R.string.setup_confirm_title),
+            message = listOf(
+                stringResource(R.string.setup_confirm_detail),
+                stringResource(R.string.setup_confirm_quote),
+                stringResource(R.string.setup_confirm_note, where),
+            ).joinToString("\n\n"),
+            confirmLabel = stringResource(R.string.setup_confirm),
+            onConfirm = { viewModel.start(confirm = true) },
+            onDismiss = viewModel::cancelStart,
+        )
+    }
 
     if (showMenu) {
         val current = agent
@@ -284,6 +315,9 @@ data class AgentChatState(
     val busy: Boolean = false,
     val link: LinkState? = null,
     val draft: String = "",
+    /** The computer the agent runs on, by name, when Essage set it up there. */
+    val computer: String? = null,
+    val starting: Boolean = false,
 )
 
 class AgentChatActions(
@@ -298,6 +332,7 @@ class AgentChatActions(
     val onDecide: (PermissionRequest, Boolean) -> Unit = { _, _ -> },
     val onCopyCode: (String) -> Unit = {},
     val onEdit: () -> Unit = {},
+    val onStart: () -> Unit = {},
 )
 
 @Composable
@@ -357,6 +392,7 @@ fun AgentChatContent(
             if (entries != null && entries.none { it is AgentEntry.Bubble && it.message.role != Role.SessionStart } && agent != null) {
                 AgentWelcome(
                     agent = agent,
+                    computer = state.computer,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(top = topPad, bottom = bottomPad),
@@ -428,7 +464,7 @@ fun AgentChatContent(
             ) {
                 BackTopBar(
                     title = agent?.name ?: stringResource(R.string.agent_fallback_name),
-                    subtitle = agent?.let { headerSubtitle(it, state.busy, state.link) },
+                    subtitle = agent?.let { headerSubtitle(it, state.busy, state.link, state.computer) },
                     onBack = actions.onBack,
                     background = Color.Transparent,
                     leading = {
@@ -454,6 +490,19 @@ fun AgentChatContent(
                 exit = shrinkVertically(EssageMotion.standard<androidx.compose.ui.unit.IntSize>().orSnap(reduced)) + fadeOut(),
             ) {
                 OfflineBanner(error = offline?.error.orEmpty(), onEdit = actions.onEdit)
+            }
+            val stopped = state.link as? LinkState.Stopped
+            AnimatedVisibility(
+                visible = stopped != null && agent != null,
+                enter = expandVertically(EssageMotion.standard<androidx.compose.ui.unit.IntSize>().orSnap(reduced)) + fadeIn(),
+                exit = shrinkVertically(EssageMotion.standard<androidx.compose.ui.unit.IntSize>().orSnap(reduced)) + fadeOut(),
+            ) {
+                StoppedBanner(
+                    name = agent?.name.orEmpty(),
+                    computer = stopped?.computer ?: state.computer.orEmpty(),
+                    starting = state.starting,
+                    onStart = actions.onStart,
+                )
             }
         }
 
@@ -485,6 +534,11 @@ fun AgentChatContent(
 
 @Composable
 private fun starters(kind: AgentKind): List<String> = when (kind) {
+    AgentKind.OpenCode -> listOf(
+        stringResource(R.string.agent_starter_opencode_explain),
+        stringResource(R.string.agent_starter_claude_run_tests),
+        stringResource(R.string.agent_starter_claude_summarize),
+    )
     AgentKind.ClaudeCode -> listOf(
         stringResource(R.string.agent_starter_claude_working_on),
         stringResource(R.string.agent_starter_claude_run_tests),
@@ -503,17 +557,18 @@ private enum class LinkTone { None, Online, Waiting, Offline }
 private fun linkTone(agent: Agent, link: LinkState?): LinkTone = when {
     agent.kind.isRequestResponse -> LinkTone.None
     link is LinkState.Online -> LinkTone.Online
-    link is LinkState.Offline -> LinkTone.Offline
+    link is LinkState.Offline || link is LinkState.Stopped -> LinkTone.Offline
     else -> LinkTone.Waiting
 }
 
 @Composable
-internal fun headerSubtitle(agent: Agent, busy: Boolean, link: LinkState?): String {
-    val host = TailnetGuard.hostOf(agent.baseUrl).orEmpty()
+internal fun headerSubtitle(agent: Agent, busy: Boolean, link: LinkState?, computer: String? = null): String {
+    val host = computer ?: TailnetGuard.hostOf(agent.baseUrl).orEmpty()
     return when {
-        busy -> stringResource(if (agent.kind == AgentKind.ClaudeCode) R.string.agent_working else R.string.agent_writing)
+        busy -> stringResource(if (agent.kind.isCodingAgent) R.string.agent_working else R.string.agent_writing)
         agent.kind == AgentKind.ClaudeCode -> when (link) {
             LinkState.Online -> stringResource(R.string.agent_header_online, host)
+            is LinkState.Stopped -> stringResource(R.string.agent_header_stopped, link.computer)
             is LinkState.Offline -> stringResource(R.string.agent_header_offline_retrying)
             else -> stringResource(R.string.agent_header_connecting, host)
         }
@@ -588,12 +643,46 @@ private fun OfflineBanner(error: String, onEdit: () -> Unit) {
     }
 }
 
-/** Shown on an empty chat: who this is and where the words go. */
 @Composable
-private fun AgentWelcome(agent: Agent, modifier: Modifier = Modifier) {
+private fun StoppedBanner(name: String, computer: String, starting: Boolean, onStart: () -> Unit) {
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
-    val host = TailnetGuard.hostOf(agent.baseUrl).orEmpty()
+    val shape = EssageTheme.shapes.m
+    Row(
+        Modifier
+            .padding(horizontal = spacing.gutter, vertical = spacing.s)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.line, shape)
+            .padding(horizontal = spacing.cardPadding, vertical = spacing.m)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(spacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(GlyphType.Computer, size = 18.dp, color = colors.content)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.agent_stopped_title, name, computer), style = EssageTheme.typography.bodyStrong, color = colors.content)
+            Text(
+                text = stringResource(R.string.agent_stopped_detail),
+                style = EssageTheme.typography.caption,
+                color = colors.contentMuted,
+            )
+        }
+        EssageButton(
+            text = stringResource(if (starting) R.string.agent_starting else R.string.agent_start),
+            onClick = onStart,
+            enabled = !starting,
+        )
+    }
+}
+
+/** Shown on an empty chat: who this is and where the words go. */
+@Composable
+private fun AgentWelcome(agent: Agent, computer: String?, modifier: Modifier = Modifier) {
+    val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
+    val host = computer ?: TailnetGuard.hostOf(agent.baseUrl).orEmpty()
     Column(
         modifier
             .fillMaxWidth()
@@ -608,6 +697,8 @@ private fun AgentWelcome(agent: Agent, modifier: Modifier = Modifier) {
                 AgentKind.ClaudeCode -> stringResource(R.string.agent_welcome_claude, host)
                 AgentKind.OpenClaw -> stringResource(R.string.agent_welcome_openclaw, host)
                 AgentKind.OpenAi -> stringResource(R.string.agent_welcome_openai, agent.model.ifBlank { stringResource(R.string.agent_your_model) }, host)
+                AgentKind.Hermes -> stringResource(R.string.agent_welcome_hermes, host)
+                AgentKind.OpenCode -> stringResource(R.string.agent_welcome_opencode, host)
             },
             style = EssageTheme.typography.body,
             color = colors.contentMuted,

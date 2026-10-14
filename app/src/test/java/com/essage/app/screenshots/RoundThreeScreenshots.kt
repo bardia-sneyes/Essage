@@ -93,7 +93,7 @@ class RoundThreeScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         onSendScheduledNow = {}, onEditScheduled = {}, onCancelScheduled = {},
         onLongPressMessage = {}, onRetry = {}, onCopyCode = {}, onOpenAttachment = {},
         onDownload = {}, onChip = {}, onDraftChange = {}, onAttach = {}, onRemoveAttachment = {},
-        onNextSim = {}, onSend = {}, onSchedule = {}, onReply = {},
+        onChooseSim = {}, onSend = {}, onSchedule = {}, onReply = {},
     )
 
     @Test

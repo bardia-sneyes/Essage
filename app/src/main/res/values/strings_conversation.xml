@@ -88,7 +88,8 @@
     <string name="conv_sms_counter_unicode">%1$d left · %2$d SMS · Unicode</string>
     <string name="conv_send">Send</string>
     <string name="conv_schedule">Schedule</string>
-    <string name="conv_sim_switch">Sending from %1$s, tap to switch SIM</string>
+    <string name="conv_sim_switch">Sending from %1$s, tap to choose a SIM</string>
+    <string name="conv_sim_pick_title">Send from</string>
     <string name="conv_sim_slot">SIM %1$d</string>
     <string name="conv_status_sending">Sending…</string>
     <string name="conv_status_sent">Sent</string>

@@ -88,7 +88,8 @@
     <string name="conv_sms_counter_unicode">%1$d نویسه مانده · %2$d پیامک · یونیکد</string>
     <string name="conv_send">ارسال</string>
     <string name="conv_schedule">زمان‌بندی</string>
-    <string name="conv_sim_switch">ارسال از %1$s، برای تغییر سیم‌کارت ضربه بزنید</string>
+    <string name="conv_sim_switch">ارسال از %1$s، برای انتخاب سیم‌کارت ضربه بزنید</string>
+    <string name="conv_sim_pick_title">ارسال با</string>
     <string name="conv_sim_slot">سیم‌کارت %1$d</string>
     <string name="conv_status_sending">در حال ارسال…</string>
     <string name="conv_status_sent">ارسال شد</string>

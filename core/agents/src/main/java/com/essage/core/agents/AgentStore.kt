@@ -20,6 +20,8 @@ data class AgentDraft(
     val baseUrl: String,
     val model: String = "",
     val systemPrompt: String = "",
+    /** The computer the agent runs on, reached through its SSH link; null for an agent at a tailnet address. */
+    val computerId: Long? = null,
 )
 
 /**
@@ -133,7 +135,15 @@ class AgentStore(
     fun newSession(id: Long): String {
         val session = newSessionId()
         db.writableDatabase.transaction {
-            update(A.TABLE, ContentValues().apply { put(A.SESSION_ID, session) }, "${A.ID} = ?", arrayOf(id.toString()))
+            update(
+                A.TABLE,
+                ContentValues().apply {
+                    put(A.SESSION_ID, session)
+                    putNull(A.REMOTE_SESSION)
+                },
+                "${A.ID} = ?",
+                arrayOf(id.toString()),
+            )
             insertOrThrow(M.TABLE, null, messageValues(id, Role.SessionStart, "", MessageState.Done, session, null))
         }
         changed()
@@ -144,10 +154,93 @@ class AgentStore(
     fun clear(id: Long) {
         db.writableDatabase.transaction {
             delete(M.TABLE, "${M.AGENT_ID} = ?", arrayOf(id.toString()))
-            update(A.TABLE, ContentValues().apply { put(A.SESSION_ID, newSessionId()) }, "${A.ID} = ?", arrayOf(id.toString()))
+            update(
+                A.TABLE,
+                ContentValues().apply {
+                    put(A.SESSION_ID, newSessionId())
+                    putNull(A.REMOTE_SESSION)
+                },
+                "${A.ID} = ?",
+                arrayOf(id.toString()),
+            )
         }
         changed()
     }
+
+    // ---- Computers ----------------------------------------------------------------------------
+
+    fun computers(): Flow<List<Computer>> = version.map { readComputers() }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    fun readComputers(): List<Computer> = db.readableDatabase.query(
+        C.TABLE, null, null, null, null, null, "${C.CREATED_AT} ASC",
+    ).use { c -> buildList { while (c.moveToNext()) add(c.toComputer()) } }
+
+    fun computer(id: Long): Computer? = db.readableDatabase.query(
+        C.TABLE, null, "${C.ID} = ?", arrayOf(id.toString()), null, null, null,
+    ).use { c -> if (c.moveToFirst()) c.toComputer() else null }
+
+    /** Essage's private key for [id], opened; null when none was installed (Tailscale SSH) or it can't be opened. */
+    fun computerKey(id: Long): String? = db.readableDatabase.query(
+        C.TABLE, arrayOf(C.PRIVATE_KEY), "${C.ID} = ?", arrayOf(id.toString()), null, null, null,
+    ).use { c ->
+        if (!c.moveToFirst() || c.isNull(0)) return null
+        secrets.open(c.getBlob(0))
+    }
+
+    /**
+     * Saves a computer Essage signed in to. The same host and account updates the row already
+     * there (setting up again), so agents keep their chats.
+     */
+    fun saveComputer(computer: Computer, privateKey: String?): Long {
+        val values = ContentValues().apply {
+            put(C.NAME, computer.name.trim())
+            put(C.HOST, computer.host.trim())
+            put(C.PORT, computer.port)
+            put(C.USER, computer.user.trim())
+            put(C.HOST_KEY, computer.hostKey)
+            put(C.SIGN_IN, computer.signIn.name)
+            put(C.OS, computer.os)
+            put(C.ARCH, computer.arch)
+            if (privateKey != null) put(C.PRIVATE_KEY, secrets.seal(privateKey))
+        }
+        val existing = db.readableDatabase.query(
+            C.TABLE, arrayOf(C.ID), "${C.HOST} = ? AND ${C.USER} = ? AND ${C.PORT} = ?",
+            arrayOf(computer.host.trim(), computer.user.trim(), computer.port.toString()), null, null, null, "1",
+        ).use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+        val id = if (existing != null) {
+            db.writableDatabase.update(C.TABLE, values, "${C.ID} = ?", arrayOf(existing.toString()))
+            existing
+        } else {
+            values.put(C.CREATED_AT, clock())
+            db.writableDatabase.insertOrThrow(C.TABLE, null, values)
+        }
+        changed()
+        return id
+    }
+
+    /** Forgets a computer and every agent on it, with their chats. */
+    fun deleteComputer(id: Long) {
+        db.writableDatabase.transaction {
+            delete(M.TABLE, "${M.AGENT_ID} IN (SELECT ${A.ID} FROM ${A.TABLE} WHERE ${A.COMPUTER_ID} = ?)", arrayOf(id.toString()))
+            delete(A.TABLE, "${A.COMPUTER_ID} = ?", arrayOf(id.toString()))
+            delete(C.TABLE, "${C.ID} = ?", arrayOf(id.toString()))
+        }
+        changed()
+    }
+
+    /** The agent of [kind] already set up on computer [computerId], to update rather than duplicate. */
+    fun agentOn(computerId: Long, kind: AgentKind): Agent? = db.readableDatabase.query(
+        A.TABLE, null, "${A.COMPUTER_ID} = ? AND ${A.KIND} = ?", arrayOf(computerId.toString(), kind.name), null, null, "${A.ID} ASC", "1",
+    ).use { c -> if (c.moveToFirst()) c.toAgent() else null }
+
+    /** Remembers the session an agent's server gave this chat (OpenCode); null forgets it. */
+    fun setRemoteSession(id: Long, session: String?) {
+        db.writableDatabase.update(A.TABLE, ContentValues().apply { put(A.REMOTE_SESSION, session) }, "${A.ID} = ?", arrayOf(id.toString()))
+    }
+
+    fun remoteSession(id: Long): String? = db.readableDatabase.query(
+        A.TABLE, arrayOf(A.REMOTE_SESSION), "${A.ID} = ?", arrayOf(id.toString()), null, null, null,
+    ).use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
 
     // ---- Messages -----------------------------------------------------------------------------
 
@@ -272,6 +365,7 @@ class AgentStore(
         put(A.BASE_URL, draft.baseUrl)
         put(A.MODEL, draft.model.trim())
         put(A.SYSTEM_PROMPT, draft.systemPrompt.trim())
+        put(A.COMPUTER_ID, draft.computerId)
     }
 
     private fun messageValues(
@@ -306,6 +400,20 @@ class AgentStore(
         muted = long(A.MUTED) != 0L,
         pinned = long(A.PINNED) != 0L,
         createdAt = long(A.CREATED_AT),
+        computerId = getColumnIndexOrThrow(A.COMPUTER_ID).let { if (isNull(it)) null else getLong(it) },
+    )
+
+    private fun Cursor.toComputer() = Computer(
+        id = long(C.ID),
+        name = string(C.NAME).orEmpty(),
+        host = string(C.HOST).orEmpty(),
+        port = long(C.PORT).toInt(),
+        user = string(C.USER).orEmpty(),
+        hostKey = string(C.HOST_KEY).orEmpty(),
+        signIn = Computer.SignIn.entries.firstOrNull { it.name == string(C.SIGN_IN) } ?: Computer.SignIn.Key,
+        os = string(C.OS).orEmpty(),
+        arch = string(C.ARCH).orEmpty(),
+        createdAt = long(C.CREATED_AT),
     )
 
     private fun Cursor.toMessage(): AgentMessage {
@@ -366,6 +474,23 @@ class AgentStore(
         const val MUTED = "muted"
         const val PINNED = "pinned"
         const val CREATED_AT = "created_at"
+        const val COMPUTER_ID = "computer_id"
+        const val REMOTE_SESSION = "remote_session"
+    }
+
+    private object C {
+        const val TABLE = "computers"
+        const val ID = "_id"
+        const val NAME = "name"
+        const val HOST = "host"
+        const val PORT = "port"
+        const val USER = "user"
+        const val HOST_KEY = "host_key"
+        const val SIGN_IN = "sign_in"
+        const val PRIVATE_KEY = "private_key"
+        const val OS = "os"
+        const val ARCH = "arch"
+        const val CREATED_AT = "created_at"
     }
 
     private object M {
@@ -386,8 +511,8 @@ class AgentStore(
         const val PERM_DECISION = "perm_decision"
     }
 
-    /** Version 1: agents and their messages. */
-    private class Helper(context: Context, name: String?) : SQLiteOpenHelper(context, name, null, 1) {
+    /** Version 1: agents and their messages. Version 2: computers, and agents that run on one. */
+    private class Helper(context: Context, name: String?) : SQLiteOpenHelper(context, name, null, 2) {
         override fun onConfigure(db: SQLiteDatabase) {
             if (databaseName != null) db.enableWriteAheadLogging()
         }
@@ -434,9 +559,34 @@ class AgentStore(
             )
             db.execSQL("CREATE INDEX agent_messages_chat ON ${M.TABLE} (${M.AGENT_ID}, ${M.ID})")
             db.execSQL("CREATE INDEX agent_messages_remote ON ${M.TABLE} (${M.AGENT_ID}, ${M.REMOTE_ID})")
+            addComputers(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) addComputers(db)
+        }
+
+        private fun addComputers(db: SQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE ${C.TABLE} (
+                    ${C.ID} INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ${C.NAME} TEXT NOT NULL,
+                    ${C.HOST} TEXT NOT NULL,
+                    ${C.PORT} INTEGER NOT NULL DEFAULT 22,
+                    ${C.USER} TEXT NOT NULL,
+                    ${C.HOST_KEY} TEXT NOT NULL DEFAULT '',
+                    ${C.SIGN_IN} TEXT NOT NULL,
+                    ${C.PRIVATE_KEY} BLOB,
+                    ${C.OS} TEXT NOT NULL DEFAULT '',
+                    ${C.ARCH} TEXT NOT NULL DEFAULT '',
+                    ${C.CREATED_AT} INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL("ALTER TABLE ${A.TABLE} ADD COLUMN ${A.COMPUTER_ID} INTEGER")
+            db.execSQL("ALTER TABLE ${A.TABLE} ADD COLUMN ${A.REMOTE_SESSION} TEXT")
+        }
     }
 
     companion object {

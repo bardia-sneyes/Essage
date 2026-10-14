@@ -1,12 +1,17 @@
 package com.essage.core.agents
 
 /**
- * How Essage talks to an agent. Every kind is reached over Tailscale only (see [TailnetGuard]).
+ * How Essage talks to an agent. Every kind is reached over Tailscale only (see [TailnetGuard]),
+ * either at its own tailnet address or through Essage's SSH link to the computer it runs on.
  *
  * - [OpenAi]: any server with an OpenAI-style `POST /v1/chat/completions` (Ollama, LM Studio,
- *   LiteLLM, vLLM, most self-hosted agents). Stateless, so Essage sends the chat's history.
+ *   llama.cpp, vLLM, LiteLLM). Stateless, so Essage sends the chat's history.
  * - [OpenClaw]: the OpenClaw gateway's OpenAI-compatible endpoint. The gateway keeps the agent's
  *   session, so Essage sends only the new message and names the session with `user`.
+ * - [Hermes]: Hermes Agent's API server, OpenAI-compatible too; it keeps the session named by the
+ *   `X-Hermes-Session-Id` header.
+ * - [OpenCode]: an `opencode serve` server. Replies stream on its event stream and its tool
+ *   permission questions come with them.
  * - [ClaudeCode]: a running Claude Code session, through the essage-channel bridge
  *   (tools/essage-channel). Replies arrive on their own over a server-sent event stream, and
  *   Claude Code's permission prompts come with them.
@@ -22,14 +27,25 @@ enum class AgentKind(
 ) {
     OpenAi("OpenAI-compatible", "Assistant", 11434, ""),
     OpenClaw("OpenClaw", "OpenClaw", 18789, "openclaw/default"),
+    Hermes("Hermes", "Hermes", 8642, "hermes-agent"),
+    OpenCode("OpenCode", "OpenCode", 4096, ""),
     ClaudeCode("Claude Code", "Claude Code", 8790, ""),
     ;
 
-    /** Takes a model name (OpenAI-compatible and OpenClaw); Claude Code is whatever the session runs. */
-    val usesModel: Boolean get() = this != ClaudeCode
+    /** Takes a model name; Claude Code and Hermes are whatever they are set up to run. */
+    val usesModel: Boolean get() = this == OpenAi || this == OpenClaw || this == OpenCode
 
     /** Replies stream back on the request that asked; Claude Code's arrive on a separate event stream. */
     val isRequestResponse: Boolean get() = this != ClaudeCode
+
+    /** The server keeps the conversation, so Essage sends only the new message. */
+    val keepsSession: Boolean get() = this == OpenClaw || this == Hermes || this == OpenCode || this == ClaudeCode
+
+    /** Asks before running tools, and the answer is given from the chat. */
+    val asksPermission: Boolean get() = this == ClaudeCode || this == OpenCode
+
+    /** Works on files on its computer (a coding agent) rather than only chatting. */
+    val isCodingAgent: Boolean get() = this == ClaudeCode || this == OpenCode
 
     companion object {
         fun fromKey(key: String?): AgentKind = entries.firstOrNull { it.name == key } ?: OpenAi
@@ -58,7 +74,37 @@ data class Agent(
     val muted: Boolean = false,
     val pinned: Boolean = false,
     val createdAt: Long = 0L,
+    /** The computer it runs on, reached through Essage's SSH link to it; null for a tailnet address. */
+    val computerId: Long? = null,
 )
+
+/**
+ * A computer of the user's that Essage signed in to over Tailscale SSH and set agents up on.
+ * Agents on it are reached through the SSH link, so they only need to listen on the computer itself.
+ */
+data class Computer(
+    val id: Long = 0L,
+    /** What the user calls it; the computer's own name at first. */
+    val name: String,
+    /** Its Tailscale address or MagicDNS name. */
+    val host: String,
+    val port: Int = 22,
+    val user: String,
+    /** The SSH host key seen at first sign-in (`type base64`); a different one is refused. */
+    val hostKey: String = "",
+    val signIn: SignIn = SignIn.Key,
+    val os: String = "",
+    val arch: String = "",
+    val createdAt: Long = 0L,
+) {
+    enum class SignIn {
+        /** Tailscale SSH lets the phone in by its tailnet identity. */
+        Tailnet,
+
+        /** Essage's own key, added to the account's authorized_keys at first sign-in. */
+        Key,
+    }
+}
 
 enum class Role { User, Assistant, Permission, SessionStart, Notice }
 
