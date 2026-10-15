@@ -52,7 +52,10 @@ class ChipLabels(
 
 /**
  * Turns what core:intelligence found in a message into chip actions. One-time codes keep their
- * own COPY chip (see MessageBubble) and account numbers get none. Pure.
+ * own COPY chip (see MessageBubble). Account numbers, amounts, dates nothing can place, and long
+ * or punctuated numbers get no Copy chip: in a bank text they are a wall of buttons nobody taps.
+ * Times that only stamp the message ("18:03:45", or the minute it arrived) get no calendar chip.
+ * Pure.
  */
 object ExtractionActions {
 
@@ -69,11 +72,12 @@ object ExtractionActions {
         zone: ZoneId,
         dayFirst: Boolean = true,
         labels: ChipLabels = ChipLabels(),
+        sentAt: LocalDateTime? = null,
     ): List<ChipAction> {
         val seen = HashSet<Pair<ExtractionType, String>>()
         return extractions
             .filter { seen.add(it.type to it.value) }
-            .flatMap { actionsFor(it, body, sender, now, zone, dayFirst, labels) }
+            .flatMap { actionsFor(it, body, sender, now, zone, dayFirst, labels, sentAt) }
             .distinct()
             .take(MAX_CHIPS)
     }
@@ -86,13 +90,13 @@ object ExtractionActions {
         zone: ZoneId,
         dayFirst: Boolean = true,
         labels: ChipLabels = ChipLabels(),
+        sentAt: LocalDateTime? = null,
     ): List<ChipAction> {
         val shown = shorten(extraction.text.trim().ifEmpty { extraction.value })
         return when (extraction.type) {
-            ExtractionType.Otp, ExtractionType.AccountNumber -> emptyList()
-            ExtractionType.Amount -> listOf(ChipAction.Copy(labels.copy(shown), extraction.text.trim()))
-            ExtractionType.TrackingNumber -> listOf(
-                ChipAction.Copy(labels.copy(shorten(extraction.value)), extraction.value),
+            ExtractionType.Otp, ExtractionType.AccountNumber, ExtractionType.Amount -> emptyList()
+            ExtractionType.TrackingNumber -> listOfNotNull(
+                ChipAction.Copy(labels.copy(shorten(extraction.value)), extraction.value).takeIf { copyable(extraction.value) },
                 ChipAction.WebSearch(labels.track, "track ${extraction.value}"),
             )
             ExtractionType.Url -> listOf(ChipAction.OpenUrl(labels.open(shorten(hostOf(extraction.value))), extraction.value))
@@ -103,8 +107,8 @@ object ExtractionActions {
             ExtractionType.Email -> listOf(ChipAction.Compose(labels.email(shorten(extraction.value)), extraction.value))
             ExtractionType.DateTime -> {
                 val guess = DateTimeGuess.parse(extraction.value, now, dayFirst)
-                if (guess == null) {
-                    listOf(ChipAction.Copy(labels.copy(shown), extraction.text.trim()))
+                if (guess == null || isStamp(extraction, guess, sentAt)) {
+                    emptyList()
                 } else {
                     listOf(
                         ChipAction.AddEvent(
@@ -129,6 +133,29 @@ object ExtractionActions {
         val line = body.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         val title = if (line.length > 60) line.take(59).trimEnd() + "…" else line
         return title.ifEmpty { sender.orEmpty() }
+    }
+
+    /** Worth a Copy chip: six characters at most, letters and digits only (no 100,000 or 828-800). */
+    fun copyable(text: String): Boolean = text.length <= MAX_COPY && text.all { it.isLetterOrDigit() }
+
+    private const val MAX_COPY = 6
+    private const val STAMP_MINUTES = 15
+    private val SECONDS = Regex("[0-9۰-۹٠-٩]:[0-9۰-۹٠-٩]{2}:[0-9۰-۹٠-٩]{2}")
+    private val TIME_ONLY = Regex("\\d{1,2}:\\d{2}")
+
+    /**
+     * When a message was written rather than a plan: a time to the second, a bare time within
+     * [STAMP_MINUTES] of when the message arrived, or a moment already past when it arrived.
+     */
+    private fun isStamp(extraction: Extraction, guess: GuessedTime, sentAt: LocalDateTime?): Boolean {
+        if (SECONDS.containsMatchIn(extraction.text)) return true
+        sentAt ?: return false
+        val time = guess.time
+        if (TIME_ONLY.matches(extraction.value) && time != null) {
+            val apart = Math.floorMod(time.toSecondOfDay() - sentAt.toLocalTime().toSecondOfDay(), 86_400)
+            return minOf(apart, 86_400 - apart) <= STAMP_MINUTES * 60
+        }
+        return if (time == null) guess.date.isBefore(sentAt.toLocalDate()) else guess.toLocalDateTime().isBefore(sentAt)
     }
 
     private fun shorten(text: String): String =

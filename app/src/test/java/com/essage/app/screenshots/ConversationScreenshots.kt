@@ -154,6 +154,20 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         rtl = true,
     )
 
+    /** A Persian bank text: no Copy or calendar chips, its date and time lines on the right. */
+    @Test
+    fun bankText() = conversation(
+        "conversation-bank-fa",
+        oneToOne.copy(
+            threadId = 32,
+            header = Fakes.bankHeader,
+            entries = Fakes.bankEntries,
+            scheduled = emptyList(),
+            replies = emptyList(),
+            summary = null,
+        ),
+    )
+
     /** An English phone, Persian chat: bubbles and the field run right to left, the emoji at the end. */
     @Test
     fun mixedDirectionsLtr() = conversation(

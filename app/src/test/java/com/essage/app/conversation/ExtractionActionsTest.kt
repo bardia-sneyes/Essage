@@ -24,22 +24,31 @@ class ExtractionActionsTest {
     }
 
     @Test
-    fun amountCopiesTheTextAsWritten() {
+    fun amountsGetNoChip() {
+        assertTrue(actions(e(ExtractionType.Amount, "$12.50", "12.5 USD")).isEmpty())
+        assertTrue(actions(e(ExtractionType.Amount, "100,000", "100000 IRR")).isEmpty())
+    }
+
+    @Test
+    fun longTrackingNumberIsTrackedNotCopied() {
         assertEquals(
-            listOf(ChipAction.Copy("Copy $12.50", "$12.50")),
-            actions(e(ExtractionType.Amount, "$12.50", "12.5 USD")),
+            listOf(ChipAction.WebSearch("Track", "track 1Z999AA10123456784")),
+            actions(e(ExtractionType.TrackingNumber, "1Z 999 AA1 0123456784", "1Z999AA10123456784")),
+        )
+        assertEquals(
+            listOf(ChipAction.Copy("Copy AB1234", "AB1234"), ChipAction.WebSearch("Track", "track AB1234")),
+            actions(e(ExtractionType.TrackingNumber, "AB1234")),
         )
     }
 
     @Test
-    fun trackingNumberCopiesAndSearches() {
-        assertEquals(
-            listOf(
-                ChipAction.Copy("Copy 1Z999AA10123456784", "1Z999AA10123456784"),
-                ChipAction.WebSearch("Track", "track 1Z999AA10123456784"),
-            ),
-            actions(e(ExtractionType.TrackingNumber, "1Z 999 AA1 0123456784", "1Z999AA10123456784")),
-        )
+    fun onlyShortPlainNumbersAreCopyable() {
+        assertTrue(ExtractionActions.copyable("482913"))
+        assertTrue(!ExtractionActions.copyable("1234567"))
+        assertTrue(!ExtractionActions.copyable("100,000"))
+        assertTrue(!ExtractionActions.copyable("12-34"))
+        assertTrue(!ExtractionActions.copyable("12'34"))
+        assertTrue(!ExtractionActions.copyable("7/23"))
     }
 
     @Test
@@ -67,15 +76,40 @@ class ExtractionActionsTest {
         assertEquals("Dinner tomorrow at 5pm?", event.title)
         assertEquals("Add tomorrow at 5pm to calendar", event.label)
 
-        assertEquals(
-            listOf(ChipAction.Copy("Copy ۱۲ مهر", "۱۲ مهر")),
-            actions(e(ExtractionType.DateTime, "۱۲ مهر", "12 مهر")),
-        )
+        // A date nothing can place gets no chip at all, not a Copy.
+        assertTrue(actions(e(ExtractionType.DateTime, "۱۲ مهر", "12 مهر")).isEmpty())
+    }
+
+    @Test
+    fun timesThatStampTheMessageGetNoCalendarChip() {
+        val sent = LocalDateTime.of(2026, 10, 15, 19, 2, 30)
+        fun at(text: String, value: String = text) =
+            ExtractionActions.actionsFor(e(ExtractionType.DateTime, text, value), "b", null, sent, zone, sentAt = sent)
+        assertTrue(at("18:03:45", "18:03").isEmpty())
+        assertTrue(at("۱۸:۰۳:۴۵", "18:03").isEmpty())
+        assertTrue(at("19:02").isEmpty())
+        assertTrue(at("18:55").isEmpty())
+        assertTrue(at("2026-10-01").isEmpty())
+        assertTrue(at("today at 9am", "today 09:00").isEmpty())
+        assertTrue(at("21:00").single() is ChipAction.AddEvent)
+        assertTrue(at("tomorrow at 5pm", "tomorrow 17:00").single() is ChipAction.AddEvent)
+    }
+
+    @Test
+    fun bankTextOffersNothing() {
+        val body = "بانک سامان\nواریز مبلغ 50,000,000ریال\nبه 123-456-7890123-1\nمانده 114,318,250\n1405/7/23\n19:02"
+        val sent = LocalDateTime.of(2026, 10, 15, 19, 2, 10)
+        val chips = ExtractionActions.chipsFor(Intelligence.extract(body, "+989999920000"), body, null, sent, zone, sentAt = sent)
+        assertTrue(chips.toString(), chips.isEmpty())
+
+        val withdrawal = "بانک سامان\nبرداشت مبلغ 100,000 خرید کالا\nمانده 64,318,250\n1405/7/23\n18:03:45"
+        val stamped = ExtractionActions.chipsFor(Intelligence.extract(withdrawal, null), withdrawal, null, sent, zone, sentAt = sent)
+        assertTrue(stamped.toString(), stamped.isEmpty())
     }
 
     @Test
     fun chipsAreDedupedAndCapped() {
-        val many = (1..10).map { e(ExtractionType.Amount, "$$it", "$it USD") } + e(ExtractionType.Amount, "$1", "1 USD")
+        val many = (1..10).map { e(ExtractionType.Url, "s$it.com", "https://s$it.com") } + e(ExtractionType.Url, "s1.com", "https://s1.com")
         val chips = ExtractionActions.chipsFor(many, "b", null, now, zone)
         assertEquals(ExtractionActions.MAX_CHIPS, chips.size)
         assertEquals(chips.distinct(), chips)

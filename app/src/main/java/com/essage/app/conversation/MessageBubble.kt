@@ -1,6 +1,7 @@
 package com.essage.app.conversation
 
 import com.essage.core.designsystem.theme.rememberPersianText
+import com.essage.core.designsystem.theme.directionOf
 import com.essage.core.designsystem.theme.withPersianFont
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
@@ -54,7 +55,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -298,11 +298,12 @@ internal fun MessageBubble(
                             }
                             val subject = message.subject
                             if (!subject.isNullOrBlank()) {
-                                Text(text = rememberPersianText(subject), style = type.bodyStrong.copy(textDirection = TextDirection.Content), color = ink)
+                                Text(text = rememberPersianText(subject), style = type.bodyStrong.copy(textDirection = directionOf(subject)), color = ink)
                             }
                             if (entry.text.isNotEmpty()) {
-                                // Each message runs in its own text's direction, whatever the app's language.
-                                Text(text = body, style = type.body.copy(textDirection = TextDirection.Content), color = ink)
+                                // Each message runs in its own text's direction, whatever the app's language,
+                                // and every line of it the same way (a date under Persian stays on the right).
+                                Text(text = body, style = type.body.copy(textDirection = directionOf(entry.text)), color = ink)
                             }
                         }
                     }
@@ -467,7 +468,7 @@ private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: 
             }
             Text(
                 text = rememberPersianText(quote.text),
-                style = type.label.copy(textDirection = TextDirection.Content),
+                style = type.label.copy(textDirection = directionOf(quote.text)),
                 color = ink.copy(alpha = 0.72f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

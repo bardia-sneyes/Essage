@@ -223,7 +223,10 @@ object Fakes {
             zone = zone,
             senderLabel = labels,
             extract = { Intelligence.extract(it.body, it.address) },
-            chips = { message, found -> ExtractionActions.chipsFor(found, message.body, header.title, local, zone) },
+            chips = { message, found ->
+                val sentAt = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(message.dateMillis), zone)
+                ExtractionActions.chipsFor(found, message.body, header.title, local, zone, sentAt = sentAt)
+            },
         ).asReversed()
     }
 
@@ -365,6 +368,37 @@ object Fakes {
                 message("من تا یه ساعت دیگه آزادم، اگه خواستی یه زنگ بزن؟ ساعت 5 خوبه!", 10 * MINUTE, out, MessageStatus.Sent),
             ),
             persianHeader,
+        )
+    }
+
+    val bankHeader = ConversationHeader(
+        title = "+989999920000",
+        subtitle = "",
+        addresses = listOf("+989999920000"),
+        recipients = listOf(person("+989999920000", "+989999920000")),
+    )
+
+    /** Bank texts: amounts, balances and their own timestamps, none worth a chip. */
+    val bankEntries: List<ConversationEntry> by lazy {
+        fun clock(ago: Long) = java.time.Instant.ofEpochMilli(now - ago).atZone(ZoneId.systemDefault()).toLocalTime()
+        val first = clock(70 * MINUTE)
+        val second = clock(10 * MINUTE)
+        val bank = "+989999920000"
+        entries(
+            listOf(
+                message(
+                    "بانک سامان\nبرداشت مبلغ 100,000 خرید کالا\nمانده 64,318,250\n1405/7/23\n" +
+                        "%02d:%02d:%02d".format(first.hour, first.minute, first.second),
+                    70 * MINUTE, address = bank,
+                ),
+                message(
+                    "بانک سامان\nواریز مبلغ  50,000,000ریال\nبه 123-456-7890123-1\nمانده 114,318,250\n1405/7/23\n" +
+                        "%02d:%02d".format(second.hour, second.minute),
+                    10 * MINUTE, address = bank,
+                ),
+                message("Dinner tomorrow at 8? Table for 2", 5 * MINUTE, address = bank),
+            ),
+            bankHeader,
         )
     }
 

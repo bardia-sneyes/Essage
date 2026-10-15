@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
@@ -151,7 +152,10 @@ class ConversationViewModel(
                     senderLabel = labels,
                     extract = ::extractCached,
                     chips = { message, found ->
-                        ExtractionActions.chipsFor(found, message.body, header.title, now, zone, dayFirst, chipLabels)
+                        ExtractionActions.chipsFor(
+                            found, message.body, header.title, now, zone, dayFirst, chipLabels,
+                            sentAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(message.dateMillis), zone),
+                        )
                     },
                     you = AppText.get(R.string.conv_you),
                 ).asReversed()

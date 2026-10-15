@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 
 /**
  * Where Persian (any Arabic-script) text sits in a string, so it can be set in Vazirmatn directly
@@ -73,4 +74,18 @@ class PersianFontTransformation(private val persian: FontFamily) : VisualTransfo
     override fun equals(other: Any?): Boolean = other is PersianFontTransformation && other.persian == persian
 
     override fun hashCode(): Int = persian.hashCode()
+}
+
+/**
+ * One direction for all of [text], from its first letter. Android otherwise picks a direction per
+ * line, so the date and time lines under a Persian bank text would sit on the left.
+ */
+fun directionOf(text: CharSequence): TextDirection {
+    for (c in text) {
+        when (Character.getDirectionality(c)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return TextDirection.Ltr
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return TextDirection.Rtl
+        }
+    }
+    return TextDirection.Content
 }
