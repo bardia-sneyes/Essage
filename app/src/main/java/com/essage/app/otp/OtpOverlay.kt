@@ -7,9 +7,12 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import androidx.annotation.MainThread
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -44,11 +47,13 @@ object OtpOverlay {
         /** The sender's address and the message text; with them the card offers "Not the code?". */
         address: String? = null,
         body: String? = null,
+        /** The popup was added but never showed in time and is gone; nothing has alerted yet. */
+        onUnseen: () -> Unit = {},
     ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
         current?.remove()
-        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body) { removed ->
+        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen) { removed ->
             if (current === removed) current = null
         }
         return if (window.attach()) {
@@ -63,7 +68,16 @@ object OtpOverlay {
     fun dismiss() {
         current?.remove()
     }
+
+    val isShowing: Boolean get() = current != null
+
+    /** Tests: Robolectric never draws a window; true acts as if it drew, false as if it was hidden. */
+    @VisibleForTesting
+    internal var drawnForTest: Boolean? = null
 }
+
+/** How long a new popup has to draw before it counts as hidden (see OverlayWindow.checkSeen). */
+private const val SHOW_GRACE_MS = 2_500L
 
 private class OverlayWindow(
     private val context: Context,
@@ -72,6 +86,7 @@ private class OverlayWindow(
     private val alreadyCopied: Boolean,
     private val address: String?,
     private val body: String?,
+    private val onUnseen: () -> Unit,
     private val onRemoved: (OverlayWindow) -> Unit,
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -80,6 +95,22 @@ private class OverlayWindow(
     private val view = ComposeView(ContextThemeWrapper(context, R.style.Theme_Essage))
     private var attached = false
     private var removed = false
+    private var drawn = false
+    private val onDraw = ViewTreeObserver.OnDrawListener { drawn = true }
+
+    /**
+     * An app that hides other apps' popups keeps this window from drawing until the user leaves
+     * it. A popup that hasn't drawn by now would arrive late, so it never shows.
+     */
+    private val checkSeen = Runnable {
+        if (removed) return@Runnable
+        val seen = OtpOverlay.drawnForTest ?: (drawn && view.windowVisibility == View.VISIBLE)
+        if (!seen) {
+            Log.i("OtpOverlay", "Popup didn't show in time; dropping it")
+            remove()
+            onUnseen()
+        }
+    }
 
     fun attach(): Boolean {
         if (windowManager == null) return false
@@ -122,9 +153,11 @@ private class OverlayWindow(
             }
         }
         return try {
+            view.viewTreeObserver.addOnDrawListener(onDraw)
             windowManager.addView(view, layoutParams())
             attached = true
             owner.resume()
+            mainHandler.postDelayed(checkSeen, SHOW_GRACE_MS)
             true
         } catch (e: RuntimeException) {
             // BadTokenException / SecurityException when the permission was revoked meanwhile.
@@ -138,6 +171,8 @@ private class OverlayWindow(
     fun remove() {
         if (removed) return
         removed = true
+        mainHandler.removeCallbacks(checkSeen)
+        if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         if (attached) {
             try {
                 windowManager?.removeViewImmediate(view)

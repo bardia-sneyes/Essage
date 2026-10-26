@@ -137,10 +137,20 @@ class Notifier(
 
     /**
      * Heads-up card for a one-time code: "<code> · <sender>" with a Copy action.
-     * [silent] when the overlay already announced it.
+     * [silent] when the overlay already announced it. [realert] when it was posted silently for a
+     * popup that then never showed: it is posted afresh so it drops down after all.
      */
-    fun showCode(sms: IncomingSms, sender: Recipient, code: String, silent: Boolean, hideOnLockScreen: Boolean) {
+    fun showCode(
+        sms: IncomingSms,
+        sender: Recipient,
+        code: String,
+        silent: Boolean,
+        hideOnLockScreen: Boolean,
+        realert: Boolean = false,
+    ) {
         val id = sms.messageId.toInt()
+        // Only-alert-once would keep an update quiet; a new post alerts.
+        if (realert) manager.cancel(TAG_CODE, id)
         val builder = NotificationCompat.Builder(context, CHANNEL_CODES)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$code · ${sender.label}")

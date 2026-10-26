@@ -75,12 +75,16 @@ import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.OtpMatch
+import android.os.SystemClock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val AUTO_DISMISS_MS = 8_000L
-private const val AFTER_COPY_DISMISS_MS = 1_800L
 private const val FLICK_VELOCITY = -1_200f
+private const val SIDE_FLICK_VELOCITY = 1_200f
+
+/** Frames stopped for this long past the clock (another app hid the popup): it is late, go. */
+private const val STALLED_MS = 1_000L
 
 /** The digits start rolling once the card has mostly landed. */
 private const val ROLL_DELAY_MS = 180L
@@ -94,8 +98,9 @@ private val OtpInset = 20.dp
  * The code popup, floating over whatever is on screen: a frosted card ringed by a slowly turning
  * brand-gradient border over a soft glow. It springs down from the top while the digits roll into
  * place one by one. Tapping copies with a haptic and the hint pill morphs into a gradient
- * "Copied" with a popping check. Flick it up to dismiss; otherwise a thin line along the bottom
- * drains until it leaves by itself (touching it restarts the clock).
+ * "Copied" with a popping check. Swipe it up or sideways to put it away; otherwise a thin line
+ * along the bottom drains until it leaves by itself. Dragging restarts the clock; copying doesn't.
+ * The clock runs on the wall clock, so a popup another app kept hidden is gone when it comes back.
  */
 @Composable
 internal fun OtpCard(
@@ -120,7 +125,9 @@ internal fun OtpCard(
 
     val enter = remember { Animatable(if (reducedMotion) 1f else 0f) }
     val dragY = remember { Animatable(0f) }
+    val dragX = remember { Animatable(0f) }
     var cardHeight by remember { mutableIntStateOf(0) }
+    var cardWidth by remember { mutableIntStateOf(0) }
     var copied by remember { mutableStateOf(initiallyCopied) }
     var shown by remember { mutableStateOf(code) }
     var picking by remember { mutableStateOf(false) }
@@ -143,6 +150,20 @@ internal fun OtpCard(
         }
     }
 
+    /** Off the side it was swiped towards, like a notification. */
+    fun dismissSideways(velocity: Float) {
+        if (dismissing) return
+        dismissing = true
+        scope.launch {
+            if (!reducedMotion) {
+                val towardsRight = if (velocity != 0f) velocity > 0f else dragX.value > 0f
+                val target = (cardWidth.toFloat() + 200f) * if (towardsRight) 1f else -1f
+                dragX.animateTo(target, EssageMotion.snappy(), initialVelocity = velocity)
+            }
+            onDismissed()
+        }
+    }
+
     LaunchedEffect(Unit) {
         if (!reducedMotion) {
             // A code often wakes Essage from cold: the first frames of a fresh window come late,
@@ -152,20 +173,27 @@ internal fun OtpCard(
             enter.animateTo(1f, EssageMotion.expressive())
         }
     }
-    LaunchedEffect(touches, copied, picking) {
+    LaunchedEffect(touches, picking) {
         // The clock waits while the user is choosing.
         if (picking) {
             remaining.floatValue = 1f
             return@LaunchedEffect
         }
-        val total = if (copied) AFTER_COPY_DISMISS_MS else AUTO_DISMISS_MS
+        val total = AUTO_DISMISS_MS
         if (reducedMotion) {
             remaining.floatValue = 1f
             delay(total)
         } else {
-            val start = withFrameMillis { it }
+            // Wall time, not frame time: frames stop while another app hides the popup.
+            val start = SystemClock.uptimeMillis()
             while (true) {
-                val elapsed = withFrameMillis { it } - start
+                withFrameMillis { }
+                val elapsed = SystemClock.uptimeMillis() - start
+                if (elapsed >= total + STALLED_MS) {
+                    // Back after being hidden: leave at once rather than show a stale code.
+                    onDismissed()
+                    return@LaunchedEffect
+                }
                 remaining.floatValue = (1f - elapsed.toFloat() / total).coerceIn(0f, 1f)
                 if (elapsed >= total) break
             }
@@ -184,16 +212,21 @@ internal fun OtpCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged { cardHeight = it.height }
+                .onSizeChanged {
+                    cardHeight = it.height
+                    cardWidth = it.width
+                }
                 .graphicsLayer {
                     val e = enter.value
                     // A short drop: the window is only as tall as the card, so anything further would be cut
                     // off at its top edge mid-flight.
                     translationY = dragY.value - (1f - e) * 16.dp.toPx()
+                    translationX = dragX.value
                     val scale = 0.9f + 0.1f * e
                     scaleX = scale
                     scaleY = scale
-                    alpha = e.coerceIn(0f, 1f)
+                    val side = if (cardWidth > 0) (kotlin.math.abs(dragX.value) / cardWidth).coerceIn(0f, 1f) else 0f
+                    alpha = e.coerceIn(0f, 1f) * (1f - side * 0.8f)
                     // Fade without an offscreen buffer, which would square off the glow.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
@@ -211,6 +244,19 @@ internal fun OtpCard(
                         } else {
                             touches++
                             scope.launch { dragY.animateTo(0f, EssageMotion.expressive(), initialVelocity = velocity) }
+                        }
+                    },
+                )
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta -> scope.launch { dragX.snapTo(dragX.value + delta) } },
+                    onDragStarted = { touches++ },
+                    onDragStopped = { velocity ->
+                        if (kotlin.math.abs(dragX.value) > cardWidth * 0.35f || kotlin.math.abs(velocity) > SIDE_FLICK_VELOCITY) {
+                            dismissSideways(velocity)
+                        } else {
+                            touches++
+                            scope.launch { dragX.animateTo(0f, EssageMotion.expressive(), initialVelocity = velocity) }
                         }
                     },
                 )
@@ -236,11 +282,11 @@ internal fun OtpCard(
                     if (picking) {
                         // taps while choosing belong to the picker
                     } else if (!copied) {
+                        // Copying leaves the clock alone: the code is in hand, the card can go on time.
                         onCopy(shown)
                         haptics.confirm()
                         copied = true
                     }
-                    touches++
                 }
                 .drawBehind {
                     // The auto-dismiss clock: a thin brand line draining along the bottom edge.
@@ -383,11 +429,18 @@ private fun FittedCode(code: String, modifier: Modifier = Modifier) {
                 base.copy(fontSize = base.fontSize * scale, lineHeight = base.lineHeight * scale)
             }
         }
+        // Scrolls only when even the smallest size overflows, so a sideways swipe on a code that
+        // fits puts the card away instead of being taken by the scroll.
+        val overflows = remember(style, available) {
+            with(density) {
+                measurer.measure(code, style, softWrap = false, maxLines = 1).size.width + 2.dp.toPx() * (code.length - 1)
+            } > available
+        }
         CodeText(
             code = code,
             delayMillis = ROLL_DELAY_MS,
             style = style,
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = if (overflows) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
         )
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -91,7 +92,9 @@ fun EssageTextField(
                 if (value.isEmpty()) {
                     Text(rememberPersianText(placeholder), style = style, color = colors.contentMuted)
                 }
-                inner()
+                // The field's full width, not the text's: a short Persian line starts at the right
+                // edge instead of sitting right-aligned inside a box only as wide as itself.
+                Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { inner() }
             }
         },
     )

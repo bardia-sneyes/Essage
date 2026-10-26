@@ -154,6 +154,21 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         rtl = true,
     )
 
+    /** A short Persian draft starts at the field's right edge, with no gap. */
+    @Test
+    fun shortPersianDraft() = conversation(
+        "conversation-short-fa-draft",
+        oneToOne.copy(
+            threadId = 33,
+            header = Fakes.persianHeader,
+            entries = Fakes.mixedEntries,
+            scheduled = emptyList(),
+            replies = emptyList(),
+            summary = null,
+            draft = "سلام",
+        ),
+    )
+
     /** A Persian bank text: no Copy or calendar chips, its date and time lines on the right. */
     @Test
     fun bankText() = conversation(

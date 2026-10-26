@@ -20,12 +20,14 @@ import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * What happens after a text is stored: OTP popup, code notification or message notification.
  *
  * A text with a one-time code gets one alert: the popup when it shows (screen on and unlocked),
- * otherwise the code notification. With the popup up the code notification is still posted, silently, so the code
+ * otherwise the code notification. A popup that can't show in time (an app in front hides
+ * popups) is dropped, and the code notification alerts then. With the popup up the code notification is still posted, silently, so the code
  * stays in the shade after the popup goes.
  *
  * Muted threads: no message notification at all. A one-time code is still surfaced (it is
@@ -60,6 +62,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
 
         val settings = app.settings.current
+        // Set once the code notification went out quietly because the popup was up.
+        val quiet = AtomicBoolean(false)
         val popup = withContext(Dispatchers.Main) {
             if (settings.otpAutoCopy) copySensitive(app, code.code)
             settings.otpOverlay &&
@@ -69,18 +73,35 @@ class IncomingMessageHandler(private val app: EssageApp) {
                     alreadyCopied = settings.otpAutoCopy,
                     address = sms.address,
                     body = sms.body,
+                    // Some apps (banking, payments) hide every other app's popups, and Android
+                    // shows the popup only once the user leaves them, long after the code came.
+                    // Then the popup is dropped and the notification alerts instead.
+                    onUnseen = {
+                        if (quiet.get() && !muted) {
+                            app.notifier.showCode(
+                                sms = sms,
+                                sender = sender,
+                                code = code.code,
+                                silent = false,
+                                hideOnLockScreen = settings.otpHideOnLockScreen,
+                                realert = true,
+                            )
+                        }
+                    },
                 )
         }
         if (!onScreen) {
+            // With the popup up the card is the alert, and the notification only waits in the
+            // shade: two cards dropping down at once read as two messages.
+            val forPopup = popup && userCanSeePopup()
             app.notifier.showCode(
                 sms = sms,
                 sender = sender,
                 code = code.code,
-                // With the popup up the card is the alert, and the notification only waits in the
-                // shade: two cards dropping down at once read as two messages.
-                silent = muted || (popup && userCanSeePopup()),
+                silent = muted || forPopup,
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
+            quiet.set(forPopup)
         }
     }
 

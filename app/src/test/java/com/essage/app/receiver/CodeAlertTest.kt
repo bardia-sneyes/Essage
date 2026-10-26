@@ -24,6 +24,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowSettings
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 
 /** A text with a code alerts once: the popup when the user can see it, otherwise the notification. */
@@ -47,11 +48,14 @@ class CodeAlertTest {
     fun setUp() {
         shadowOf(app as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         ShadowSettings.setCanDrawOverlays(true)
+        // Robolectric doesn't draw windows; on a phone a popup nothing hides draws at once.
+        OtpOverlay.drawnForTest = true
     }
 
     @After
     fun tearDown() {
         OtpOverlay.dismiss()
+        OtpOverlay.drawnForTest = null
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -103,5 +107,22 @@ class CodeAlertTest {
         ShadowSettings.setCanDrawOverlays(false)
         handle()
         assertTrue(alerts(posted().single()))
+    }
+
+    @Test
+    fun aPopupThatShowsStaysTheOnlyAlert() {
+        handle()
+        // Past the time a popup has to show: one that did is never followed by a second alert.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse(alerts(posted().single()))
+    }
+
+    @Test
+    fun aPopupAnotherAppHidesIsDroppedAndTheNotificationAlerts() {
+        OtpOverlay.drawnForTest = false
+        handle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse("the late popup is gone", OtpOverlay.isShowing)
+        assertTrue("the notification alerts instead", alerts(posted().single()))
     }
 }
