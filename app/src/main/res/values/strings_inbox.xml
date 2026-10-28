@@ -72,6 +72,8 @@
     <string name="inbox_channel_messages_description">New texts</string>
     <string name="inbox_channel_codes">One-time codes</string>
     <string name="inbox_channel_codes_description">Verification codes, with a Copy button</string>
+    <string name="inbox_channel_receiving">Receiving messages</string>
+    <string name="inbox_notif_receiving">Receiving a message</string>
     <string name="inbox_channel_thread_description">Texts in this conversation</string>
     <plurals name="inbox_notif_attachments">
         <item quantity="one">Attachment</item>

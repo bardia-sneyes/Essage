@@ -19,6 +19,8 @@
     <string name="set_section_codes">کدهای یک‌بارمصرف</string>
     <string name="set_overlay_notice">پنجرهٔ کد به مجوز «نمایش روی برنامه‌های دیگر» نیاز دارد. تا وقتی اجازه ندهید، کدها به‌صورت اعلان می‌رسند.</string>
     <string name="set_allow_popup">اجازه دادن</string>
+    <string name="set_battery_notice">تا وقتی اندروید مصرف باتری Essage را محدود می‌کند، ممکن است کدها دیر برسند. آن را روی «نامحدود» بگذارید تا پنجرهٔ کد فوراً نمایش داده شود.</string>
+    <string name="set_allow_battery">اجازه دادن</string>
     <string name="set_code_popup">پنجرهٔ کد</string>
     <string name="set_code_popup_detail">کد را همان لحظه که می‌رسد روی هر برنامه‌ای نشان بده</string>
     <string name="set_auto_copy">کپی خودکار کدها</string>

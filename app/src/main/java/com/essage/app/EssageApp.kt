@@ -163,8 +163,10 @@ class EssageApp : Application() {
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
         // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and
-        // whenever either setting changes.
+        // whenever either setting changes. Not in the first seconds: a text with a code often
+        // starts the process, and its popup shouldn't wait behind a database sweep.
         appScope.launch {
+            kotlinx.coroutines.delay(STARTUP_SWEEP_DELAY_MILLIS)
             settings.settings.map { it.otpAutoDelete to it.oldMessagesAutoDelete }.distinctUntilChanged().collect { (codes, old) ->
                 CodeCleanup.schedule(this@EssageApp, enabled = codes != CodeAutoDelete.Off || old != OldMessagesAutoDelete.Off)
                 try {
@@ -229,6 +231,9 @@ class EssageApp : Application() {
 }
 
 val Context.essageApp: EssageApp get() = applicationContext as EssageApp
+
+/** How long after the process starts the first auto-delete sweep waits. */
+private const val STARTUP_SWEEP_DELAY_MILLIS = 10_000L
 
 /** A burst of inbox changes redraws the widget once. */
 private const val WIDGET_DEBOUNCE_MILLIS = 1_500L

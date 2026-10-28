@@ -19,6 +19,8 @@
     <string name="set_section_codes">One-time codes</string>
     <string name="set_overlay_notice">The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.</string>
     <string name="set_allow_popup">Allow popup</string>
+    <string name="set_battery_notice">Codes can arrive late while Android limits Essage’s battery use. Set it to Unrestricted so the code popup shows right away.</string>
+    <string name="set_allow_battery">Allow</string>
     <string name="set_code_popup">Code popup</string>
     <string name="set_code_popup_detail">Show the code on top of any app the moment it arrives</string>
     <string name="set_auto_copy">Auto-copy codes</string>

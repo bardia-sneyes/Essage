@@ -29,6 +29,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <!-- Settings > Codes offers "Unrestricted" battery use, so Samsung never puts Essage to sleep. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Photos and videos come from the camera app through an intent: no CAMERA permission. -->
 
     <uses-feature
@@ -154,6 +156,12 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </service>
+
+        <!-- Foreground priority for the few seconds a new text and its code popup take. -->
+        <service
+            android:name=".receiver.IncomingBoostService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
 
         <receiver
             android:name=".notifications.QuickReplyReceiver"

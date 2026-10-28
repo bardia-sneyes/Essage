@@ -2,8 +2,10 @@ package com.essage.app.otp
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -11,7 +13,9 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
+import android.window.TrustedPresentationThresholds
 import androidx.annotation.MainThread
+import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
@@ -28,6 +32,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
 import com.essage.core.otp.SenderOtpRule
 import kotlinx.coroutines.launch
+import java.util.function.Consumer
 
 /**
  * The OTP card drawn over whatever app is in front, via a TYPE_APPLICATION_OVERLAY window.
@@ -49,11 +54,13 @@ object OtpOverlay {
         body: String? = null,
         /** The popup was added but never showed in time and is gone; nothing has alerted yet. */
         onUnseen: () -> Unit = {},
+        /** Once, when the popup is on screen or gone (only if this returns true). */
+        onSettled: () -> Unit = {},
     ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
         current?.remove()
-        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen) { removed ->
+        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen, onSettled) { removed ->
             if (current === removed) current = null
         }
         return if (window.attach()) {
@@ -76,8 +83,16 @@ object OtpOverlay {
     internal var drawnForTest: Boolean? = null
 }
 
-/** How long a new popup has to draw before it counts as hidden (see OverlayWindow.checkSeen). */
+/** How long a new popup has to reach the screen before it counts as hidden (see OverlayWindow.checkSeen). */
 private const val SHOW_GRACE_MS = 2_500L
+
+private const val TAG = "OtpOverlay"
+
+// On screen means: the card's layer at least half opaque, at least a quarter of it uncovered,
+// for a moment. The card's own entrance runs inside the layer and doesn't count against it.
+private const val MIN_ALPHA = 0.5f
+private const val MIN_FRACTION_SHOWN = 0.25f
+private const val STABLE_MS = 50
 
 private class OverlayWindow(
     private val context: Context,
@@ -87,6 +102,7 @@ private class OverlayWindow(
     private val address: String?,
     private val body: String?,
     private val onUnseen: () -> Unit,
+    private val onSettled: () -> Unit,
     private val onRemoved: (OverlayWindow) -> Unit,
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -96,19 +112,79 @@ private class OverlayWindow(
     private var attached = false
     private var removed = false
     private var drawn = false
-    private val onDraw = ViewTreeObserver.OnDrawListener { drawn = true }
+    private var settled = false
+    private var addedAt = 0L
+    private val onDraw = ViewTreeObserver.OnDrawListener {
+        drawn = true
+        // Without a presentation report, drawing is the best sign there is.
+        if (!presentationListening) settle()
+    }
 
     /**
-     * An app that hides other apps' popups keeps this window from drawing until the user leaves
-     * it. A popup that hasn't drawn by now would arrive late, so it never shows.
+     * Android 15+: the system says when the card is really on the display. An app that hides
+     * other apps' popups (banking, payments) hides the window's surface, but the window still
+     * draws, so a draw alone can't tell a hidden popup from a shown one.
+     */
+    private var presented = false
+    private val presentation: Consumer<Boolean>? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            Consumer { onScreen ->
+                if (onScreen && !presented) {
+                    presented = true
+                    Log.i(TAG, "Popup on screen ${SystemClock.uptimeMillis() - addedAt} ms after it was added")
+                    settle()
+                }
+            }
+        } else {
+            null
+        }
+    private var presentationListening = false
+    private val onAttach = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) listenForPresentation()
+        }
+
+        override fun onViewDetachedFromWindow(v: View) = Unit
+    }
+
+    /**
+     * A popup that isn't on screen by now (another app hides popups, or the screen went off)
+     * would arrive late, so it never shows.
      */
     private val checkSeen = Runnable {
         if (removed) return@Runnable
-        val seen = OtpOverlay.drawnForTest ?: (drawn && view.windowVisibility == View.VISIBLE)
-        if (!seen) {
-            Log.i("OtpOverlay", "Popup didn't show in time; dropping it")
+        val seen = OtpOverlay.drawnForTest
+            ?: if (presentationListening) presented else drawn && view.windowVisibility == View.VISIBLE
+        if (seen) {
+            settle()
+        } else {
+            Log.i(TAG, "Popup didn't show in time (drawn: $drawn); dropping it")
             remove()
             onUnseen()
+        }
+    }
+
+    private fun settle() {
+        if (settled) return
+        settled = true
+        onSettled()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private fun listenForPresentation() {
+        val listener = presentation ?: return
+        val token = view.windowToken ?: return
+        try {
+            windowManager?.registerTrustedPresentationListener(
+                token,
+                TrustedPresentationThresholds(MIN_ALPHA, MIN_FRACTION_SHOWN, STABLE_MS),
+                context.mainExecutor,
+                listener,
+            )
+            presentationListening = true
+        } catch (e: RuntimeException) {
+            // Fall back to watching draws.
+            Log.w(TAG, "No presentation reports", e)
         }
     }
 
@@ -154,6 +230,8 @@ private class OverlayWindow(
         }
         return try {
             view.viewTreeObserver.addOnDrawListener(onDraw)
+            view.addOnAttachStateChangeListener(onAttach)
+            addedAt = SystemClock.uptimeMillis()
             windowManager.addView(view, layoutParams())
             attached = true
             owner.resume()
@@ -161,7 +239,7 @@ private class OverlayWindow(
             true
         } catch (e: RuntimeException) {
             // BadTokenException / SecurityException when the permission was revoked meanwhile.
-            Log.w("OtpOverlay", "Could not add overlay window", e)
+            Log.w(TAG, "Could not add overlay window", e)
             owner.destroy()
             removed = true
             false
@@ -173,15 +251,21 @@ private class OverlayWindow(
         removed = true
         mainHandler.removeCallbacks(checkSeen)
         if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
+        view.removeOnAttachStateChangeListener(onAttach)
+        if (presentationListening && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            presentation?.let { windowManager?.unregisterTrustedPresentationListener(it) }
+            presentationListening = false
+        }
         if (attached) {
             try {
                 windowManager?.removeViewImmediate(view)
             } catch (e: IllegalArgumentException) {
-                Log.w("OtpOverlay", "Overlay already detached", e)
+                Log.w(TAG, "Overlay already detached", e)
             }
         }
         owner.destroy()
         onRemoved(this)
+        settle()
     }
 
     private fun layoutParams() = WindowManager.LayoutParams(

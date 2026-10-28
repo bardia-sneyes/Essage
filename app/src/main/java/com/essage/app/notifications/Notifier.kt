@@ -48,8 +48,23 @@ class Notifier(
             .setName(context.getString(R.string.inbox_channel_codes))
             .setDescription(context.getString(R.string.inbox_channel_codes_description))
             .build()
-        manager.createNotificationChannelsCompat(listOf(messages, codes))
+        // Held back by Android for a foreground service's first seconds, so normally never seen.
+        val receiving = NotificationChannelCompat.Builder(CHANNEL_RECEIVING, NotificationManagerCompat.IMPORTANCE_MIN)
+            .setName(context.getString(R.string.inbox_channel_receiving))
+            .setShowBadge(false)
+            .build()
+        manager.createNotificationChannelsCompat(listOf(messages, codes, receiving))
     }
+
+    /** For [com.essage.app.receiver.IncomingBoostService], while a new text is being handled. */
+    fun receivingNotification(): Notification =
+        NotificationCompat.Builder(context, CHANNEL_RECEIVING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.inbox_notif_receiving))
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+            .build()
 
     /** Stands in for a message's text when previews are hidden. */
     private fun hiddenText(): String = context.getString(R.string.inbox_new_message)
@@ -387,6 +402,7 @@ class Notifier(
     companion object {
         const val CHANNEL_MESSAGES = "messages"
         const val CHANNEL_CODES = "codes"
+        const val CHANNEL_RECEIVING = "receiving"
         const val TAG_THREAD = "thread"
         const val TAG_CODE = "code"
 

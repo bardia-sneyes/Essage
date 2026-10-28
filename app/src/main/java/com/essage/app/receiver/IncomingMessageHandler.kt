@@ -40,8 +40,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 class IncomingMessageHandler(private val app: EssageApp) {
 
     suspend fun handle(sms: IncomingSms) {
-        // The widget shows the new thread (or code) whatever happens below.
-        app.appScope.launch { EssageWidget.refresh(app) }
+        try {
+            notify(sms)
+        } finally {
+            // The widget shows the new thread (or code) whatever happened. After the alert:
+            // drawing it competes with the popup for a cold process's first second.
+            app.appScope.launch { EssageWidget.refresh(app) }
+        }
+    }
+
+    private suspend fun notify(sms: IncomingSms) {
         val sender = try {
             app.telephony.repository.recipient(sms.address)
         } catch (e: Exception) {
@@ -65,9 +73,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
         // Set once the code notification went out quietly because the popup was up.
         val quiet = AtomicBoolean(false)
         val popup = withContext(Dispatchers.Main) {
-            if (settings.otpAutoCopy) copySensitive(app, code.code)
-            settings.otpOverlay &&
-                Settings.canDrawOverlays(app) &&
+            val wanted = settings.otpOverlay && Settings.canDrawOverlays(app)
+            // Foreground priority until the popup is on screen: its first frame is the slow part.
+            if (wanted) IncomingBoost.hold(app)
+            val shown = wanted &&
                 OtpOverlay.show(
                     app, sender.label, code.code,
                     alreadyCopied = settings.otpAutoCopy,
@@ -88,7 +97,12 @@ class IncomingMessageHandler(private val app: EssageApp) {
                             )
                         }
                     },
+                    onSettled = IncomingBoost::release,
                 )
+            if (wanted && !shown) IncomingBoost.release()
+            // After the popup is on its way: the clipboard is a round trip to the system.
+            if (settings.otpAutoCopy) copySensitive(app, code.code)
+            shown
         }
         if (!onScreen) {
             // With the popup up the card is the alert, and the notification only waits in the

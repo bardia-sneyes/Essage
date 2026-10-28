@@ -125,4 +125,19 @@ class CodeAlertTest {
         assertFalse("the late popup is gone", OtpOverlay.isShowing)
         assertTrue("the notification alerts instead", alerts(posted().single()))
     }
+
+    @Test
+    fun foregroundPriorityEndsOnceThePopupIsSettled() {
+        handle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse(IncomingBoost.active)
+    }
+
+    @Test
+    fun foregroundPriorityEndsWhenAHiddenPopupIsDropped() {
+        OtpOverlay.drawnForTest = false
+        handle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertFalse(IncomingBoost.active)
+    }
 }

@@ -72,6 +72,8 @@
     <string name="inbox_channel_messages_description">پیام‌های تازه</string>
     <string name="inbox_channel_codes">کدهای یک‌بارمصرف</string>
     <string name="inbox_channel_codes_description">کدهای تأیید، همراه با دکمهٔ کپی</string>
+    <string name="inbox_channel_receiving">دریافت پیام‌ها</string>
+    <string name="inbox_notif_receiving">در حال دریافت پیام</string>
     <string name="inbox_channel_thread_description">پیام‌های این گفت‌وگو</string>
     <plurals name="inbox_notif_attachments">
         <item quantity="one">پیوست</item>

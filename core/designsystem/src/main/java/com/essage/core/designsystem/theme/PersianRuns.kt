@@ -16,8 +16,8 @@ import androidx.compose.ui.text.style.TextDirection
  */
 object PersianRuns {
     fun isArabicScript(c: Char): Boolean =
-        c in '؀'..'ۿ' || c in 'ݐ'..'ݿ' || c in 'ࢠ'..'ࣿ' ||
-            c in 'ﭐ'..'﷿' || c in 'ﹰ'..'﻿'
+        c in '\u0600'..'\u06FF' || c in '\u0750'..'\u077F' || c in '\u08A0'..'\u08FF' ||
+            c in '\uFB50'..'\uFDFF' || c in '\uFE70'..'\uFEFF'
 
     /** Kept inside a run between two Arabic-script letters: spaces, joiners and the ZWNJ. */
     private fun isGlue(c: Char): Boolean = c == ' ' || c == '‌' || c == '‍' || c == ' '

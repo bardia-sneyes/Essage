@@ -1,11 +1,14 @@
 package com.essage.app.settings
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -78,10 +81,12 @@ fun SettingsScreen(
 
     // Both can change behind our back in system settings, so re-read them on every resume.
     var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var unrestricted by remember { mutableStateOf(batteryUnrestricted(context)) }
     var isDefault by remember { mutableStateOf(app.telephony.role.isDefault()) }
     var sims by remember { mutableStateOf(emptyList<SimCard>()) }
     LifecycleResumeEffect(Unit) {
         canOverlay = Settings.canDrawOverlays(context)
+        unrestricted = batteryUnrestricted(context)
         isDefault = app.telephony.role.isDefault()
         sims = app.telephony.sims.active()
         onPauseOrDispose { }
@@ -98,6 +103,7 @@ fun SettingsScreen(
     SettingsContent(
         settings = settings,
         canOverlay = canOverlay,
+        batteryUnrestricted = unrestricted,
         isDefault = isDefault,
         sims = sims,
         version = version,
@@ -109,6 +115,7 @@ fun SettingsScreen(
         onOpenStarred = onOpenStarred,
         onOpenAgents = onOpenAgents,
         onAllowOverlay = { openOverlaySettings(context) },
+        onAllowBattery = { openBatterySettings(context) },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
         canLock = canLock,
@@ -154,6 +161,9 @@ internal fun SettingsContent(
     onOpenSpamFilters: (() -> Unit)? = null,
     /** Starred messages: a row in "Messages", shown once a screen is wired up. */
     onOpenStarred: (() -> Unit)? = null,
+    /** Battery use is Unrestricted (or nothing restricts it); otherwise "Codes" asks for it. */
+    batteryUnrestricted: Boolean = true,
+    onAllowBattery: () -> Unit = {},
     /** Agents: their own section, shown once a screen is wired up. */
     onOpenAgents: (() -> Unit)? = null,
     /** The phone has a screen lock, so app lock can be turned on. */
@@ -245,6 +255,18 @@ internal fun SettingsContent(
                             text = stringResource(R.string.set_allow_popup),
                             style = EssageButtonStyle.Accent,
                             onClick = onAllowOverlay,
+                        )
+                    }
+                } else if (settings.otpOverlay && !batteryUnrestricted) {
+                    NoticeCard(
+                        text = stringResource(R.string.set_battery_notice),
+                        glyph = GlyphType.Clock,
+                        modifier = Modifier.padding(bottom = spacing.m),
+                    ) {
+                        EssageButton(
+                            text = stringResource(R.string.set_allow_battery),
+                            style = EssageButtonStyle.Accent,
+                            onClick = onAllowBattery,
                         )
                     }
                 }
@@ -689,6 +711,24 @@ private fun openOverlaySettings(context: Context) {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
         context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+    }
+}
+
+/** Exempt from battery optimization: Android's "Unrestricted", which Samsung's app sleeping honors. */
+private fun batteryUnrestricted(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
+
+@SuppressLint("BatteryLife") // An SMS app's codes are time-critical; this is an allowed use.
+private fun openBatterySettings(context: Context) {
+    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
+    try {
+        context.startActivity(ask)
+    } catch (e: ActivityNotFoundException) {
+        try {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Settings", "No battery settings screen", e)
+        }
     }
 }
 
