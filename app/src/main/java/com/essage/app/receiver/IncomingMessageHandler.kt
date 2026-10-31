@@ -74,7 +74,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
         val quiet = AtomicBoolean(false)
         val popup = withContext(Dispatchers.Main) {
             val wanted = settings.otpOverlay && Settings.canDrawOverlays(app)
-            // Foreground priority until the popup is on screen: its first frame is the slow part.
+            // Foreground priority for the popup's whole life: let go after its first frame, and
+            // One UI may freeze Essage before the card has animated in or can take a tap.
             if (wanted) IncomingBoost.hold(app)
             val shown = wanted &&
                 OtpOverlay.show(
@@ -97,7 +98,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
                             )
                         }
                     },
-                    onSettled = IncomingBoost::release,
+                    onGone = IncomingBoost::release,
                 )
             if (wanted && !shown) IncomingBoost.release()
             // After the popup is on its way: the clipboard is a round trip to the system.

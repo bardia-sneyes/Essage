@@ -54,13 +54,13 @@ object OtpOverlay {
         body: String? = null,
         /** The popup was added but never showed in time and is gone; nothing has alerted yet. */
         onUnseen: () -> Unit = {},
-        /** Once, when the popup is on screen or gone (only if this returns true). */
-        onSettled: () -> Unit = {},
+        /** Once, when the popup is gone for any reason (only if this returns true). */
+        onGone: () -> Unit = {},
     ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
         current?.remove()
-        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen, onSettled) { removed ->
+        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen, onGone) { removed ->
             if (current === removed) current = null
         }
         return if (window.attach()) {
@@ -88,6 +88,9 @@ private const val SHOW_GRACE_MS = 2_500L
 
 private const val TAG = "OtpOverlay"
 
+/** No popup stays longer, whatever happens to its frames (it leaves by itself after about 8s). */
+private const val MAX_LIFE_MS = 60_000L
+
 // On screen means: the card's layer at least half opaque, at least a quarter of it uncovered,
 // for a moment. The card's own entrance runs inside the layer and doesn't count against it.
 private const val MIN_ALPHA = 0.5f
@@ -102,7 +105,7 @@ private class OverlayWindow(
     private val address: String?,
     private val body: String?,
     private val onUnseen: () -> Unit,
-    private val onSettled: () -> Unit,
+    private val onGone: () -> Unit,
     private val onRemoved: (OverlayWindow) -> Unit,
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
@@ -112,13 +115,8 @@ private class OverlayWindow(
     private var attached = false
     private var removed = false
     private var drawn = false
-    private var settled = false
     private var addedAt = 0L
-    private val onDraw = ViewTreeObserver.OnDrawListener {
-        drawn = true
-        // Without a presentation report, drawing is the best sign there is.
-        if (!presentationListening) settle()
-    }
+    private val onDraw = ViewTreeObserver.OnDrawListener { drawn = true }
 
     /**
      * Android 15+: the system says when the card is really on the display. An app that hides
@@ -132,7 +130,6 @@ private class OverlayWindow(
                 if (onScreen && !presented) {
                     presented = true
                     Log.i(TAG, "Popup on screen ${SystemClock.uptimeMillis() - addedAt} ms after it was added")
-                    settle()
                 }
             }
         } else {
@@ -155,19 +152,20 @@ private class OverlayWindow(
         if (removed) return@Runnable
         val seen = OtpOverlay.drawnForTest
             ?: if (presentationListening) presented else drawn && view.windowVisibility == View.VISIBLE
-        if (seen) {
-            settle()
-        } else {
+        if (!seen) {
             Log.i(TAG, "Popup didn't show in time (drawn: $drawn); dropping it")
             remove()
             onUnseen()
         }
     }
 
-    private fun settle() {
-        if (settled) return
-        settled = true
-        onSettled()
+    /**
+     * The card leaves by itself on frame time; this is the backstop on the main thread's clock,
+     * for a window whose frames stopped (a process frozen by the system, a stalled render).
+     */
+    private val expire = Runnable {
+        Log.i(TAG, "Popup outlived its time; removing it")
+        remove()
     }
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
@@ -236,6 +234,7 @@ private class OverlayWindow(
             attached = true
             owner.resume()
             mainHandler.postDelayed(checkSeen, SHOW_GRACE_MS)
+            mainHandler.postDelayed(expire, MAX_LIFE_MS)
             true
         } catch (e: RuntimeException) {
             // BadTokenException / SecurityException when the permission was revoked meanwhile.
@@ -250,6 +249,7 @@ private class OverlayWindow(
         if (removed) return
         removed = true
         mainHandler.removeCallbacks(checkSeen)
+        mainHandler.removeCallbacks(expire)
         if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         view.removeOnAttachStateChangeListener(onAttach)
         if (presentationListening && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -265,7 +265,7 @@ private class OverlayWindow(
         }
         owner.destroy()
         onRemoved(this)
-        settle()
+        onGone()
     }
 
     private fun layoutParams() = WindowManager.LayoutParams(

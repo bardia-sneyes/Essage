@@ -73,7 +73,7 @@ class IncomingBoostTest {
     fun aForgottenHoldEndsAfterTheCap() {
         IncomingBoost.hold(app)
         val controller = Robolectric.buildService(IncomingBoostService::class.java).create().startCommand(0, 1)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
         assertTrue(shadowOf(controller.get()).isStoppedBySelf)
         assertFalse(IncomingBoost.active)
     }

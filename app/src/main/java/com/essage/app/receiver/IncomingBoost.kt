@@ -15,17 +15,18 @@ import androidx.core.app.ServiceCompat
 import com.essage.app.essageApp
 
 /**
- * Runs Essage at foreground priority while a new text is handled and its code popup comes up.
+ * Runs Essage at foreground priority while a new text is handled and its code popup is up.
  *
  * SMS_DELIVER is a background broadcast, so its receiver runs with background CPU scheduling:
  * on phones that keep background apps on their slow cores (Samsung does), storing the text and
  * drawing the popup's first frame from a cold start took seconds. A foreground service lifts
  * the whole process. The SMS broadcast lets the SMS app start one from the background, and
  * Android holds back a foreground service's notification for its first ten seconds, so this
- * one, gone within a few, is never seen.
+ * one, gone with the popup, is normally never seen. It also keeps One UI from freezing Essage
+ * while the popup is up: a frozen process leaves the card stuck mid-entrance and deaf to taps.
  *
- * Holds are counted: the receiver holds until the text is handled, the popup until it is on
- * screen or gone. Android 14+ (the short service type); older versions run without it.
+ * Holds are counted: the receiver holds until the text is handled, the popup until it is gone.
+ * Android 14+ (the short service type); older versions run without it.
  */
 object IncomingBoost {
     private val main = Handler(Looper.getMainLooper())
@@ -33,8 +34,11 @@ object IncomingBoost {
     private var requested = false
     private var service: IncomingBoostService? = null
 
-    /** Never longer than this, whatever a holder forgets: the notification stays unseen. */
-    private const val MAX_HOLD_MS = 8_000L
+    /**
+     * Never longer than this, whatever a holder forgets. A popup the user keeps (dragging, picking
+     * the code) can outlast Android's ten-second grace; then the quiet notification shows.
+     */
+    private const val MAX_HOLD_MS = 60_000L
     private val giveUp = Runnable {
         holds = 0
         finish()

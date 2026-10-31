@@ -226,7 +226,9 @@ internal fun OtpCard(
                     scaleX = scale
                     scaleY = scale
                     val side = if (cardWidth > 0) (kotlin.math.abs(dragX.value) / cardWidth).coerceIn(0f, 1f) else 0f
-                    alpha = e.coerceIn(0f, 1f) * (1f - side * 0.8f)
+                    // Opaque from the first frame: the entrance is only a drop and a grow. A card
+                    // that faded in stayed invisible when its process was frozen after one frame.
+                    alpha = 1f - side * 0.8f
                     // Fade without an offscreen buffer, which would square off the glow.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
