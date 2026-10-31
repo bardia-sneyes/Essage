@@ -86,6 +86,9 @@ private const val SIDE_FLICK_VELOCITY = 1_200f
 /** Frames stopped for this long past the clock (another app hid the popup): it is late, go. */
 private const val STALLED_MS = 1_000L
 
+/** The digits start rolling once the card has mostly landed. */
+private const val ROLL_DELAY_MS = 180L
+
 private val CardShape = RoundedCornerShape(28.dp)
 
 /** Inside the code card: a card's padding plus a step, for its 28dp corners; the timer line keeps it too. */
@@ -93,8 +96,8 @@ private val OtpInset = 20.dp
 
 /**
  * The code popup, floating over whatever is on screen: a frosted card ringed by a slowly turning
- * brand-gradient border over a soft glow. It springs down from the top with its code already
- * settled. Tapping copies with a haptic and the hint pill morphs into a gradient
+ * brand-gradient border over a soft glow. It springs down from the top while the digits roll into
+ * place one by one. Tapping copies with a haptic and the hint pill morphs into a gradient
  * "Copied" with a popping check. Swipe it up or sideways to put it away; otherwise a thin line
  * along the bottom drains until it leaves by itself. Dragging restarts the clock; copying doesn't.
  * The clock runs on the wall clock, so a popup another app kept hidden is gone when it comes back.
@@ -219,7 +222,7 @@ internal fun OtpCard(
                     // off at its top edge mid-flight.
                     translationY = dragY.value - (1f - e) * 16.dp.toPx()
                     translationX = dragX.value
-                    val scale = 0.96f + 0.04f * e
+                    val scale = 0.9f + 0.1f * e
                     scaleX = scale
                     scaleY = scale
                     val side = if (cardWidth > 0) (kotlin.math.abs(dragX.value) / cardWidth).coerceIn(0f, 1f) else 0f
@@ -435,11 +438,9 @@ private fun FittedCode(code: String, modifier: Modifier = Modifier) {
                 measurer.measure(code, style, softWrap = false, maxLines = 1).size.width + 2.dp.toPx() * (code.length - 1)
             } > available
         }
-        // Settled from the first frame: a rolling reel starts on other digits, and a card whose
-        // frames stall (seen on a Samsung phone) would sit showing a wrong code.
         CodeText(
             code = code,
-            play = false,
+            delayMillis = ROLL_DELAY_MS,
             style = style,
             modifier = if (overflows) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
         )

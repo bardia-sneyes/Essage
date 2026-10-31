@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.Choreographer
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
 import android.window.TrustedPresentationThresholds
@@ -135,11 +136,35 @@ private class OverlayWindow(
     private fun log(event: String) = PopupLog.add(context, event)
 
     /**
-     * The card animates every frame while it is up (its border sweeps, its clock drains), so a
-     * gap in draws means its frames stopped: the card sits on one frame until something wakes
-     * the window, such as a touch. Seen on a Samsung phone. Each tick nudges such a window to draw
-     * again and logs what Android thought of Essage then; a tick that itself comes late means the
-     * whole process was paused (frozen by the system).
+     * Redraws the window on every vsync while the card is up.
+     *
+     * The card stuck on its first frame until it was touched, and a plain invalidate() brought it
+     * back: the process and its vsync were fine, the window just stopped asking to draw. Compose
+     * marks a layer dirty and asks the window for a draw only when the layer wasn't dirty already.
+     * When the window skips a draw (its surface isn't ready yet, as with a fresh overlay window
+     * that the system is still showing), the layer stays marked dirty, so no later animation frame
+     * asks again. Invalidating the root view every frame redraws whatever is dirty, so a skipped
+     * draw costs one frame instead of the whole animation. The card animates every frame anyway
+     * (its border sweeps, its clock drains), so this adds no drawing.
+     */
+    private var vsyncs = 0
+    private var lastVsyncAt = 0L
+    private val pump = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (removed) return
+            vsyncs++
+            lastVsyncAt = SystemClock.uptimeMillis()
+            // The ComposeView and the AndroidComposeView inside it, whose draw updates the layers.
+            view.invalidate()
+            for (i in 0 until view.childCount) view.getChildAt(i).invalidate()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    /**
+     * With [pump] running, a gap in draws means vsync itself stopped or the system stopped
+     * drawing the window. Each tick nudges such a window and logs what Android thought of Essage
+     * then; a tick that itself comes late means the whole process was paused (frozen).
      */
     private var lastTick = 0L
     private var stalled = false
@@ -156,7 +181,8 @@ private class OverlayWindow(
             if (animates && draws > 0 && now - lastDrawAt > STALL_MS) {
                 if (!stalled) {
                     stalled = true
-                    log("Frames stopped ${now - lastDrawAt} ms ago (after $draws), process: ${PopupLog.importance()}")
+                    val vsync = if (now - lastVsyncAt > STALL_MS) "no vsync either" else "vsync still arriving"
+                    log("Draws stopped ${now - lastDrawAt} ms ago (after $draws), $vsync, process: ${PopupLog.importance()}")
                 }
                 view.invalidate()
                 // The card's own clock runs on frames: a stuck card leaves on this one.
@@ -290,6 +316,7 @@ private class OverlayWindow(
             mainHandler.postDelayed(checkSeen, SHOW_GRACE_MS)
             mainHandler.postDelayed(expire, MAX_LIFE_MS)
             mainHandler.postDelayed(watchdog, WATCH_MS)
+            Choreographer.getInstance().postFrameCallback(pump)
             true
         } catch (e: RuntimeException) {
             // BadTokenException / SecurityException when the permission was revoked meanwhile.
@@ -304,7 +331,8 @@ private class OverlayWindow(
     fun remove(reason: String = "replaced") {
         if (removed) return
         removed = true
-        log("Popup removed ($reason) +${PopupLog.since(addedAt)} ms, $draws frames")
+        log("Popup removed ($reason) +${PopupLog.since(addedAt)} ms, $draws draws, $vsyncs vsyncs")
+        Choreographer.getInstance().removeFrameCallback(pump)
         mainHandler.removeCallbacks(checkSeen)
         mainHandler.removeCallbacks(expire)
         mainHandler.removeCallbacks(watchdog)
