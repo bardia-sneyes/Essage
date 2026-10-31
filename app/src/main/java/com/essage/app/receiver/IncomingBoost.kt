@@ -13,6 +13,7 @@ import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
 import com.essage.app.essageApp
+import com.essage.app.otp.PopupLog
 
 /**
  * Runs Essage at foreground priority while a new text is handled and its code popup is up.
@@ -58,6 +59,7 @@ object IncomingBoost {
             } catch (e: Exception) {
                 // ForegroundServiceStartNotAllowedException and friends: carry on at background priority.
                 Log.i(TAG, "No foreground priority for this text", e)
+                PopupLog.add(context, "Priority: not allowed ($e)")
                 return
             }
         }
@@ -95,6 +97,7 @@ object IncomingBoost {
         requested = false
         val running = service ?: return // Not started yet: it stops itself in attach().
         service = null
+        PopupLog.add(running, "Priority: ended")
         running.finish()
     }
 
@@ -120,18 +123,23 @@ class IncomingBoostService : Service() {
             )
         } catch (e: Exception) {
             Log.w(IncomingBoost.TAG, "Could not go foreground", e)
+            PopupLog.add(this, "Priority: could not go foreground ($e)")
             IncomingBoost.detach(this)
             stopSelf()
             return START_NOT_STICKY
         }
+        PopupLog.add(this, "Priority: foreground service running")
         IncomingBoost.attach(this)
         return START_NOT_STICKY
     }
 
     // A short service gets about three minutes; this one never comes close.
-    override fun onTimeout(startId: Int) = finish()
+    override fun onTimeout(startId: Int) = onTimeout(startId, 0)
 
-    override fun onTimeout(startId: Int, fgsType: Int) = finish()
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        PopupLog.add(this, "Priority: timed out")
+        finish()
+    }
 
     override fun onDestroy() {
         IncomingBoost.detach(this)

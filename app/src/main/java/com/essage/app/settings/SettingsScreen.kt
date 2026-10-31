@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.essage.app.otp.PopupLog
+import com.essage.app.util.copyPlain
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +100,7 @@ fun SettingsScreen(
     val version = remember { versionName(context) }
     val canLock = remember { AppLock.canLock(context) }
     var language by remember { mutableStateOf(AppLanguage.current(context)) }
+    val popupLogCopied = stringResource(R.string.set_popup_log_copied)
     val lockOnTitle = stringResource(R.string.set_lock_turn_on)
     val lockOffTitle = stringResource(R.string.set_lock_turn_off)
 
@@ -116,6 +120,10 @@ fun SettingsScreen(
         onOpenAgents = onOpenAgents,
         onAllowOverlay = { openOverlaySettings(context) },
         onAllowBattery = { openBatterySettings(context) },
+        onCopyPopupLog = {
+            copyPlain(context, PopupLog.text(context), "popup log")
+            Toast.makeText(context, popupLogCopied, Toast.LENGTH_SHORT).show()
+        },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
         onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
         canLock = canLock,
@@ -164,6 +172,8 @@ internal fun SettingsContent(
     /** Battery use is Unrestricted (or nothing restricts it); otherwise "Codes" asks for it. */
     batteryUnrestricted: Boolean = true,
     onAllowBattery: () -> Unit = {},
+    /** Copies what happened to the last code popups, for a bug report. */
+    onCopyPopupLog: () -> Unit = {},
     /** Agents: their own section, shown once a screen is wired up. */
     onOpenAgents: (() -> Unit)? = null,
     /** The phone has a screen lock, so app lock can be turned on. */
@@ -336,6 +346,13 @@ internal fun SettingsContent(
                             divider = true,
                         )
                     }
+                    CardRow(
+                        title = stringResource(R.string.set_popup_log),
+                        subtitle = stringResource(R.string.set_popup_log_detail),
+                        leading = { IconTile(GlyphType.Copy, hue = 0.75f) },
+                        onClick = onCopyPopupLog,
+                        divider = true,
+                    )
                 }
             }
         }

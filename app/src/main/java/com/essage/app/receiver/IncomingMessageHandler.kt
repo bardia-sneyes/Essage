@@ -9,6 +9,7 @@ import android.util.Log
 import com.essage.app.ActiveConversation
 import com.essage.app.EssageApp
 import com.essage.app.otp.OtpOverlay
+import com.essage.app.otp.PopupLog
 import com.essage.app.util.copySensitive
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
@@ -101,6 +102,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
                     onGone = IncomingBoost::release,
                 )
             if (wanted && !shown) IncomingBoost.release()
+            if (!wanted) PopupLog.add(app, "Code text, no popup (popup off or not allowed)")
             // After the popup is on its way: the clipboard is a round trip to the system.
             if (settings.otpAutoCopy) copySensitive(app, code.code)
             shown
@@ -117,6 +119,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
             quiet.set(forPopup)
+            if (popup && !forPopup) PopupLog.add(app, "Screen off or locked: notification alerts")
         }
     }
 

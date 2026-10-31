@@ -35,6 +35,9 @@
     <string name="set_codes_out_of_inbox_detail">گفت‌وگوهای کد از «همه» بیرون می‌روند ولی در «کدها» می‌مانند</string>
     <string name="set_test_popup">آزمایش پنجره</string>
     <string name="set_test_popup_detail">همین حالا یک کد نمونه نشان بده</string>
+    <string name="set_popup_log">کپی گزارش پنجرهٔ کد</string>
+    <string name="set_popup_log_detail">آنچه برای آخرین پنجره‌های کد رخ داد، برای گزارش مشکل</string>
+    <string name="set_popup_log_copied">گزارش پنجره کپی شد</string>
 
     <string name="set_section_messages">پیام‌ها</string>
     <string name="set_delivery_reports">گزارش تحویل</string>

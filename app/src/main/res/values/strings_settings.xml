@@ -35,6 +35,9 @@
     <string name="set_codes_out_of_inbox_detail">Code threads leave All but stay under Codes</string>
     <string name="set_test_popup">Test popup</string>
     <string name="set_test_popup_detail">Show a sample code now</string>
+    <string name="set_popup_log">Copy popup log</string>
+    <string name="set_popup_log_detail">What happened to the last code popups, to paste in a bug report</string>
+    <string name="set_popup_log_copied">Popup log copied</string>
 
     <string name="set_section_messages">Messages</string>
     <string name="set_delivery_reports">Delivery reports</string>

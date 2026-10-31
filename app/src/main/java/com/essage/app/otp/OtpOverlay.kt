@@ -59,7 +59,7 @@ object OtpOverlay {
     ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
-        current?.remove()
+        current?.remove("a newer code")
         val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen, onGone) { removed ->
             if (current === removed) current = null
         }
@@ -73,7 +73,7 @@ object OtpOverlay {
 
     @MainThread
     fun dismiss() {
-        current?.remove()
+        current?.remove("dismissed in app")
     }
 
     val isShowing: Boolean get() = current != null
@@ -87,6 +87,13 @@ object OtpOverlay {
 private const val SHOW_GRACE_MS = 2_500L
 
 private const val TAG = "OtpOverlay"
+
+private const val WATCH_MS = 250L
+private const val STALL_MS = 500L
+private const val PAUSE_MS = 1_000L
+
+/** About the card's own time on screen (8s), for a card whose frames stopped. */
+private const val STUCK_LIFE_MS = 10_000L
 
 /** No popup stays longer, whatever happens to its frames (it leaves by itself after about 8s). */
 private const val MAX_LIFE_MS = 60_000L
@@ -116,7 +123,54 @@ private class OverlayWindow(
     private var removed = false
     private var drawn = false
     private var addedAt = 0L
-    private val onDraw = ViewTreeObserver.OnDrawListener { drawn = true }
+    private var draws = 0
+    private var lastDrawAt = 0L
+    private val onDraw = ViewTreeObserver.OnDrawListener {
+        drawn = true
+        draws++
+        lastDrawAt = SystemClock.uptimeMillis()
+        if (draws == 1) log("Popup first frame +${PopupLog.since(addedAt)} ms")
+    }
+
+    private fun log(event: String) = PopupLog.add(context, event)
+
+    /**
+     * The card animates every frame while it is up (its border sweeps, its clock drains), so a
+     * gap in draws means its frames stopped: the card sits on one frame until something wakes
+     * the window, such as a touch. Seen on a Samsung phone. Each tick nudges such a window to draw
+     * again and logs what Android thought of Essage then; a tick that itself comes late means the
+     * whole process was paused (frozen by the system).
+     */
+    private var lastTick = 0L
+    private var stalled = false
+
+    // With animations removed in system settings the card holds still, and stillness means nothing.
+    private val animates = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (removed) return
+            val now = SystemClock.uptimeMillis()
+            val late = if (lastTick == 0L) 0L else now - lastTick - WATCH_MS
+            if (late > PAUSE_MS) log("Main thread paused $late ms, process: ${PopupLog.importance()}")
+            lastTick = now
+            if (animates && draws > 0 && now - lastDrawAt > STALL_MS) {
+                if (!stalled) {
+                    stalled = true
+                    log("Frames stopped ${now - lastDrawAt} ms ago (after $draws), process: ${PopupLog.importance()}")
+                }
+                view.invalidate()
+                // The card's own clock runs on frames: a stuck card leaves on this one.
+                if (now - addedAt > STUCK_LIFE_MS) {
+                    remove("frames stopped")
+                    return
+                }
+            } else if (stalled) {
+                stalled = false
+                log("Frames back after a nudge")
+            }
+            mainHandler.postDelayed(this, WATCH_MS)
+        }
+    }
 
     /**
      * Android 15+: the system says when the card is really on the display. An app that hides
@@ -129,7 +183,7 @@ private class OverlayWindow(
             Consumer { onScreen ->
                 if (onScreen && !presented) {
                     presented = true
-                    Log.i(TAG, "Popup on screen ${SystemClock.uptimeMillis() - addedAt} ms after it was added")
+                    log("Popup on screen +${PopupLog.since(addedAt)} ms")
                 }
             }
         } else {
@@ -153,8 +207,8 @@ private class OverlayWindow(
         val seen = OtpOverlay.drawnForTest
             ?: if (presentationListening) presented else drawn && view.windowVisibility == View.VISIBLE
         if (!seen) {
-            Log.i(TAG, "Popup didn't show in time (drawn: $drawn); dropping it")
-            remove()
+            log("Popup not on screen after $SHOW_GRACE_MS ms (drawn: $drawn); dropped, notification alerts")
+            remove("hidden")
             onUnseen()
         }
     }
@@ -164,8 +218,7 @@ private class OverlayWindow(
      * for a window whose frames stopped (a process frozen by the system, a stalled render).
      */
     private val expire = Runnable {
-        Log.i(TAG, "Popup outlived its time; removing it")
-        remove()
+        remove("outlived its time")
     }
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
@@ -182,7 +235,7 @@ private class OverlayWindow(
             presentationListening = true
         } catch (e: RuntimeException) {
             // Fall back to watching draws.
-            Log.w(TAG, "No presentation reports", e)
+            log("No presentation reports: $e")
         }
     }
 
@@ -207,7 +260,7 @@ private class OverlayWindow(
                     code = code,
                     initiallyCopied = alreadyCopied,
                     onCopy = { picked -> copySensitive(context, picked) },
-                    onDismissed = { mainHandler.post { remove() } },
+                    onDismissed = { mainHandler.post { remove("dismissed") } },
                     body = body,
                     onPick = { index, number ->
                         if (address != null) {
@@ -233,23 +286,28 @@ private class OverlayWindow(
             windowManager.addView(view, layoutParams())
             attached = true
             owner.resume()
+            log("Popup added, process: ${PopupLog.importance()}")
             mainHandler.postDelayed(checkSeen, SHOW_GRACE_MS)
             mainHandler.postDelayed(expire, MAX_LIFE_MS)
+            mainHandler.postDelayed(watchdog, WATCH_MS)
             true
         } catch (e: RuntimeException) {
             // BadTokenException / SecurityException when the permission was revoked meanwhile.
             Log.w(TAG, "Could not add overlay window", e)
+            log("Popup not added: $e")
             owner.destroy()
             removed = true
             false
         }
     }
 
-    fun remove() {
+    fun remove(reason: String = "replaced") {
         if (removed) return
         removed = true
+        log("Popup removed ($reason) +${PopupLog.since(addedAt)} ms, $draws frames")
         mainHandler.removeCallbacks(checkSeen)
         mainHandler.removeCallbacks(expire)
+        mainHandler.removeCallbacks(watchdog)
         if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnDrawListener(onDraw)
         view.removeOnAttachStateChangeListener(onAttach)
         if (presentationListening && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
