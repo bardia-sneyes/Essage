@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="inbox_filter_all">All</string>
-    <string name="inbox_filter_agents">Agents</string>
     <string name="inbox_filter_unread">Unread</string>
     <string name="inbox_filter_personal">Personal</string>
     <string name="inbox_filter_codes">Codes</string>

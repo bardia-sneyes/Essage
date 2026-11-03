@@ -13,9 +13,6 @@ import com.essage.core.telephony.ThreadSample
 enum class InboxFilter(@StringRes val label: Int, val category: MessageCategory?) {
     All(R.string.inbox_filter_all, null),
 
-    /** Your agents only (Settings > Agents); offered when there is at least one. */
-    Agents(R.string.inbox_filter_agents, null),
-
     /** Threads with unread messages (spam left out, as under All); offered while there are any. */
     Unread(R.string.inbox_filter_unread, null),
     Personal(R.string.inbox_filter_personal, MessageCategory.Personal),
@@ -134,7 +131,6 @@ object InboxClassifier {
      * under Codes.
      */
     fun matches(item: InboxItem, filter: InboxFilter, hideCodes: Boolean = false): Boolean = when {
-        filter == InboxFilter.Agents -> false
         filter == InboxFilter.Unread -> item.conversation.unreadCount > 0 && (!item.isSpam || item.isPinned)
         filter.category == null -> (!item.isSpam || item.isPinned) &&
             !(hideCodes && item.category == MessageCategory.Otp && !item.isPinned && item.draft == null)
