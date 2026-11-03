@@ -56,7 +56,6 @@ class BackupFormatTest {
         blocked = listOf("+15550100100", "SPAM-CO"),
         spam = BackupSpam(
             words = listOf("you have won", "برنده شدید", "Crypto \"Doubler\""),
-            removedDefaults = listOf("tax refund"),
             senders = listOf(SpamSenderRecord("+98990", isPrefix = true), SpamSenderRecord("PROMO-CO", isPrefix = false)),
             allowed = listOf(SpamSenderRecord("+15551234567", isPrefix = false)),
         ),

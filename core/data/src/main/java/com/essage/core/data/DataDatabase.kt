@@ -5,8 +5,6 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.essage.core.intelligence.SpamDefaults
-import com.essage.core.intelligence.SpamFilter
 
 internal const val TAG = "EssageData"
 
@@ -15,8 +13,9 @@ internal const val TAG = "EssageData"
  * the spam lists.
  *
  * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
- * words seeded from [SpamDefaults]; 3 adds the per-sender one-time-code rules; 4 adds composer
- * drafts and starred messages; 5 adds a name per conversation (group names).
+ * words then seeded with curated defaults; 3 adds the per-sender one-time-code rules; 4 adds composer
+ * drafts and starred messages; 5 adds a name per conversation (group names); 6 drops the curated
+ * default spam words (the list now holds only the user's own).
  */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
@@ -75,6 +74,7 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 3) createOtpRuleTable(db)
         if (oldVersion < 4) createMessageTables(db)
         if (oldVersion < 5 && !hasColumn(db, Prefs.TABLE, Prefs.NAME)) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
+        if (oldVersion < 6) db.delete(SpamWords.TABLE, "${SpamWords.IS_DEFAULT} = 1", null)
     }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
@@ -130,7 +130,7 @@ internal class DataDatabase(context: Context) :
         )
     }
 
-    /** Version 2: the three spam lists, words seeded with the curated defaults. */
+    /** Version 2: the three spam lists. */
     private fun createSpamTables(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -161,7 +161,6 @@ internal class DataDatabase(context: Context) :
             )
             """.trimIndent(),
         )
-        seedSpamWords(db, System.currentTimeMillis())
     }
 
     object Prefs {
@@ -200,6 +199,7 @@ internal class DataDatabase(context: Context) :
         const val TABLE = "spam_words"
         const val KEY = "word_key"
         const val PHRASE = "phrase"
+        /** 1 marked the curated defaults of versions 2-5; always 0 since version 6. */
         const val IS_DEFAULT = "is_default"
         const val CREATED_AT = "created_at"
     }
@@ -254,24 +254,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 5
-
-        /** Inserts every default word that is missing; returns how many were added. */
-        fun seedSpamWords(db: SQLiteDatabase, now: Long): Int {
-            var added = 0
-            db.transaction {
-                for (phrase in SpamDefaults.WORDS) {
-                    val values = ContentValues().apply {
-                        put(SpamWords.KEY, SpamFilter.normalizeWord(phrase))
-                        put(SpamWords.PHRASE, phrase)
-                        put(SpamWords.IS_DEFAULT, 1)
-                        put(SpamWords.CREATED_AT, now)
-                    }
-                    if (insertWithOnConflict(SpamWords.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L) added++
-                }
-            }
-            return added
-        }
+        const val VERSION = 6
     }
 }
 

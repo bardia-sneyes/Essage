@@ -67,7 +67,10 @@ class EssageApp : Application() {
     val lock: AppLock by lazy { AppLock({ settings.current }) }
 
     /** Pins, archive, mutes, blocked senders, scheduled messages and backup. */
-    val data: EssageData by lazy { EssageData.create(this) }
+    val data: EssageData by lazy {
+        // The spam options are in place before the first message is judged.
+        EssageData.create(this).also { it.spam.setOptions(settings.current.spamOptions) }
+    }
 
     /**
      * The inbox, kept for the whole process and saved between runs, so no screen waits for it
@@ -173,6 +176,10 @@ class EssageApp : Application() {
                     Log.w("EssageApp", "Code cleanup failed", e)
                 }
             }
+        }
+        // "Hide each message" and "Check saved contacts" apply at once.
+        appScope.launch {
+            settings.settings.map { it.spamOptions }.distinctUntilChanged().collect { data.spam.setOptions(it) }
         }
         // A new "Delete spam" age applies at once (the sweep also runs each time Essage opens).
         appScope.launch {

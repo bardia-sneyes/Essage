@@ -115,6 +115,25 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         ),
     )
 
+    /** "Hide each message" took two texts out of the thread. */
+    @Test
+    fun hiddenBySpamFilters() = conversation(
+        "conversation-hidden-spam",
+        oneToOne.copy(
+            entries = Fakes.oneToOneEntries,
+            hiddenCount = 2,
+            scheduled = emptyList(),
+            summary = null,
+        ),
+    )
+
+    @Test
+    fun hiddenBySpamFiltersRtl() = conversation(
+        "conversation-hidden-spam-rtl",
+        oneToOne.copy(entries = Fakes.oneToOneEntries, hiddenCount = 2, showHidden = true, scheduled = emptyList(), summary = null),
+        rtl = true,
+    )
+
     @Test
     fun loading() = conversation("conversation-loading", oneToOne.copy(summary = null, replies = emptyList(), scheduled = emptyList()))
 

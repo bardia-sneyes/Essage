@@ -34,6 +34,16 @@
     <string name="conv_use_reply">Use reply</string>
     <string name="conv_blocked_banner">Blocked. New texts from this number are dropped.</string>
     <string name="conv_unblock">Unblock</string>
+    <plurals name="conv_hidden">
+        <item quantity="one">%d message hidden by spam filters</item>
+        <item quantity="other">%d messages hidden by spam filters</item>
+    </plurals>
+    <plurals name="conv_hidden_shown">
+        <item quantity="one">Showing %d message hidden by spam filters</item>
+        <item quantity="other">Showing %d messages hidden by spam filters</item>
+    </plurals>
+    <string name="conv_hidden_show">Show</string>
+    <string name="conv_hidden_hide">Hide</string>
     <string name="conv_block">Block</string>
     <string name="conv_hide_summary">Hide summary</string>
     <string name="conv_show_summary">Show summary</string>

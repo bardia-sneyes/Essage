@@ -6,8 +6,8 @@ import com.essage.core.data.DataDatabase.SpamAllowed
 import com.essage.core.data.DataDatabase.SpamSenders
 import com.essage.core.data.DataDatabase.SpamWords
 import com.essage.core.intelligence.SenderPattern
-import com.essage.core.intelligence.SpamDefaults
 import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +25,8 @@ internal class SqlSpamLists(
 
     private val state = MutableStateFlow<SpamListsState?>(null)
 
+    @Volatile private var options = SpamOptions()
+
     override fun changes(): Flow<SpamListsState> = flow {
         current()
         emitAll(state.filterNotNull())
@@ -39,10 +41,10 @@ internal class SqlSpamLists(
     }
 
     override suspend fun addWord(phrase: String): Boolean = write {
-        val trimmed = phrase.trim().replace(Regex("\\s+"), " ")
-        val key = SpamFilter.normalizeWord(trimmed)
+        val tidy = SpamFilter.tidyPhrase(phrase)
+        val key = SpamFilter.normalizeWord(tidy)
         if (key.isEmpty()) return@write false
-        insertWord(this, trimmed, key, SpamDefaults.isDefault(trimmed))
+        insertWord(this, tidy, key)
         true
     }
 
@@ -50,7 +52,13 @@ internal class SqlSpamLists(
         write { delete(SpamWords.TABLE, "${SpamWords.KEY} = ?", arrayOf(SpamFilter.normalizeWord(phrase))) }
     }
 
-    override suspend fun restoreDefaultWords(): Int = write { DataDatabase.seedSpamWords(this, clock()) }
+    override fun setOptions(options: SpamOptions) {
+        synchronized(this) {
+            if (options == this.options) return
+            this.options = options
+            state.value?.let { state.value = it.copy(options = options) }
+        }
+    }
 
     override suspend fun addSender(pattern: SenderPattern): Boolean = write {
         if (pattern.key.isEmpty()) return@write false
@@ -80,24 +88,22 @@ internal class SqlSpamLists(
         val s = current()
         return BackupSpam(
             words = s.words.map { it.phrase },
-            removedDefaults = s.removedDefaults,
             senders = s.senders.map { SpamSenderRecord(it.value, it.isPrefix) },
             allowed = s.allowed.map { SpamSenderRecord(it.value, it.isPrefix) },
         )
     }
 
     /**
-     * Merges a backup into the lists: its words, senders and allowed senders are added, and the
-     * defaults it had removed are removed here too. Returns how many entries changed.
+     * Merges a backup into the lists: its words, senders and allowed senders are added. Returns
+     * how many entries were added. (Older backups also name curated defaults the user had
+     * removed; there are no defaults any more, so those are ignored.)
      */
     internal suspend fun restore(backup: BackupSpam): Int = write {
         var changed = 0
         for (phrase in backup.words) {
-            val key = SpamFilter.normalizeWord(phrase)
-            if (key.isNotEmpty() && insertWord(this, phrase.trim(), key, SpamDefaults.isDefault(phrase))) changed++
-        }
-        for (phrase in backup.removedDefaults) {
-            changed += delete(SpamWords.TABLE, "${SpamWords.KEY} = ? AND ${SpamWords.IS_DEFAULT} = 1", arrayOf(SpamFilter.normalizeWord(phrase)))
+            val tidy = SpamFilter.tidyPhrase(phrase)
+            val key = SpamFilter.normalizeWord(tidy)
+            if (key.isNotEmpty() && insertWord(this, tidy, key)) changed++
         }
         for (r in backup.senders) {
             val p = SenderPattern(r.pattern, r.isPrefix)
@@ -124,11 +130,11 @@ internal class SqlSpamLists(
         }
     }
 
-    private fun insertWord(db: SQLiteDatabase, phrase: String, key: String, isDefault: Boolean): Boolean {
+    private fun insertWord(db: SQLiteDatabase, phrase: String, key: String): Boolean {
         val values = ContentValues().apply {
             put(SpamWords.KEY, key)
             put(SpamWords.PHRASE, phrase)
-            put(SpamWords.IS_DEFAULT, if (isDefault) 1 else 0)
+            put(SpamWords.IS_DEFAULT, 0)
             put(SpamWords.CREATED_AT, clock())
         }
         return db.insertWithOnConflict(SpamWords.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
@@ -161,13 +167,13 @@ internal class SqlSpamLists(
         val database = db.readableDatabase
         val words = database.query(
             SpamWords.TABLE,
-            arrayOf(SpamWords.PHRASE, SpamWords.IS_DEFAULT),
+            arrayOf(SpamWords.PHRASE),
             null, null, null, null,
-            "${SpamWords.IS_DEFAULT} ASC, ${SpamWords.CREATED_AT} DESC, ${SpamWords.PHRASE} ASC",
+            "${SpamWords.CREATED_AT} DESC, ${SpamWords.PHRASE} ASC",
         ).use { c ->
-            buildList { while (c.moveToNext()) add(SpamWord(c.getString(0), c.getInt(1) != 0)) }
+            buildList { while (c.moveToNext()) add(SpamWord(c.getString(0))) }
         }
-        return SpamListsState(words, readSenders(database), readAllowed(database))
+        return SpamListsState(words, readSenders(database), readAllowed(database), options)
     }
 
     private fun readSenders(database: SQLiteDatabase): List<SenderPattern> = database.query(

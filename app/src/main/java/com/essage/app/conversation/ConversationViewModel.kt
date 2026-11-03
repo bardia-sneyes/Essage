@@ -24,6 +24,7 @@ import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SpamFilter
 import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.otp.OtpDetector
@@ -132,7 +133,35 @@ class ConversationViewModel(
             emit(OtpRuleSet.EMPTY)
         }
 
-    val entries: StateFlow<List<ConversationEntry>?> = combine(messages, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
+    private val spamFilter: Flow<SpamFilter> = spam.changes().map { it.filter }.catch { e ->
+        Log.w(TAG, "Could not read the spam lists", e)
+        emit(SpamFilter.EMPTY)
+    }
+
+    private val _showHidden = MutableStateFlow(false)
+
+    /** The user tapped Show: messages hidden by "Hide each message" are back in the list. */
+    val showHidden: StateFlow<Boolean> = _showHidden.asStateFlow()
+
+    fun toggleHidden() {
+        _showHidden.value = !_showHidden.value
+    }
+
+    /** Messages "Hide each message" takes out of this thread, and the rest. Null while loading. */
+    private val split: StateFlow<HiddenSplit?> = combine(messages, _header, spamFilter) { list, header, filter ->
+        list?.let { HiddenSplit.of(it, header, filter) }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** How many messages are hidden by "Hide each message" (shown or not). */
+    val hiddenCount: StateFlow<Int> = split.map { it?.hiddenCount ?: 0 }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val listed: Flow<List<Message>?> = combine(split, _showHidden) { s, show -> s?.let { if (show) it.all else it.visible } }
+
+    val entries: StateFlow<List<ConversationEntry>?> = combine(listed, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
         .distinctUntilChanged { old, new ->
             old.first === new.first && old.second.isGroup == new.second.isGroup &&
                 old.second.recipients == new.second.recipients && old.third === new.third
@@ -797,6 +826,28 @@ class ConversationViewModel(
         } else {
             AppText.get(R.string.conv_send_failed, e.message.orEmpty()).trim()
         }
+
+    /** A thread's messages with and without the ones "Hide each message" hides. */
+    internal class HiddenSplit(val all: List<Message>, val visible: List<Message>) {
+        val hiddenCount: Int get() = all.size - visible.size
+
+        companion object {
+            fun of(messages: List<Message>, header: ConversationHeader, filter: SpamFilter): HiddenSplit {
+                if (!filter.options.hideEachMessage || filter.words.isEmpty()) return HiddenSplit(messages, messages)
+                val visible = messages.filterNot { m ->
+                    m.direction == Direction.Incoming && m.body.isNotBlank() && filter.hides(
+                        MessageInput(
+                            body = m.body,
+                            sender = m.address,
+                            senderIsContact = header.recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
+                            timestampMillis = m.dateMillis,
+                        ),
+                    )
+                }
+                return HiddenSplit(messages, if (visible.size == messages.size) messages else visible)
+            }
+        }
+    }
 
     companion object {
         /** What the composer accepts per message; carriers cap the total size anyway. */

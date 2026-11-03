@@ -77,6 +77,18 @@ internal class ProviderMessagesRepository(
         }
     }
 
+    override suspend fun markMessageRead(id: Long, isMms: Boolean) {
+        withContext(Dispatchers.IO) {
+            val values = ContentValues().apply {
+                put(if (isMms) MmsColumns.READ else SmsColumns.READ, 1)
+                put(if (isMms) MmsColumns.SEEN else SmsColumns.SEEN, 1)
+            }
+            safeWrite {
+                resolver.update(if (isMms) Mms.CONTENT_URI else Sms.CONTENT_URI, values, "_id = ?", arrayOf(id.toString()))
+            }
+        }
+    }
+
     override suspend fun markAllRead() {
         withContext(Dispatchers.IO) {
             val smsValues = ContentValues().apply {

@@ -157,6 +157,9 @@ interface MessagesRepository {
     /** Marks every message in every thread read and seen ("Mark all read"). */
     suspend fun markAllRead() {}
 
+    /** Marks one message read and seen, leaving the rest of its thread as it is. */
+    suspend fun markMessageRead(id: Long, isMms: Boolean) {}
+
     /**
      * Received texts (SMS only) dated before [beforeMillis], oldest first, at most [limit].
      * For housekeeping such as deleting old one-time codes. Runs on IO.

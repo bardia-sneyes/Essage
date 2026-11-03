@@ -10,6 +10,7 @@
     <string name="inbox_filter_promotions">تبلیغات</string>
     <string name="inbox_filter_alerts">هشدارها</string>
     <string name="inbox_filter_spam">هرزنامه</string>
+    <string name="inbox_hidden_snippet">پنهان‌شده با فیلتر هرزنامه</string>
     <string name="inbox_archived_title">بایگانی</string>
     <string name="inbox_archived_subtitle_empty">چیزی بایگانی نشده</string>
     <plurals name="inbox_conversations">

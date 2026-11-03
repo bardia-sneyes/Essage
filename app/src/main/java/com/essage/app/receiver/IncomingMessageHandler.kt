@@ -28,6 +28,10 @@ import kotlinx.coroutines.withContext
  *
  * Spam (by the rules or the user's spam lists): no notification and no popup, unless
  * "Notify for spam" is on; then it is an ordinary message notification.
+ *
+ * "Hide each message" (Settings > Spam filters): a text with a filtered word or phrase is hidden
+ * from its conversation, so it never notifies (whatever "Notify for spam" says) and is marked read
+ * at once, leaving no unread badge behind.
  */
 class IncomingMessageHandler(private val app: EssageApp) {
 
@@ -39,6 +43,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
         } catch (e: Exception) {
             Log.w(TAG, "Contact lookup failed", e)
             Recipient(sms.address, displayName = null, photoUri = null)
+        }
+        if (hides(sms.body, sms.address, sms.dateMillis, sender)) {
+            markRead(sms.messageId, sms.isMms)
+            return
         }
         // Spam (the rules or the user's spam lists) arrives silently unless the user asked otherwise.
         // A real one-time code is never spam unless its sender is on the spam numbers list.
@@ -91,6 +99,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
             Log.w(TAG, "Contact lookup failed", e)
             Recipient(mms.address, displayName = null, photoUri = null)
         }
+        if (hides(mms.subject.orEmpty(), mms.address, mms.dateMillis, sender)) {
+            markRead(mms.messageId, isMms = true)
+            return
+        }
         val spam = isSpam(mms.subject.orEmpty(), mms.address, mms.dateMillis, sender)
         if (spam && !app.settings.current.notifySpam) return
         if (ActiveConversation.isShowing(mms.threadId)) return
@@ -114,14 +126,31 @@ class IncomingMessageHandler(private val app: EssageApp) {
         false
     }
 
+    private fun input(body: String, address: String, dateMillis: Long, sender: Recipient) = MessageInput(
+        body = body,
+        sender = address,
+        senderIsContact = sender.displayName != null,
+        timestampMillis = dateMillis,
+    )
+
+    /** "Hide each message" is on and [body] has a filtered word or phrase. */
+    private fun hides(body: String, address: String, dateMillis: Long, sender: Recipient): Boolean = try {
+        body.isNotBlank() && app.data.spam.filter().hides(input(body, address, dateMillis, sender))
+    } catch (e: Exception) {
+        Log.w(TAG, "Spam check failed", e)
+        false
+    }
+
+    private suspend fun markRead(id: Long, isMms: Boolean) {
+        try {
+            app.telephony.repository.markMessageRead(id, isMms)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not mark a hidden message read", e)
+        }
+    }
+
     private fun isSpam(body: String, address: String, dateMillis: Long, sender: Recipient): Boolean = try {
-        val input = MessageInput(
-            body = body,
-            sender = address,
-            senderIsContact = sender.displayName != null,
-            timestampMillis = dateMillis,
-        )
-        Intelligence.categorize(input).category == MessageCategory.Spam
+        Intelligence.categorize(input(body, address, dateMillis, sender)).category == MessageCategory.Spam
     } catch (e: Exception) {
         Log.w(TAG, "Spam check failed", e)
         false

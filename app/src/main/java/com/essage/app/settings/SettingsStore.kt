@@ -3,6 +3,7 @@ package com.essage.app.settings
 import android.content.Context
 import androidx.core.content.edit
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,6 +110,13 @@ data class AppSettings(
     val backupIncludeMedia: Boolean = false,
     /** Post notifications for texts judged spam on arrival (off: they arrive silently). */
     val notifySpam: Boolean = false,
+    /**
+     * Judge each message on its own: a text with a filtered word or phrase is hidden from its
+     * conversation and never notifies, instead of sending the whole conversation to Spam.
+     */
+    val spamHideEachMessage: Boolean = false,
+    /** Saved contacts go through the spam checks too (off: only the spam numbers list applies to them). */
+    val spamCheckContacts: Boolean = false,
     /** Keep Claude Code agents connected while Essage is closed (a quiet ongoing notification). */
     val agentsInBackground: Boolean = false,
     /** Ask for the fingerprint, face or screen lock to open Essage. */
@@ -118,7 +126,10 @@ data class AppSettings(
     val linkPreviews: LinkPreviews = LinkPreviews.On,
     val spamAutoDelete: SpamAutoDelete = SpamAutoDelete.Off,
     val oldMessagesAutoDelete: OldMessagesAutoDelete = OldMessagesAutoDelete.Off,
-)
+) {
+    /** How the spam lists are applied, for core:data's [com.essage.core.data.SpamLists]. */
+    val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts)
+}
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
 class SettingsStore(context: Context) {
@@ -151,6 +162,8 @@ class SettingsStore(context: Context) {
             putInt(KEY_PREFERRED_SUB, next.preferredSubscriptionId)
             putBoolean(KEY_BACKUP_MEDIA, next.backupIncludeMedia)
             putBoolean(KEY_NOTIFY_SPAM, next.notifySpam)
+            putBoolean(KEY_SPAM_HIDE_EACH, next.spamHideEachMessage)
+            putBoolean(KEY_SPAM_CHECK_CONTACTS, next.spamCheckContacts)
             putBoolean(KEY_AGENTS_BACKGROUND, next.agentsInBackground)
             putBoolean(KEY_APP_LOCK, next.appLock)
             putString(KEY_LOCK_AFTER, next.lockAfter.name)
@@ -184,6 +197,8 @@ class SettingsStore(context: Context) {
             preferredSubscriptionId = prefs.getInt(KEY_PREFERRED_SUB, defaults.preferredSubscriptionId),
             backupIncludeMedia = prefs.getBoolean(KEY_BACKUP_MEDIA, defaults.backupIncludeMedia),
             notifySpam = prefs.getBoolean(KEY_NOTIFY_SPAM, defaults.notifySpam),
+            spamHideEachMessage = prefs.getBoolean(KEY_SPAM_HIDE_EACH, defaults.spamHideEachMessage),
+            spamCheckContacts = prefs.getBoolean(KEY_SPAM_CHECK_CONTACTS, defaults.spamCheckContacts),
             agentsInBackground = prefs.getBoolean(KEY_AGENTS_BACKGROUND, defaults.agentsInBackground),
             appLock = prefs.getBoolean(KEY_APP_LOCK, defaults.appLock),
             lockAfter = enumOf(KEY_LOCK_AFTER, defaults.lockAfter),
@@ -216,6 +231,8 @@ class SettingsStore(context: Context) {
         const val KEY_PREFERRED_SUB = "preferred_subscription_id"
         const val KEY_BACKUP_MEDIA = "backup_include_media"
         const val KEY_NOTIFY_SPAM = "notify_spam"
+        const val KEY_SPAM_HIDE_EACH = "spam_hide_each_message"
+        const val KEY_SPAM_CHECK_CONTACTS = "spam_check_contacts"
         const val KEY_AGENTS_BACKGROUND = "agents_in_background"
         const val KEY_APP_LOCK = "app_lock"
         const val KEY_LOCK_AFTER = "lock_after"

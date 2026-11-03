@@ -23,6 +23,20 @@ data class SpamVerdict(val decision: SpamDecision, val reasons: List<String> = e
 }
 
 /**
+ * How the user wants the spam lists applied (Settings > Spam filters).
+ *
+ * @param hideEachMessage judge every message on its own: an incoming text with a listed word is
+ *  hidden from its conversation and never notifies ([SpamFilter.hides]), while the thread itself
+ *  stays where it was. Off: a listed word in a thread's latest text sends the whole thread to Spam.
+ * @param checkContacts saved contacts are checked too (listed words and the scam scoring). Off,
+ *  only the spam numbers list applies to them.
+ */
+data class SpamOptions(
+    val hideEachMessage: Boolean = false,
+    val checkContacts: Boolean = false,
+)
+
+/**
  * The user's on-device spam lists, compiled for matching. Immutable and thread-safe; build a new
  * one when a list changes.
  *
@@ -30,19 +44,21 @@ data class SpamVerdict(val decision: SpamDecision, val reasons: List<String> = e
  * 1. Sender on the allow list: [SpamDecision.NotSpam] (beats every rule and both lists).
  * 2. Sender on the spam numbers list (exact or prefix): [SpamDecision.Spam]. This is the user's
  *    explicit word, so it applies to contacts and one-time codes too.
- * 3. A spam word or phrase in the text: [SpamDecision.Spam], unless the sender is a saved
- *    contact or the message is a one-time code.
+ * 3. A spam word or phrase in the text: [SpamDecision.Spam], unless the message is a one-time
+ *    code, or the sender is a saved contact and [SpamOptions.checkContacts] is off.
  * 4. Otherwise [SpamDecision.Rules].
  *
  * Words match case-insensitively on whole words or phrases after [TextNormalizer.normalize]
- * (Persian/Arabic letter variants, digits, ZWNJ) with diacritics and tatweel removed. Between two
- * Arabic-script words a space, a ZWNJ or nothing at all matches, since Persian writes compounds
- * all three ways.
+ * (Persian/Arabic letter variants, digits, ZWNJ) with diacritics and tatweel removed. A listed
+ * phrase is trimmed, and between its words any run of whitespace (spaces, tabs, line breaks,
+ * no-break and other Unicode spaces, ZWNJ) or none at all matches: "gift card" also catches
+ * "gift   card", "gift\ncard" and "giftcard".
  */
 class SpamFilter(
     words: Collection<String> = emptyList(),
     val spamSenders: List<SenderPattern> = emptyList(),
     val allowedSenders: List<SenderPattern> = emptyList(),
+    val options: SpamOptions = SpamOptions(),
 ) {
     private val compiled: List<Pair<String, Regex>> = words.asSequence()
         .map { it.trim() }
@@ -73,7 +89,7 @@ class SpamFilter(
         listedEntry(input.sender)?.let { return SpamVerdict(SpamDecision.Spam, listOf("number-list:${it.label}")) }
         val matched = matchedWords(input.body)
         if (matched.isEmpty()) return SpamVerdict(SpamDecision.Rules)
-        if (input.senderIsContact) return SpamVerdict(SpamDecision.Rules, listOf("exempt:contact"))
+        if (input.senderIsContact && !options.checkContacts) return SpamVerdict(SpamDecision.Rules, listOf("exempt:contact"))
         val otp = OtpDetector.detect(input.body, input.sender)
         if (otp != null && otp.confidence >= OtpDetector.POPUP_THRESHOLD) {
             return SpamVerdict(SpamDecision.Rules, listOf("exempt:otp"))
@@ -82,11 +98,29 @@ class SpamFilter(
     }
 
     /**
+     * Whether [input] is hidden on its own ([SpamOptions.hideEachMessage]): an incoming text whose
+     * listed words make it spam. Senders on the spam numbers list are not hidden message by
+     * message; their whole thread is spam anyway.
+     */
+    fun hides(input: MessageInput): Boolean {
+        if (!options.hideEachMessage || compiled.isEmpty()) return false
+        val verdict = judge(input)
+        return verdict.isSpam && verdict.reasons.first().startsWith(WORD_REASON)
+    }
+
+    /**
      * [judge], then [rules] for whatever the lists leave open. An allow-listed sender is
      * categorised with the spam scoring switched off, and never comes back as spam.
+     *
+     * With [SpamOptions.hideEachMessage] a listed word does not make the message (or its thread)
+     * spam here: the message is hidden instead (see [hides]) and the rules judge the rest. With
+     * [SpamOptions.checkContacts] a contact's text goes through the scam scoring like anyone's.
      */
     fun categorize(input: MessageInput, rules: Categorizer): CategoryResult {
-        val verdict = judge(input)
+        var verdict = judge(input)
+        if (options.hideEachMessage && verdict.isSpam && verdict.reasons.first().startsWith(WORD_REASON)) {
+            verdict = SpamVerdict(SpamDecision.Rules, listOf("hidden:" + verdict.reasons.first()))
+        }
         return when (verdict.decision) {
             SpamDecision.Spam -> CategoryResult(
                 MessageCategory.Spam,
@@ -102,36 +136,54 @@ class SpamFilter(
                 }
             }
             SpamDecision.Rules -> {
-                val r = rules.categorize(input)
+                val r = contactSpam(input, rules) ?: rules.categorize(input)
                 if (verdict.reasons.isEmpty()) r else r.copy(reasons = r.reasons + verdict.reasons)
             }
         }
     }
 
+    /** With [SpamOptions.checkContacts], the scam scoring on a contact's text when it says spam. */
+    private fun contactSpam(input: MessageInput, rules: Categorizer): CategoryResult? {
+        if (!options.checkContacts || !input.senderIsContact || !input.isIncoming) return null
+        val r = rules.categorize(input.copy(senderIsContact = false))
+        return if (r.category == MessageCategory.Spam) r.copy(reasons = r.reasons + "checked:contact") else null
+    }
+
+    /** The same lists applied with other [options]. */
+    fun withOptions(options: SpamOptions): SpamFilter =
+        if (options == this.options) this else SpamFilter(words, spamSenders, allowedSenders, options)
+
     companion object {
         val EMPTY = SpamFilter()
+
+        private const val WORD_REASON = "word-list:"
 
         private val LETTER = "[\\p{L}\\p{M}\\p{N}]"
 
         /** Combining marks (harakat, hamza above, …) and tatweel; dropped before matching. */
         private val IGNORED = Regex("[\\p{Mn}\\u0640]")
-        private val SPACES = Regex("\\s+")
+        /**
+         * Whitespace of any kind: ASCII and Unicode spaces, line and paragraph breaks, and the
+         * invisible joiners and marks people (and spammers) put between words.
+         */
+        private const val SPACE = "[\\s\\p{Z}\\u0085\\u180E\\u200B-\\u200F\\u2060\\uFEFF]"
+        private val SPACES = Regex("$SPACE+")
 
         /** The text a word is matched against: [TextNormalizer.normalize] without diacritics. */
         fun normalizeText(s: String): String = IGNORED.replace(TextNormalizer.normalize(s), "")
 
         /** A word's identity: normalised, trimmed, single-spaced. Two words with the same key are one entry. */
-        fun normalizeWord(s: String): String = normalizeText(s).trim().replace(SPACES, " ")
+        fun normalizeWord(s: String): String = normalizeText(s).replace(SPACES, " ").trim()
+
+        /** How a phrase is stored and shown: trimmed, with every run of whitespace one plain space. */
+        fun tidyPhrase(s: String): String = s.replace(SPACES, " ").trim()
 
         internal fun wordRegex(word: String): Regex {
             val tokens = normalizeWord(word).split(' ')
             val body = StringBuilder()
             for ((i, token) in tokens.withIndex()) {
-                if (i > 0) {
-                    val joinable = TextNormalizer.isArabicScript(tokens[i - 1].last()) &&
-                        TextNormalizer.isArabicScript(token.first())
-                    body.append(if (joinable) "\\s*" else "\\s+")
-                }
+                // Any amount of whitespace between two words, none included.
+                if (i > 0) body.append("$SPACE*")
                 body.append(Regex.escape(token))
             }
             return Regex("(?<!$LETTER)$body(?!$LETTER)")

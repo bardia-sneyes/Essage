@@ -34,6 +34,16 @@
     <string name="conv_use_reply">استفاده از این پاسخ</string>
     <string name="conv_blocked_banner">مسدود شده. پیام‌های جدید این شماره دریافت نمی‌شوند.</string>
     <string name="conv_unblock">رفع مسدودی</string>
+    <plurals name="conv_hidden">
+        <item quantity="one">%d پیام با فیلتر هرزنامه پنهان شده</item>
+        <item quantity="other">%d پیام با فیلتر هرزنامه پنهان شده</item>
+    </plurals>
+    <plurals name="conv_hidden_shown">
+        <item quantity="one">%d پیام پنهان‌شده با فیلتر هرزنامه نمایش داده می‌شود</item>
+        <item quantity="other">%d پیام پنهان‌شده با فیلتر هرزنامه نمایش داده می‌شود</item>
+    </plurals>
+    <string name="conv_hidden_show">نمایش</string>
+    <string name="conv_hidden_hide">پنهان</string>
     <string name="conv_block">مسدود کردن</string>
     <string name="conv_hide_summary">پنهان کردن خلاصه</string>
     <string name="conv_show_summary">نمایش خلاصه</string>

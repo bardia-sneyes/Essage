@@ -212,6 +212,8 @@ fun ConversationScreen(
     val replies by viewModel.replies.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
     val starredKeys by viewModel.starredKeys.collectAsStateWithLifecycle()
+    val hiddenCount by viewModel.hiddenCount.collectAsStateWithLifecycle()
+    val showHidden by viewModel.showHidden.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     var canScheduleExact by remember { mutableStateOf(true) }
     var showMenu by remember { mutableStateOf(false) }
@@ -373,6 +375,8 @@ fun ConversationScreen(
                 recording = attach.recording,
                 replyTo = viewModel.replyTo,
                 linkPreviews = linkPreviewsOn && !isSpam,
+                hiddenCount = hiddenCount,
+                showHidden = showHidden,
             ),
             listState = listState,
             snackbar = snackbar,
@@ -458,6 +462,7 @@ fun ConversationScreen(
                     viewModel.replyTo(message)
                 },
                 onCancelReply = viewModel::cancelReply,
+                onToggleHidden = viewModel::toggleHidden,
                 onJumpTo = { key ->
                     val list = entries.orEmpty()
                     val index = list.indexOfFirst { it.key == key }
@@ -697,6 +702,10 @@ internal data class ConversationViewState(
     val replyTo: ReplyTarget? = null,
     /** Cards under links (the setting is on and the thread isn't spam). */
     val linkPreviews: Boolean = false,
+    /** Messages "Hide each message" took out of the list; a note under the header says so. */
+    val hiddenCount: Int = 0,
+    /** The hidden messages are shown after all. */
+    val showHidden: Boolean = false,
 )
 
 /** What the conversation screen's controls do; wired to the view model by [ConversationScreen]. */
@@ -740,6 +749,8 @@ internal class ConversationActions(
     val onCancelReply: () -> Unit = {},
     /** Scroll to the message with this key and flash it (a tapped quote). */
     val onJumpTo: (String) -> Unit = {},
+    /** Show or hide again the messages hidden by the spam filters. */
+    val onToggleHidden: () -> Unit = {},
 )
 
 /**
@@ -957,6 +968,9 @@ internal fun ConversationContent(
             }
             if (state.blocked) {
                 BlockedBanner(onUnblock = actions.onUnblock)
+            }
+            if (state.hiddenCount > 0) {
+                HiddenNote(count = state.hiddenCount, shown = state.showHidden, onToggle = actions.onToggleHidden)
             }
             state.summary?.let { SummaryBlock(it) }
         }

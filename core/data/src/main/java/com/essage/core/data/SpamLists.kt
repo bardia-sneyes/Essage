@@ -1,34 +1,29 @@
 package com.essage.core.data
 
 import com.essage.core.intelligence.SenderPattern
-import com.essage.core.intelligence.SpamDefaults
 import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.flow.Flow
 
-/** One entry of the spam words list. [isDefault] when it came from the curated defaults. */
-data class SpamWord(val phrase: String, val isDefault: Boolean)
+/** One entry of the spam words list, as the user typed it (trimmed and single-spaced). */
+data class SpamWord(val phrase: String)
 
-/** The three spam lists at one moment. Newest entries first. */
+/** The three spam lists at one moment, newest entries first, and how they are applied. */
 data class SpamListsState(
     val words: List<SpamWord> = emptyList(),
     val senders: List<SenderPattern> = emptyList(),
     val allowed: List<SenderPattern> = emptyList(),
+    val options: SpamOptions = SpamOptions(),
 ) {
     /** The lists compiled for matching; built once per state. */
-    val filter: SpamFilter by lazy { SpamFilter(words.map { it.phrase }, senders, allowed) }
-
-    /** Default words the user removed ("Restore defaults" brings them back). */
-    val removedDefaults: List<String>
-        get() {
-            val present = words.mapTo(HashSet()) { SpamFilter.normalizeWord(it.phrase) }
-            return SpamDefaults.WORDS.filter { SpamFilter.normalizeWord(it) !in present }
-        }
+    val filter: SpamFilter by lazy { SpamFilter(words.map { it.phrase }, senders, allowed, options) }
 }
 
 /**
  * The user's on-device spam lists: words and phrases, spam senders (exact or prefix) and the
  * "not spam" allow list. Matching lives in core:intelligence ([SpamFilter]); this stores the
- * lists, seeds the words with [SpamDefaults] on first run and includes them in backups.
+ * lists (the words start empty: only the user's own) and includes them in backups. The
+ * [SpamOptions] come from the app's settings through [setOptions].
  *
  * Spam is not blocking: a listed sender's texts are still stored, they only go quietly to the
  * Spam section. See [Blocking] for senders whose texts are dropped.
@@ -49,8 +44,8 @@ interface SpamLists {
 
     suspend fun removeWord(phrase: String)
 
-    /** Puts back every default word that was removed; user words stay. Returns how many came back. */
-    suspend fun restoreDefaultWords(): Int
+    /** How the lists are applied from now on; [changes] re-emits when they differ. Cheap, no I/O. */
+    fun setOptions(options: SpamOptions)
 
     /**
      * Adds a spam sender; true when it is listed afterwards. An exact entry also takes the

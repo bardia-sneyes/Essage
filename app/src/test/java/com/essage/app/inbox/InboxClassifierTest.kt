@@ -3,7 +3,9 @@ package com.essage.app.inbox
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SenderPattern
+import com.essage.core.intelligence.RuleCategorizer
 import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.SpamOptions
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Recipient
@@ -342,5 +344,76 @@ class InboxClassifierTest {
         cache.seed(c, Classification(null, MessageCategory.Promotion))
         assertEquals(MessageCategory.Alert, cache.peek(c, rules)?.category)
         assertEquals(MessageCategory.Alert, cache.provisional(c)?.category)
+    }
+
+    // ------------------------------------------------------------------ spam options
+
+    private fun withLists(c: Conversation, filter: SpamFilter, recent: ThreadSample? = null) = InboxClassifier.classify(
+        conversation = c,
+        detect = fakeDetector,
+        threshold = 0.6f,
+        categorize = { filter.categorize(it, RuleCategorizer()).category },
+        spam = filter,
+        recent = recent,
+    )
+
+    private val gift = "Ask about the gift card at the front desk"
+
+    @Test
+    fun aListedWordSendsTheThreadToSpamByDefault() {
+        val r = withLists(conversation("+15550100", gift), SpamFilter(words = listOf("gift card")))
+        assertEquals(MessageCategory.Spam, r.category)
+        assertFalse(r.hidden)
+    }
+
+    @Test
+    fun hideEachMessageHidesTheLatestTextAndKeepsTheThread() {
+        val filter = SpamFilter(words = listOf("gift card"), options = SpamOptions(hideEachMessage = true))
+        val sample = ThreadSample(incoming = listOf(gift, "Your order 1234 has shipped"), hasOutgoing = false)
+        val r = withLists(conversation("+15550100", gift), filter, sample)
+        assertTrue(r.hidden)
+        assertTrue(r.category != MessageCategory.Spam)
+    }
+
+    @Test
+    fun aThreadOfOnlyHiddenTextsIsSpam() {
+        val filter = SpamFilter(words = listOf("gift card"), options = SpamOptions(hideEachMessage = true))
+        val sample = ThreadSample(incoming = listOf(gift, "Another gift  card for you"), hasOutgoing = false)
+        val r = withLists(conversation("+15550100", gift), filter, sample)
+        assertTrue(r.hidden)
+        assertEquals(MessageCategory.Spam, r.category)
+        // Once the user has written there, it stays a conversation.
+        val answered = withLists(conversation("+15550100", gift), filter, sample.copy(hasOutgoing = true))
+        assertTrue(answered.hidden)
+        assertEquals(MessageCategory.Personal, answered.category)
+    }
+
+    @Test
+    fun ourOwnLatestTextIsNeverHidden() {
+        val filter = SpamFilter(words = listOf("gift card"), options = SpamOptions(hideEachMessage = true))
+        // The snippet is not the latest incoming text, so the user sent it.
+        val sample = ThreadSample(incoming = listOf("hi"), hasOutgoing = true)
+        assertFalse(withLists(conversation("+15550100", gift), filter, sample).hidden)
+    }
+
+    @Test
+    fun contactsStayPersonalUnlessTheyAreChecked() {
+        val scam = "Your Chase account has been suspended due to unusual activity. " +
+            "Verify your account at http://chase-secure-login.com"
+        val words = listOf("gift card")
+        val off = SpamFilter(words = words)
+        assertEquals(MessageCategory.Personal, withLists(conversation("+15550100", gift, name = "Sam"), off).category)
+        assertEquals(MessageCategory.Personal, withLists(conversation("+15550100", scam, name = "Sam"), off).category)
+
+        val on = SpamFilter(words = words, options = SpamOptions(checkContacts = true))
+        assertEquals(MessageCategory.Spam, withLists(conversation("+15550100", gift, name = "Sam"), on).category)
+        assertEquals(MessageCategory.Spam, withLists(conversation("+15550100", scam, name = "Sam"), on).category)
+        assertEquals(MessageCategory.Personal, withLists(conversation("+15550100", "dinner at 8?", name = "Sam"), on).category)
+
+        // Both options: the contact's text is hidden, the thread stays Personal.
+        val both = SpamFilter(words = words, options = SpamOptions(hideEachMessage = true, checkContacts = true))
+        val r = withLists(conversation("+15550100", gift, name = "Sam"), both)
+        assertTrue(r.hidden)
+        assertEquals(MessageCategory.Personal, r.category)
     }
 }

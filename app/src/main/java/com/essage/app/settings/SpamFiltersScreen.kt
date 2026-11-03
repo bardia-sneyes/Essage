@@ -38,7 +38,6 @@ import com.essage.app.ui.cardFill
 import com.essage.core.data.SpamListsState
 import com.essage.core.data.SpamWord
 import com.essage.core.designsystem.component.EssageButton
-import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.EssageSwitch
@@ -60,9 +59,10 @@ import kotlinx.coroutines.launch
 /** What the spam filters screen can do; all writes go to core:data's spam lists. */
 internal class SpamFilterActions(
     val onNotifySpamChange: (Boolean) -> Unit = {},
+    val onHideEachChange: (Boolean) -> Unit = {},
+    val onCheckContactsChange: (Boolean) -> Unit = {},
     val onAddWord: (String) -> Unit = {},
     val onRemoveWord: (SpamWord) -> Unit = {},
-    val onRestoreDefaults: () -> Unit = {},
     val onAddSender: (text: String, prefix: Boolean) -> Unit = { _, _ -> },
     val onRemoveSender: (SenderPattern) -> Unit = {},
     val onAddAllowed: (String) -> Unit = {},
@@ -71,7 +71,8 @@ internal class SpamFilterActions(
 
 /**
  * The on-device spam lists: words and phrases, spam senders (exact or "starts with") and senders
- * that are never spam, plus whether spam may notify.
+ * that are never spam, plus whether spam may notify, whether a listed word hides just its message,
+ * and whether saved contacts are checked.
  */
 @Composable
 fun SpamFiltersScreen(onBack: () -> Unit) {
@@ -105,21 +106,19 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
     SpamFiltersContent(
         state = state,
         notifySpam = settings.notifySpam,
+        hideEachMessage = settings.spamHideEachMessage,
+        checkContacts = settings.spamCheckContacts,
         snackbar = snackbar,
         onBack = onBack,
         actions = SpamFilterActions(
             onNotifySpamChange = { on -> app.settings.update { it.copy(notifySpam = on) } },
+            onHideEachChange = { on -> app.settings.update { it.copy(spamHideEachMessage = on) } },
+            onCheckContactsChange = { on -> app.settings.update { it.copy(spamCheckContacts = on) } },
             onAddWord = { word -> run(context.getString(R.string.set_spam_couldnt_add_word, word)) { lists.addWord(word) } },
             onRemoveWord = { word ->
                 run(context.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
                     lists.removeWord(word.phrase)
                     if (snackbar.show(context.getString(R.string.set_spam_removed_word, word.phrase), undo)) lists.addWord(word.phrase)
-                }
-            },
-            onRestoreDefaults = {
-                run(context.getString(R.string.set_spam_couldnt_restore)) {
-                    val added = lists.restoreDefaultWords()
-                    snackbar.show(if (added == 0) context.getString(R.string.set_spam_defaults_listed) else context.getString(R.string.set_spam_restored_words, added))
                 }
             },
             onAddSender = { text, prefix ->
@@ -154,12 +153,14 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
     )
 }
 
-/** The three lists ([state] null while loading) and the notification switch. */
+/** The three lists ([state] null while loading) and the switches. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpamFiltersContent(
     state: SpamListsState?,
     notifySpam: Boolean,
+    hideEachMessage: Boolean = false,
+    checkContacts: Boolean = false,
     snackbar: EssageSnackbarHostState,
     onBack: () -> Unit,
     actions: SpamFilterActions,
@@ -186,6 +187,20 @@ internal fun SpamFiltersContent(
                         subtitle = stringResource(R.string.set_spam_notify_detail),
                         leading = { IconTile(GlyphType.Mute) },
                         trailing = { EssageSwitch(checked = notifySpam, onCheckedChange = actions.onNotifySpamChange) },
+                    )
+                    CardRow(
+                        title = stringResource(R.string.set_spam_hide_each),
+                        subtitle = stringResource(R.string.set_spam_hide_each_detail),
+                        leading = { IconTile(GlyphType.Archive) },
+                        trailing = { EssageSwitch(checked = hideEachMessage, onCheckedChange = actions.onHideEachChange) },
+                        divider = true,
+                    )
+                    CardRow(
+                        title = stringResource(R.string.set_spam_check_contacts),
+                        subtitle = stringResource(R.string.set_spam_check_contacts_detail),
+                        leading = { IconTile(GlyphType.Search) },
+                        trailing = { EssageSwitch(checked = checkContacts, onCheckedChange = actions.onCheckContactsChange) },
+                        divider = true,
                     )
                 }
                 Muted(
@@ -230,32 +245,14 @@ internal fun SpamFiltersContent(
                                     Tag(
                                         text = w.phrase,
                                         glyph = GlyphType.Close,
-                                        accent = !w.isDefault,
+                                        accent = true,
                                         onClick = { actions.onRemoveWord(w) },
                                         modifier = Modifier.semantics { contentDescription = removeLabel },
                                     )
                                 }
                             }
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.m),
-                        ) {
-                            Muted(
-                                if (state.removedDefaults.isEmpty()) {
-                                    stringResource(R.string.set_spam_tap_hint)
-                                } else {
-                                    stringResource(R.string.set_spam_defaults_removed, state.removedDefaults.size)
-                                },
-                                Modifier.weight(1f),
-                            )
-                            EssageButton(
-                                text = stringResource(R.string.set_spam_restore_defaults),
-                                style = EssageButtonStyle.Outline,
-                                enabled = state.removedDefaults.isNotEmpty(),
-                                onClick = actions.onRestoreDefaults,
-                            )
-                        }
+                        if (state.words.isNotEmpty()) Muted(stringResource(R.string.set_spam_tap_hint))
                     }
                 }
             }
