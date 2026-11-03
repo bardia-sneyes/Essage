@@ -157,6 +157,13 @@ interface MessagesRepository {
     /** Marks every message in every thread read and seen ("Mark all read"). */
     suspend fun markAllRead() {}
 
+    /**
+     * Emits each time saved contacts change (a contact added, renamed or deleted), after the
+     * names cache was cleared, so a [recipient] read then sees the new name. Never emits without
+     * the contacts permission.
+     */
+    fun contactsChanges(): Flow<Unit> = kotlinx.coroutines.flow.emptyFlow()
+
     /** Marks one message read and seen, leaving the rest of its thread as it is. */
     suspend fun markMessageRead(id: Long, isMms: Boolean) {}
 

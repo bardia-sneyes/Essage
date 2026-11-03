@@ -1,6 +1,7 @@
 package com.essage.core.telephony
 
 import android.content.ContentResolver
+import android.provider.ContactsContract
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -17,7 +18,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** [MessagesRepository] reading and writing the system Telephony provider. */
@@ -29,7 +32,16 @@ internal class ProviderMessagesRepository(
     private val resolver: ContentResolver get() = context.contentResolver
 
     override fun conversations(): Flow<List<Conversation>> =
-        providerFlow(resolver, messageStoreUris) { queryConversations(threadId = null) }
+        // Contacts too: a number saved as a contact shows its new name on the row at once.
+        providerFlow(resolver, messageStoreUris + ContactsContract.Contacts.CONTENT_URI) {
+            queryConversations(threadId = null)
+        }
+
+    override fun contactsChanges(): Flow<Unit> =
+        providerFlow(resolver, listOf(ContactsContract.Contacts.CONTENT_URI)) {
+            contacts.invalidate()
+            System.nanoTime()
+        }.drop(1).map { }
 
     override fun messages(threadId: Long): Flow<List<Message>> = flow {
         // A long thread shows its newest screenfuls at once; the full history follows.

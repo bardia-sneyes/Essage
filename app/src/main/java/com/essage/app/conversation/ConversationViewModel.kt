@@ -388,6 +388,12 @@ class ConversationViewModel(
             }
         }
         viewModelScope.launch { loadHeader() }
+        // A contact saved (or renamed) while the thread is open shows its name at once.
+        viewModelScope.launch {
+            repository.contactsChanges()
+                .catch { e -> Log.w(TAG, "Could not watch contacts", e) }
+                .collect { loadHeader(_header.value.addresses.ifEmpty { null }) }
+        }
         viewModelScope.launch { refreshSims() }
         // Anything that arrives while the thread is on screen counts as read.
         viewModelScope.launch {
