@@ -161,20 +161,28 @@ class ConversationDetailsViewModel(
     }
 
     init {
+        viewModelScope.launch { loadHeader() }
+        // Saving the number as a contact from here shows the new name when you come back.
         viewModelScope.launch {
-            try {
-                val conversation = repository.conversation(threadId) ?: return@launch
-                header.value = DetailsHeader(
-                    title = conversation.title,
-                    membersTitle = conversation.membersTitle,
-                    name = null,
-                    recipients = conversation.recipients,
-                    addresses = conversation.recipients.map { it.address },
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.w(TAG, "Could not read the thread header", e)
-            }
+            repository.contactsChanges()
+                .catch { e -> Log.w(TAG, "Could not watch contacts", e) }
+                .collect { loadHeader() }
+        }
+    }
+
+    private suspend fun loadHeader() {
+        try {
+            val conversation = repository.conversation(threadId) ?: return
+            header.value = DetailsHeader(
+                title = conversation.title,
+                membersTitle = conversation.membersTitle,
+                name = null,
+                recipients = conversation.recipients,
+                addresses = conversation.recipients.map { it.address },
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not read the thread header", e)
         }
     }
 

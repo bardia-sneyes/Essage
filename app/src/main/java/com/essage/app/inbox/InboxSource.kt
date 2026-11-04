@@ -1,6 +1,8 @@
 package com.essage.app.inbox
 
 import android.util.Log
+import com.essage.app.R
+import com.essage.app.util.AppText
 import com.essage.core.data.ConversationItem
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.Draft
@@ -83,6 +85,8 @@ class InboxSource(
     private val canRead: () -> Boolean,
     /** Changes when contacts become readable, so names are looked up again. */
     private val canReadContacts: () -> Boolean = { true },
+    /** What a row shows in place of a latest message hidden by "Hide each message". */
+    private val hiddenNote: () -> String = { AppText.get(R.string.inbox_hidden_snippet).ifEmpty { "Hidden by spam filters" } },
 ) {
     private val _lists = MutableStateFlow<InboxLists?>(null)
 
@@ -159,7 +163,7 @@ class InboxSource(
                 _lists.compareAndSet(null, saved)
                 // A saved thread with the same latest message keeps its section until read again.
                 withContext(Dispatchers.Default) {
-                    (saved.pinned + saved.inbox + saved.archived).forEach { cache.seed(it.conversation, Classification(it.code, it.category)) }
+                    (saved.pinned + saved.inbox + saved.archived).forEach { cache.seed(it.conversation, Classification(it.code, it.category, it.hidden)) }
                 }
             }
         }
@@ -243,15 +247,18 @@ class InboxSource(
         )
 
     private fun OrganizedConversations.map(classification: (Conversation) -> Classification): Organized {
+        val note = hiddenNote()
         val items = { list: List<ConversationItem> ->
             list.map { entry ->
                 val found = classification(entry.conversation)
                 InboxItem(
-                    conversation = entry.conversation,
+                    // The hidden text never shows, here or in the widget.
+                    conversation = if (found.hidden) entry.conversation.copy(snippet = note) else entry.conversation,
                     code = found.code,
                     category = found.category,
                     isPinned = entry.isPinned,
                     isMuted = entry.isMuted,
+                    hidden = found.hidden,
                 )
             }
         }

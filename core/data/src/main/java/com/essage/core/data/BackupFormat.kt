@@ -18,7 +18,7 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *   "prefs": {
  *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil", "name" } ],
  *     "blocked": [ "<address>" ],
- *     "spam": { "words": [ "<phrase>" ], "removedDefaults": [ "<phrase>" ],
+ *     "spam": { "words": [ "<phrase>" ],
  *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] }
  *   },
  *   "sms": [ { "address", "body", "date", "dateSent", "type", "read", "seen", "status",
@@ -57,10 +57,9 @@ internal data class PrefRecord(
 
 internal data class SpamSenderRecord(val pattern: String, val isPrefix: Boolean)
 
-/** The spam lists; [removedDefaults] are curated words the user deleted, so a restore deletes them too. */
+/** The spam lists. (Older backups also carry "removedDefaults", from when there were curated words; ignored.) */
 internal data class BackupSpam(
     val words: List<String> = emptyList(),
-    val removedDefaults: List<String> = emptyList(),
     val senders: List<SpamSenderRecord> = emptyList(),
     val allowed: List<SpamSenderRecord> = emptyList(),
 )
@@ -163,9 +162,6 @@ internal class BackupWriter(private val json: JsonWriter) {
             json.name("spam").beginObject()
             json.name("words").beginArray()
             spam.words.forEach { json.value(it) }
-            json.endArray()
-            json.name("removedDefaults").beginArray()
-            spam.removedDefaults.forEach { json.value(it) }
             json.endArray()
             json.name("senders")
             senders(spam.senders)
@@ -407,7 +403,6 @@ internal class BackupReader(private val json: JsonReader) {
         while (json.hasNext()) {
             when (json.nextName()) {
                 "words" -> spam = spam.copy(words = readStrings())
-                "removedDefaults" -> spam = spam.copy(removedDefaults = readStrings())
                 "senders" -> spam = spam.copy(senders = readArray(::readSpamSender).filterNotNull())
                 "allowed" -> spam = spam.copy(allowed = readArray(::readSpamSender).filterNotNull())
                 else -> json.skipValue()

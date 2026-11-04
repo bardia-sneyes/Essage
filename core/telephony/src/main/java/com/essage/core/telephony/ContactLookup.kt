@@ -35,6 +35,12 @@ internal class ContactLookup(private val context: Context) {
 
     @Volatile private var observing = false
 
+    /** Forgets every name and saved number now (a caller that saw contacts change, before it reads again). */
+    fun invalidate() {
+        savedTails = null
+        cache.clear()
+    }
+
     init {
         observeContacts()
     }

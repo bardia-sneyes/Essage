@@ -110,6 +110,34 @@ internal fun BlockedBanner(onUnblock: () -> Unit) {
     }
 }
 
+/**
+ * Under the header while "Hide each message" keeps messages out of the thread: how many, and a
+ * Show / Hide toggle. Laid out like [BlockedBanner].
+ */
+@Composable
+internal fun HiddenNote(count: Int, shown: Boolean, onToggle: () -> Unit) {
+    val spacing = EssageTheme.spacing
+    val colors = EssageTheme.colors
+    Row(
+        Modifier
+            .padding(horizontal = spacing.gutter, vertical = spacing.s)
+            .fillMaxWidth()
+            .glass(EssageTheme.shapes.l, colors, solid = true)
+            .padding(start = spacing.cardPadding, end = spacing.s + spacing.xxs, top = spacing.s + spacing.xxs, bottom = spacing.s + spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
+    ) {
+        Glyph(GlyphType.Mute, size = 18.dp, color = colors.contentMuted)
+        Text(
+            pluralStringResource(if (shown) R.plurals.conv_hidden_shown else R.plurals.conv_hidden, count, count),
+            style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = colors.contentMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Tag(text = stringResource(if (shown) R.string.conv_hidden_hide else R.string.conv_hidden_show), onClick = onToggle)
+    }
+}
+
 /** A collapsed Summary card at the top of long threads; tap to read it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

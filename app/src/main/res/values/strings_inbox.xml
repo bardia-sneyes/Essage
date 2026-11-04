@@ -9,6 +9,7 @@
     <string name="inbox_filter_promotions">Promotions</string>
     <string name="inbox_filter_alerts">Alerts</string>
     <string name="inbox_filter_spam">Spam</string>
+    <string name="inbox_hidden_snippet">Hidden by spam filters</string>
     <string name="inbox_archived_title">Archived</string>
     <string name="inbox_archived_subtitle_empty">Nothing tucked away</string>
     <plurals name="inbox_conversations">

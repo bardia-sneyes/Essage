@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.essage.core.intelligence.SenderPattern
-import com.essage.core.intelligence.SpamDefaults
+import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -63,7 +63,7 @@ class SpamListsTest {
     }
 
     @Test
-    fun migrationFromVersion1AddsSeededSpamTablesAndKeepsData() {
+    fun migrationFromVersion1AddsEmptySpamTablesAndKeepsData() {
         V1(context).use { v1 ->
             v1.writableDatabase.insert(
                 "blocked_local",
@@ -99,11 +99,9 @@ class SpamListsTest {
             assertEquals(10L, c.getLong(0))
         }
         val state = lists(db).current()
-        assertEquals(SpamDefaults.WORDS.size, state.words.size)
-        assertTrue(state.words.all { it.isDefault })
+        assertTrue(state.words.isEmpty())
         assertTrue(state.senders.isEmpty())
         assertTrue(state.allowed.isEmpty())
-        assertTrue(state.removedDefaults.isEmpty())
     }
 
     /** Rolls a fresh database back to [version] by dropping the tables later versions added. */
@@ -129,39 +127,64 @@ class SpamListsTest {
                 for (table in listOf("otp_sender_rules", "message_drafts", "starred_messages")) {
                     db.readableDatabase.query(table, null, null, null, null, null, null).use { c -> assertEquals(0, c.count) }
                 }
-                assertEquals(SpamDefaults.WORDS.size, SqlSpamLists(db, System::currentTimeMillis).current().words.size)
+                assertTrue(SqlSpamLists(db, System::currentTimeMillis).current().words.isEmpty())
             }
         }
     }
 
     @Test
-    fun freshInstallIsSeededWithTheDefaults() {
+    fun freshInstallHasNoWords() {
         val state = lists().current()
-        assertEquals(SpamDefaults.WORDS.toSet(), state.words.map { it.phrase }.toSet())
-        assertTrue(state.filter.matchedWords("Congratulations, you have won!").isNotEmpty())
+        assertTrue(state.words.isEmpty())
+        assertTrue(state.filter.matchedWords("Congratulations, you have won!").isEmpty())
     }
 
     @Test
-    fun wordsAddRemoveAndRestoreDefaults() = runTest {
+    fun migrationToVersion6DropsTheCuratedDefaultsAndKeepsTheUsersWords() {
+        DataDatabase(context).use { fresh ->
+            val db = fresh.writableDatabase
+            fun word(phrase: String, isDefault: Int) = db.insert(
+                "spam_words",
+                null,
+                ContentValues().apply {
+                    put("word_key", phrase)
+                    put("phrase", phrase)
+                    put("is_default", isDefault)
+                    put("created_at", 1L)
+                },
+            )
+            word("you have won", 1)
+            word("tax refund", 1)
+            word("crypto doubler", 0)
+            db.version = 5
+        }
+        val state = lists().current()
+        assertEquals(listOf(SpamWord("crypto doubler")), state.words)
+    }
+
+    @Test
+    fun wordsAreTrimmedAndSingleSpaced() = runTest {
         val spam = lists()
-        assertTrue(spam.addWord("  Crypto   Doubler "))
+        assertTrue(spam.addWord("  Crypto \t\u00A0  Doubler \n"))
         assertTrue(spam.addWord("crypto doubler")) // already there: still listed, no duplicate
-        assertFalse(spam.addWord("   "))
-        val mine = spam.current().words.filter { !it.isDefault }
-        assertEquals(listOf(SpamWord("Crypto Doubler", isDefault = false)), mine)
+        assertFalse(spam.addWord(" \u2003 "))
+        assertEquals(listOf(SpamWord("Crypto Doubler")), spam.current().words)
+        assertTrue(spam.current().filter.matchedWords("a CRYPTO    doubler offer").isNotEmpty())
 
-        spam.removeWord("YOU HAVE WON")
-        spam.removeWord("crypto doubler")
-        val afterRemove = spam.current()
-        assertEquals(listOf("you have won"), afterRemove.removedDefaults)
-        assertTrue(afterRemove.words.none { it.phrase == "you have won" || it.phrase == "Crypto Doubler" })
+        spam.removeWord(" crypto  DOUBLER")
+        assertTrue(spam.current().words.isEmpty())
+    }
 
-        spam.addWord("my word")
-        assertEquals(1, spam.restoreDefaultWords())
-        val restored = spam.current()
-        assertTrue(restored.removedDefaults.isEmpty())
-        assertTrue(restored.words.any { it.phrase == "my word" && !it.isDefault })
-        assertEquals(0, spam.restoreDefaultWords())
+    @Test
+    fun optionsReachTheFilterAndReEmit() = runTest {
+        val spam = lists()
+        spam.addWord("free gift")
+        assertEquals(SpamOptions(), spam.filter().options)
+        val options = SpamOptions(hideEachMessage = true, checkContacts = true)
+        spam.setOptions(options)
+        assertEquals(options, spam.filter().options)
+        assertEquals(options, spam.changes().first().options)
+        assertEquals(listOf("free gift"), spam.filter().words)
     }
 
     @Test
@@ -213,12 +236,10 @@ class SpamListsTest {
     fun backupRoundTripRestoresListsIntoAnotherInstall() = runTest {
         val source = lists()
         source.addWord("crypto doubler")
-        source.removeWord("tax refund")
         source.addSender(SenderPattern("+98990", isPrefix = true))
         source.reportSpam("SPAM-CO")
         source.markNotSpam("+15551234567")
         val backup = source.backup()
-        assertEquals(listOf("tax refund"), backup.removedDefaults)
 
         // A different phone: fresh database with its own user word.
         opened.forEach { it.close() }
@@ -233,7 +254,6 @@ class SpamListsTest {
         val phrases = state.words.map { it.phrase }
         assertTrue("crypto doubler" in phrases)
         assertTrue("local only" in phrases)
-        assertTrue("tax refund" !in phrases)
         assertEquals(source.current().senders.toSet(), state.senders.toSet())
         assertEquals(listOf(SenderPattern("+15551234567")), state.allowed)
 

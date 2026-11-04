@@ -29,13 +29,36 @@ class SpamFilterTest {
     }
 
     @Test
-    fun phrasesMatchAcrossAnyWhitespaceButNotInsideWords() {
+    fun phrasesMatchWithAnyAmountOfWhitespaceButNotInsideWords() {
         val f = words("gift card")
         assertEquals(listOf("gift card"), f.matchedWords("A free Gift   Card for you"))
         assertEquals(listOf("gift card"), f.matchedWords("gift\ncard"))
-        assertTrue(f.matchedWords("giftcard").isEmpty())
+        assertEquals(listOf("gift card"), f.matchedWords("gift\t \r\n card"))
+        assertEquals(listOf("gift card"), f.matchedWords("giftcard"))
         assertTrue(f.matchedWords("gift cards").isEmpty())
         assertTrue(f.matchedWords("regift card").isEmpty())
+    }
+
+    @Test
+    fun unicodeSpacesCountAsWhitespace() {
+        val f = words("gift card")
+        for (space in listOf("\u00A0", "\u2002", "\u2003", "\u2009", "\u3000", "\u200B", "\u2028", "\uFEFF", "\u205F")) {
+            assertEquals(space.codePointAt(0).toString(16), listOf("gift card"), f.matchedWords("a gift${space}card"))
+        }
+    }
+
+    @Test
+    fun listedPhrasesAreTrimmedAndSpacingInsideThemDoesNotMatter() {
+        for (entry in listOf("  gift card  ", "\tgift\u00A0\u00A0card\n", "gift      card", "\u2003gift card\u200B")) {
+            val f = words(entry)
+            assertEquals(entry, 1, f.matchedWords("Claim your GIFT CARD now").size)
+            assertEquals(entry, 1, f.matchedWords("Claim your gift  \n card now").size)
+            assertEquals(entry, 1, f.matchedWords("Claim your giftcard now").size)
+        }
+        // A single word with spaces around it is still a whole word.
+        assertEquals(1, words("  win ").matchedWords("you win!").size)
+        assertTrue(words("  win ").matchedWords("winner").isEmpty())
+        assertEquals("gift card", SpamFilter.tidyPhrase("\u2003 gift \t card\u200B "))
     }
 
     @Test
@@ -87,25 +110,6 @@ class SpamFilterTest {
         assertEquals(listOf("Gift Card"), f.words)
     }
 
-    @Test
-    fun everyDefaultWordMatchesItself() {
-        val f = SpamFilter(words = SpamDefaults.WORDS)
-        for (w in SpamDefaults.WORDS) assertTrue(w, w in f.matchedWords("xx $w yy"))
-        assertTrue(SpamDefaults.isDefault("YOU HAVE WON"))
-        assertFalse(SpamDefaults.isDefault("hello"))
-    }
-
-    @Test
-    fun defaultsLeaveOrdinaryTextAlone() {
-        val f = SpamFilter(words = SpamDefaults.WORDS)
-        listOf(
-            "Hey, are we still on for dinner tonight?",
-            "Your package was delivered to the front door.",
-            "سلام، فردا ساعت ۵ می‌بینمت",
-            "Your Chase card ending 1234 was charged \$12.50 at Starbucks.",
-            "مبلغ ۲۵۰,۰۰۰ ریال از حساب شما برداشت شد. مانده: ۱,۲۰۰,۰۰۰",
-        ).forEach { assertTrue(it, f.matchedWords(it).isEmpty()) }
-    }
 
     // ------------------------------------------------------------------ senders
 
@@ -296,10 +300,75 @@ class SpamFilterTest {
     }
 
     @Test
-    fun realCodesStayCodesUnderTheDefaults() {
-        val f = SpamFilter(words = SpamDefaults.WORDS)
+    fun realCodesStayCodesWhateverTheWords() {
+        val f = words("verify your account", "verification code")
         val r = f.categorize(msg("Your verification code is 482913. Verify your account with it."), RuleCategorizer())
         assertEquals(MessageCategory.Otp, r.category)
+    }
+
+    // ------------------------------------------------------------------ options
+
+    private val hideEach = SpamOptions(hideEachMessage = true)
+
+    @Test
+    fun hideEachMessageHidesWordMatchesInsteadOfMakingThemSpam() {
+        val f = SpamFilter(words = listOf("work from home"), options = hideEach)
+        val body = "Easy job: work from home and get paid weekly"
+        assertTrue(f.hides(msg(body)))
+        val r = f.categorize(msg(body), RuleCategorizer())
+        assertNotEquals(MessageCategory.Spam, r.category)
+        assertTrue(r.reasons.contains("hidden:word-list:work from home"))
+        // Without the option nothing is hidden: the message is spam.
+        assertFalse(words("work from home").hides(msg(body)))
+    }
+
+    @Test
+    fun hideEachMessageLeavesOtherMessagesAlone() {
+        val f = SpamFilter(
+            words = listOf("work from home"),
+            spamSenders = listOf(SenderPattern("+15550000000")),
+            allowedSenders = listOf(SenderPattern("+15559999999")),
+            options = hideEach,
+        )
+        assertFalse(f.hides(msg("see you at home")))
+        assertFalse(f.hides(msg("work from home").copy(isIncoming = false)))
+        assertFalse(f.hides(msg("work from home", "+15559999999")))
+        // A listed sender's thread is spam as a whole; its texts are not hidden one by one.
+        assertFalse(f.hides(msg("work from home", "+15550000000")))
+        assertTrue(f.judge(msg("work from home", "+15550000000")).isSpam)
+        assertFalse(f.hides(msg("Your verification code is 482913. Work from home.")))
+    }
+
+    @Test
+    fun contactsAreHiddenOnlyWhenTheyAreChecked() {
+        val body = "I'll work from home tomorrow"
+        assertFalse(SpamFilter(words = listOf("work from home"), options = hideEach).hides(msg(body, contact = true)))
+        val checked = SpamFilter(words = listOf("work from home"), options = hideEach.copy(checkContacts = true))
+        assertTrue(checked.hides(msg(body, contact = true)))
+    }
+
+    @Test
+    fun checkContactsAppliesWordsAndScoringToContacts() {
+        val off = words("work from home")
+        assertNotEquals(MessageCategory.Spam, off.categorize(msg("I'll work from home tomorrow", contact = true), RuleCategorizer()).category)
+        assertNotEquals(MessageCategory.Spam, off.categorize(msg(scam, contact = true), RuleCategorizer()).category)
+
+        val on = SpamFilter(words = listOf("work from home"), options = SpamOptions(checkContacts = true))
+        assertTrue(on.judge(msg("I'll work from home tomorrow", contact = true)).isSpam)
+        assertEquals(MessageCategory.Spam, on.categorize(msg(scam, contact = true), RuleCategorizer()).category)
+        // An ordinary text from a contact stays personal.
+        assertEquals(MessageCategory.Personal, on.categorize(msg("dinner at 8?", contact = true), RuleCategorizer()).category)
+        // Codes are still codes.
+        assertEquals(MessageCategory.Otp, on.categorize(msg("Your verification code is 482913", contact = true), RuleCategorizer()).category)
+    }
+
+    @Test
+    fun withOptionsKeepsTheLists() {
+        val f = words("gift card")
+        assertTrue(f.withOptions(SpamOptions()) === f)
+        val g = f.withOptions(hideEach)
+        assertEquals(f.words, g.words)
+        assertEquals(hideEach, g.options)
     }
 
     @Test

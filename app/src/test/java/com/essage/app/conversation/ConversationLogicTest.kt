@@ -1,6 +1,8 @@
 package com.essage.app.conversation
 
 import com.essage.app.util.TimeFormat
+import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.SpamOptions
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
@@ -38,6 +40,30 @@ class ConversationLogicTest {
         recipients = listOf(Recipient("+15550100", "Ana", null)),
     )
     private val group = oneToOne.copy(addresses = listOf("+15550100", "+15550101"))
+
+    @Test
+    fun hideEachMessageSplitsOffIncomingTextsWithListedWords() {
+        val stranger = oneToOne.copy(recipients = listOf(Recipient("+15550100", null, null)))
+        val list = listOf(
+            message(Direction.Incoming, "Claim your gift card", 1),
+            message(Direction.Outgoing, "my gift card arrived", 2),
+            message(Direction.Incoming, "see you at 8", 3),
+            message(Direction.Incoming, "GIFT   CARD winner!", 4),
+        )
+        val off = SpamFilter(words = listOf("gift card"))
+        assertTrue(ConversationViewModel.HiddenSplit.of(list, stranger, off).visible === list)
+
+        val on = off.withOptions(SpamOptions(hideEachMessage = true))
+        val split = ConversationViewModel.HiddenSplit.of(list, stranger, on)
+        assertEquals(listOf(2L, 3L), split.visible.map { it.id })
+        assertEquals(2, split.hiddenCount)
+        assertTrue(split.all === list)
+
+        // A saved contact's texts stay, unless contacts are checked too.
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(list, oneToOne, on).hiddenCount)
+        val contacts = on.withOptions(SpamOptions(hideEachMessage = true, checkContacts = true))
+        assertEquals(2, ConversationViewModel.HiddenSplit.of(list, oneToOne, contacts).hiddenCount)
+    }
 
     @Test
     fun repliesOnlyToTheLatestIncomingTextOfAOneToOneThread() {

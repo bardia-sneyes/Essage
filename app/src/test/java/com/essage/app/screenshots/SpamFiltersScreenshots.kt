@@ -7,15 +7,13 @@ import com.essage.core.data.SpamListsState
 import com.essage.core.data.SpamWord
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.intelligence.SenderPattern
-import com.essage.core.intelligence.SpamDefaults
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 class SpamFiltersScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     private val state = SpamListsState(
-        words = listOf(SpamWord("crypto doubler", isDefault = false), SpamWord("سود روزانه تضمینی", isDefault = false)) +
-            SpamDefaults.WORDS.filter { it != "tax refund" }.take(18).map { SpamWord(it, isDefault = true) },
+        words = listOf("crypto doubler", "سود روزانه تضمینی", "gift card", "you have won", "وام فوری", "work from home").map(::SpamWord),
         senders = listOf(
             SenderPattern("+98990", isPrefix = true),
             SenderPattern("+15559876543"),
@@ -42,6 +40,7 @@ class SpamFiltersScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         SpamFiltersContent(
             state = state,
             notifySpam = true,
+            hideEachMessage = true,
             snackbar = remember { EssageSnackbarHostState() },
             onBack = {},
             actions = SpamFilterActions(),

@@ -29,6 +29,8 @@ data class Classification(
     /** The code in the latest message, if it reads like a one-time code. */
     val code: String?,
     val category: MessageCategory,
+    /** The latest message is hidden by "Hide each message"; the row shows a note in its place. */
+    val hidden: Boolean = false,
 )
 
 data class InboxItem(
@@ -41,6 +43,8 @@ data class InboxItem(
     val draft: String? = null,
     /** When [draft] was last edited. */
     val draftMillis: Long? = null,
+    /** The latest message is hidden by "Hide each message"; [conversation]'s snippet is a note instead. */
+    val hidden: Boolean = false,
 ) {
     val threadId: Long get() = conversation.threadId
 
@@ -58,6 +62,11 @@ data class InboxItem(
  *
  * A sender on the spam numbers list (and not on the allow list) is spam even when the snippet
  * reads like a one-time code; the spam words and the allow list are applied by `categorize`.
+ *
+ * The spam options ([SpamFilter.options]) change two things. "Check saved contacts": a contact's
+ * thread whose latest text is spam goes to Spam instead of staying Personal. "Hide each message":
+ * a latest text with a filtered word is [Classification.hidden] rather than spam, and a thread
+ * only goes to Spam when every text it has from the sender is hidden and the user never wrote.
  */
 object InboxClassifier {
 
@@ -92,9 +101,40 @@ object InboxClassifier {
         )
 
         if (listed) return Classification(null, MessageCategory.Spam)
-        // A group MMS is people talking; services never text a group. A saved contact is a
-        // conversation whatever the latest text says. The code pill still shows.
-        if (conversation.isGroup || isContact) return Classification(code, MessageCategory.Personal)
+        // Hidden on its own; when the sample is there, only if the latest text is the sender's.
+        val hidden = code == null && spam.hides(input(conversation.snippet)) &&
+            (recent == null || recent.incoming.firstOrNull() == conversation.snippet)
+        // A group MMS is people talking; services never text a group. The code pill still shows.
+        if (conversation.isGroup) return Classification(code, MessageCategory.Personal, hidden)
+        if (isContact) {
+            // "Check saved contacts": the spam rules and words judge a contact's latest text too.
+            if (spam.options.checkContacts && code == null && !hidden &&
+                categorize(input(conversation.snippet)) == MessageCategory.Spam
+            ) {
+                return Classification(null, MessageCategory.Spam)
+            }
+            // Otherwise a saved contact is a conversation whatever the latest text says.
+            return Classification(code, MessageCategory.Personal, hidden)
+        }
+        if (hidden && recent != null && !recent.hasOutgoing &&
+            recent.incoming.filter { it.isNotBlank() }.all { spam.hides(input(it)) }
+        ) {
+            // Nothing in the thread but hidden texts: the sender only ever sent spam.
+            return Classification(null, MessageCategory.Spam, hidden = true)
+        }
+        return classifyRest(conversation, detect, threshold, categorize, recent, code, ::input).copy(hidden = hidden)
+    }
+
+    private fun classifyRest(
+        conversation: Conversation,
+        detect: (String, String?) -> OtpMatch?,
+        threshold: Float,
+        categorize: (MessageInput) -> MessageCategory,
+        recent: ThreadSample?,
+        code: String?,
+        input: (String) -> MessageInput,
+    ): Classification {
+        val sender = conversation.recipients.firstOrNull()?.address
         if (code != null) {
             return Classification(code, if (recent?.hasOutgoing == true) MessageCategory.Personal else MessageCategory.Otp)
         }

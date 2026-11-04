@@ -69,7 +69,8 @@ class InboxSnapshot(private val file: File) {
                     .put("pin", item.isPinned)
                     .put("mute", item.isMuted)
                     .putOpt("dr", item.draft)
-                    .putOpt("dm", item.draftMillis),
+                    .putOpt("dm", item.draftMillis)
+                    .put("h", item.hidden),
             )
         }
     }
@@ -95,6 +96,7 @@ class InboxSnapshot(private val file: File) {
             isMuted = o.optBoolean("mute"),
             draft = o.optStringOrNull("dr"),
             draftMillis = if (o.has("dm")) o.getLong("dm") else null,
+            hidden = o.optBoolean("h"),
         )
     }
 
