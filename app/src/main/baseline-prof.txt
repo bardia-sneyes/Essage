@@ -23,5 +23,3 @@ HSPLcom/essage/core/data/**;->**(**)**
 Lcom/essage/core/intelligence/**;
 HSPLcom/essage/core/intelligence/**;->**(**)**
 
-Lcom/essage/core/agents/**;
-HSPLcom/essage/core/agents/**;->**(**)**

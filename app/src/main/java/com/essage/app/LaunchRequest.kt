@@ -1,6 +1,5 @@
 package com.essage.app
 
-import com.essage.app.agents.AgentNotifier
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
@@ -12,9 +11,6 @@ import com.essage.core.telephony.OutgoingAttachment
 sealed interface LaunchRequest {
     /** A notification tap. */
     data class OpenThread(val threadId: Long) : LaunchRequest
-
-    /** An agent notification tap. */
-    data class OpenAgent(val agentId: Long) : LaunchRequest
 
     /**
      * SENDTO/VIEW sms: links, and text or pictures shared from other apps.
@@ -34,10 +30,6 @@ sealed interface LaunchRequest {
             if (intent == null) return null
             val threadId = intent.getLongExtra(Notifier.EXTRA_THREAD_ID, -1L)
             if (threadId >= 0) return OpenThread(threadId)
-            if (intent.action == AgentNotifier.ACTION_OPEN_AGENT) {
-                val agentId = intent.getLongExtra(AgentNotifier.EXTRA_AGENT_ID, -1L)
-                return if (agentId >= 0) OpenAgent(agentId) else null
-            }
 
             return when (intent.action) {
                 Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {

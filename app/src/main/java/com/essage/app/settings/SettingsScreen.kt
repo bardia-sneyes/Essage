@@ -73,8 +73,6 @@ fun SettingsScreen(
     onOpenSpamFilters: (() -> Unit)? = null,
     /** Opens the starred messages; the row stays hidden until this is wired up. */
     onOpenStarred: (() -> Unit)? = null,
-    /** Opens Settings > Agents; the section stays hidden until this is wired up. */
-    onOpenAgents: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -117,7 +115,6 @@ fun SettingsScreen(
         onOpenScheduled = onOpenScheduled,
         onOpenSpamFilters = onOpenSpamFilters,
         onOpenStarred = onOpenStarred,
-        onOpenAgents = onOpenAgents,
         onAllowOverlay = { openOverlaySettings(context) },
         onAllowBattery = { openBatterySettings(context) },
         onCopyPopupLog = {
@@ -174,8 +171,6 @@ internal fun SettingsContent(
     onAllowBattery: () -> Unit = {},
     /** Copies what happened to the last code popups, for a bug report. */
     onCopyPopupLog: () -> Unit = {},
-    /** Agents: their own section, shown once a screen is wired up. */
-    onOpenAgents: (() -> Unit)? = null,
     /** The phone has a screen lock, so app lock can be turned on. */
     canLock: Boolean = true,
     onAppLockChange: (Boolean) -> Unit = { on -> onUpdate { it.copy(appLock = on) } },
@@ -424,21 +419,6 @@ internal fun SettingsContent(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-        if (onOpenAgents != null) {
-            item(key = "agents") {
-                Section(stringResource(R.string.set_section_agents), stagger, 3) {
-                    GroupCard {
-                        CardRow(
-                            title = stringResource(R.string.set_your_agents),
-                            subtitle = stringResource(R.string.set_your_agents_detail),
-                            leading = { IconTile(GlyphType.Terminal, hue = 0.45f) },
-                            trailing = { Chevron() },
-                            onClick = onOpenAgents,
-                        )
                     }
                 }
             }

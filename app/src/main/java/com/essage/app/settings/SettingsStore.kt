@@ -109,8 +109,6 @@ data class AppSettings(
     val backupIncludeMedia: Boolean = false,
     /** Post notifications for texts judged spam on arrival (off: they arrive silently). */
     val notifySpam: Boolean = false,
-    /** Keep Claude Code agents connected while Essage is closed (a quiet ongoing notification). */
-    val agentsInBackground: Boolean = false,
     /** Ask for the fingerprint, face or screen lock to open Essage. */
     val appLock: Boolean = false,
     val lockAfter: LockAfter = LockAfter.OneMinute,
@@ -151,7 +149,6 @@ class SettingsStore(context: Context) {
             putInt(KEY_PREFERRED_SUB, next.preferredSubscriptionId)
             putBoolean(KEY_BACKUP_MEDIA, next.backupIncludeMedia)
             putBoolean(KEY_NOTIFY_SPAM, next.notifySpam)
-            putBoolean(KEY_AGENTS_BACKGROUND, next.agentsInBackground)
             putBoolean(KEY_APP_LOCK, next.appLock)
             putString(KEY_LOCK_AFTER, next.lockAfter.name)
             putString(KEY_NOTIFICATION_PREVIEW, next.notificationPreview.name)
@@ -184,7 +181,6 @@ class SettingsStore(context: Context) {
             preferredSubscriptionId = prefs.getInt(KEY_PREFERRED_SUB, defaults.preferredSubscriptionId),
             backupIncludeMedia = prefs.getBoolean(KEY_BACKUP_MEDIA, defaults.backupIncludeMedia),
             notifySpam = prefs.getBoolean(KEY_NOTIFY_SPAM, defaults.notifySpam),
-            agentsInBackground = prefs.getBoolean(KEY_AGENTS_BACKGROUND, defaults.agentsInBackground),
             appLock = prefs.getBoolean(KEY_APP_LOCK, defaults.appLock),
             lockAfter = enumOf(KEY_LOCK_AFTER, defaults.lockAfter),
             notificationPreview = enumOf(KEY_NOTIFICATION_PREVIEW, defaults.notificationPreview),
@@ -216,7 +212,6 @@ class SettingsStore(context: Context) {
         const val KEY_PREFERRED_SUB = "preferred_subscription_id"
         const val KEY_BACKUP_MEDIA = "backup_include_media"
         const val KEY_NOTIFY_SPAM = "notify_spam"
-        const val KEY_AGENTS_BACKGROUND = "agents_in_background"
         const val KEY_APP_LOCK = "app_lock"
         const val KEY_LOCK_AFTER = "lock_after"
         const val KEY_NOTIFICATION_PREVIEW = "notification_preview"

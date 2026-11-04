@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="inbox_filter_all">همه</string>
-    <string name="inbox_filter_agents">عامل‌ها</string>
     <string name="inbox_filter_unread">خوانده‌نشده</string>
     <string name="inbox_filter_personal">شخصی</string>
     <string name="inbox_filter_codes">کدها</string>

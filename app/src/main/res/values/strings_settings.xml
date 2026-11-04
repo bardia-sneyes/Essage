@@ -51,9 +51,6 @@
     <string name="set_default_sim">Default SIM</string>
     <string name="set_default_sim_detail">For new threads. Replies stay on the SIM the thread already uses.</string>
 
-    <string name="set_section_agents">Agents</string>
-    <string name="set_your_agents">Your agents</string>
-    <string name="set_your_agents_detail">Chat with agents on your own computers, over Tailscale</string>
 
     <string name="set_section_lock">Lock &amp; notifications</string>
     <string name="set_app_lock">App lock</string>

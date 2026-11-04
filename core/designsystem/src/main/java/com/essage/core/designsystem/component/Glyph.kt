@@ -43,7 +43,6 @@ enum class GlyphType {
     Plus, Back, Send, Settings, Close, Check, Image, Share,
     Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
     More, Clock, Mute, Block, Compose, Sparkle, ChevronDown,
-    Stop, Terminal, Refresh, Key, Computer, Link,
 }
 
 @Composable
@@ -178,40 +177,6 @@ private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
         }
         GlyphType.ChevronDown -> path {
             m(6f, 9.5f); l(12f, 15.5f); l(18f, 9.5f)
-        }
-        GlyphType.Stop -> drawRoundRect(
-            color,
-            topLeft = Offset(7f * u, 7f * u),
-            size = Size(10f * u, 10f * u),
-            cornerRadius = CornerRadius(2.5f * u),
-        )
-        GlyphType.Terminal -> {
-            // A prompt: a chevron and a cursor line, the mark of a coding agent.
-            box(3.5f, 4.5f, 17f, 15f, 4f)
-            path { m(7.5f, 9.5f); l(10.5f, 12f); l(7.5f, 14.5f) }
-            line(12.5f, 15f, 16.5f, 15f)
-        }
-        GlyphType.Refresh -> {
-            path { m(19f, 12f); q(19f, 19f, 12f, 19f); q(6.5f, 19f, 5.2f, 14f) }
-            path { m(5f, 12f); q(5f, 5f, 12f, 5f); q(17.5f, 5f, 18.8f, 10f) }
-            path { m(15.5f, 9.8f); l(18.8f, 10f); l(19.5f, 6.8f) }
-            path { m(8.5f, 14.2f); l(5.2f, 14f); l(4.5f, 17.2f) }
-        }
-        GlyphType.Key -> {
-            ring(8f, 15f, 4f)
-            line(10.9f, 12.1f, 19f, 4f)
-            line(16f, 7f, 18.5f, 9.5f)
-            line(13.8f, 9.2f, 15.6f, 11f)
-        }
-        GlyphType.Computer -> {
-            // A laptop: a screen over a base, the computer agents run on.
-            box(5f, 5.5f, 14f, 10f, 2.5f)
-            line(2.8f, 18.5f, 21.2f, 18.5f)
-        }
-        GlyphType.Link -> {
-            // Two links of a chain, slanted.
-            path { m(10.5f, 13.5f); l(9f, 15f); q(6.5f, 17.5f, 4.5f, 15.5f); q(2.5f, 13.5f, 5f, 11f); l(7.5f, 8.5f); q(10f, 6f, 12f, 8f) }
-            path { m(13.5f, 10.5f); l(15f, 9f); q(17.5f, 6.5f, 19.5f, 8.5f); q(21.5f, 10.5f, 19f, 13f); l(16.5f, 15.5f); q(14f, 18f, 12f, 16f) }
         }
     }
 }

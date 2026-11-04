@@ -51,9 +51,6 @@
     <string name="set_default_sim">سیم‌کارت پیش‌فرض</string>
     <string name="set_default_sim_detail">برای گفت‌وگوهای تازه. پاسخ‌ها روی همان سیم‌کارتی می‌مانند که گفت‌وگو از آن استفاده می‌کند.</string>
 
-    <string name="set_section_agents">عامل‌ها</string>
-    <string name="set_your_agents">عامل‌های شما</string>
-    <string name="set_your_agents_detail">گفت‌وگو با عامل‌ها روی رایانه‌های خودتان، از طریق Tailscale</string>
 
     <string name="set_section_lock">قفل و اعلان‌ها</string>
     <string name="set_app_lock">قفل برنامه</string>
