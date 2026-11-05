@@ -9,6 +9,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.widget.RemoteViews
 import android.content.pm.PackageManager
 import android.os.Build
 import android.service.notification.StatusBarNotification
@@ -166,11 +167,17 @@ class Notifier(
         val id = sms.messageId.toInt()
         // Only-alert-once would keep an update quiet; a new post alerts.
         if (realert) manager.cancel(TAG_CODE, id)
+        val copy = copyCode(code, sms)
+        // Laid out like the code popup, on the shade and the lock screen. The title and text stay
+        // for watches, Always On Display and anything else that ignores custom views.
         val builder = NotificationCompat.Builder(context, CHANNEL_CODES)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$code · ${sender.label}")
             .setContentText(sms.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(sms.body))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(codeView(R.layout.notif_code_collapsed, code, sender.label, copy))
+            .setCustomBigContentView(codeView(R.layout.notif_code_expanded, code, sender.label, copy))
+            .setCustomHeadsUpContentView(codeView(R.layout.notif_code_collapsed, code, sender.label, copy))
             .setWhen(sms.dateMillis)
             .setShowWhen(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -181,7 +188,7 @@ class Notifier(
             .setTimeoutAfter(CODE_TIMEOUT_MS)
             .setContentIntent(openThread(sms.threadId))
             .addAction(
-                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_copy), copyCode(code, sms))
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_copy), copy)
                     .setShowsUserInterface(false)
                     .build(),
             )
@@ -192,10 +199,19 @@ class Notifier(
                     .build(),
             )
         if (hideOnLockScreen) {
+            // The same card with the code masked; unlocking shows the real one.
+            val masked = CODE_MASK.repeat(code.length.coerceIn(4, 8))
             val publicVersion = NotificationCompat.Builder(context, CHANNEL_CODES)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.inbox_notif_code_from, sender.label))
                 .setContentText(context.getString(R.string.inbox_notif_unlock_to_see))
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(codeView(R.layout.notif_code_collapsed, masked, sender.label, null))
+                .setCustomBigContentView(
+                    codeView(R.layout.notif_code_expanded, masked, sender.label, null).apply {
+                        setTextViewText(R.id.notif_caption, context.getString(R.string.inbox_notif_unlock_to_see))
+                    },
+                )
                 .build()
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
         } else {
@@ -384,6 +400,14 @@ class Notifier(
         )
     }
 
+    /** One of the popup-styled code layouts, filled in; tapping the code copies it when [copy] is given. */
+    private fun codeView(layout: Int, code: String, sender: String, copy: PendingIntent?): RemoteViews =
+        RemoteViews(context.packageName, layout).apply {
+            setTextViewText(R.id.notif_code, code)
+            setTextViewText(R.id.notif_sender, sender)
+            if (copy != null) setOnClickPendingIntent(R.id.notif_code, copy)
+        }
+
     private fun copyCode(code: String, sms: IncomingSms): PendingIntent {
         val intent = Intent(context, NotificationActionReceiver::class.java)
             .setAction(NotificationActionReceiver.ACTION_COPY_CODE)
@@ -419,5 +443,6 @@ class Notifier(
         private const val LARGE_ICON_DP = 64
 
         private const val CODE_TIMEOUT_MS = 15 * 60 * 1000L
+        private const val CODE_MASK = "•"
     }
 }
