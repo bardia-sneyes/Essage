@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -738,7 +739,7 @@ private fun versionName(context: Context): String = try {
         @Suppress("DEPRECATION")
         pm.getPackageInfo(context.packageName, 0)
     }
-    info.versionName ?: "?"
+    "${info.versionName ?: "?"} (${PackageInfoCompat.getLongVersionCode(info)})"
 } catch (e: PackageManager.NameNotFoundException) {
     "?"
 }

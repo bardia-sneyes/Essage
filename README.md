@@ -64,5 +64,8 @@ Screenshots are rendered on the JVM with Roborazzi and Robolectric, in light and
 ./gradlew :app:recordRoborazziDebug   # PNGs in app/build/outputs/roborazzi/
 ```
 
+Each APK build takes its `versionCode` from `version.properties` and then raises the number there by one, so
+every build installs over the previous one. Setting `ESSAGE_VERSION_CODE` overrides it and leaves the file alone.
+
 Debug builds are signed with the committed debug key (`app/debug.keystore`) and install as
 `com.essage.debug`, so they can sit next to a release build and update in place.

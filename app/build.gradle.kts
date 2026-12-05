@@ -1,7 +1,36 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose)
     alias(libs.plugins.roborazzi)
+}
+
+// Every APK build gets a higher versionCode than the one before, so it always installs over the last.
+// The next number lives in version.properties (committed); each assemble/install task uses it and then raises it.
+// ESSAGE_VERSION_CODE overrides it (CI passes its run number) and then the file is left alone.
+val versionPropertiesFile = rootProject.layout.projectDirectory.file("version.properties")
+val versionCodeOverride = providers.environmentVariable("ESSAGE_VERSION_CODE").orNull?.toInt()
+val nextVersionCode = providers.fileContents(versionPropertiesFile).asText.map { text ->
+    Properties().apply { load(text.reader()) }.getProperty("versionCode").trim().toInt()
+}
+
+// Only locals are captured below, so the configuration cache can store the task.
+val bumpVersionCode = tasks.register("bumpVersionCode") {
+    val file = versionPropertiesFile.asFile
+    val built = nextVersionCode
+    val overridden = versionCodeOverride != null
+    onlyIf("ESSAGE_VERSION_CODE is not set") { !overridden }
+    outputs.upToDateWhen { false }
+    doLast {
+        val next = built.get() + 1
+        file.writeText(file.readText().replace(Regex("""(?m)^versionCode=.*$"""), "versionCode=$next"))
+        logger.lifecycle("Built versionCode ${built.get()}; next APK build gets $next")
+    }
+}
+
+tasks.matching { it.name.matches(Regex("(assemble|install)(Debug|Preview|Release)")) }.configureEach {
+    finalizedBy(bumpVersionCode)
 }
 
 android {
@@ -12,8 +41,7 @@ android {
         applicationId = "com.essage"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        // CI passes its run number so every downloaded build installs over the previous one.
-        versionCode = providers.environmentVariable("ESSAGE_VERSION_CODE").orNull?.toInt() ?: 1
+        versionCode = versionCodeOverride ?: nextVersionCode.get()
         versionName = "0.0.1"
     }
 
