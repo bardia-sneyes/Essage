@@ -168,10 +168,17 @@ interface MessagesRepository {
     suspend fun markMessageRead(id: Long, isMms: Boolean) {}
 
     /**
-     * Received texts (SMS only) dated before [beforeMillis], oldest first, at most [limit].
-     * For housekeeping such as deleting old one-time codes. Runs on IO.
+     * Received texts (SMS only) dated before [beforeMillis], oldest first (date, then id), at
+     * most [limit]. Only those after ([afterMillis], [afterId]) are returned, so a caller can page
+     * on with the last message of the previous page. For housekeeping such as deleting old
+     * one-time codes. Runs on IO.
      */
-    suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int = 500): List<Message> = emptyList()
+    suspend fun incomingSmsBefore(
+        beforeMillis: Long,
+        limit: Int = 500,
+        afterMillis: Long = 0L,
+        afterId: Long = -1L,
+    ): List<Message> = emptyList()
 
     /**
      * Deletes every SMS and MMS dated before [beforeMillis] (drafts and locked messages stay).
@@ -282,6 +289,11 @@ fun interface IncomingListener {
     suspend fun onIncoming(message: IncomingSms)
 }
 
+/** Told about an MMS whose download failed, so the user can be offered a retry. Background thread. */
+fun interface WaitingMmsListener {
+    suspend fun onWaiting(mms: WaitingMms)
+}
+
 /**
  * An incoming MMS the carrier announced but that was not downloaded, because auto-download is
  * off. [messageId] is what [MmsSender.download] takes.
@@ -336,6 +348,9 @@ class Telephony internal constructor(
 ) {
     /** Set once by the Application; receives downloaded MMS. */
     @Volatile var incomingListener: IncomingListener? = null
+
+    /** Set once by the Application; receives MMS whose download failed. */
+    @Volatile var waitingListener: WaitingMmsListener? = null
 
     companion object {
         @Volatile private var instance: Telephony? = null

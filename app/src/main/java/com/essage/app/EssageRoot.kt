@@ -33,7 +33,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 fun EssageRoot(
     app: EssageApp,
     launch: LaunchRequest?,
-    onLaunchHandled: () -> Unit,
+    onLaunchHandled: (LaunchRequest) -> Unit,
 ) {
     val context = LocalContext.current
     val role = app.telephony.role

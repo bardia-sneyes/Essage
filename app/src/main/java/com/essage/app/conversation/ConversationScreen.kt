@@ -4,8 +4,10 @@ import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
 import com.essage.app.linkpreview.LocalLinkPreviews
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -180,14 +183,20 @@ fun ConversationScreen(
     onOpenDetails: ((threadId: Long, title: String, members: Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.essageApp
+    // Set only when the view model is built: the parked share is static and does not survive
+    // process death, so a "shared" route can come back with nothing in it.
+    var shareLost = false
     val viewModel: ConversationViewModel = viewModel {
+        val shared = if (withShared) PendingShare.take() else emptyList()
+        shareLost = withShared && shared.isEmpty()
         ConversationViewModel(
             threadId = threadId,
             fallbackAddresses = addresses,
             titleHint = titleHint,
             initialDraft = initialDraft,
-            initialAttachments = if (withShared) PendingShare.take() else emptyList(),
+            initialAttachments = shared,
             telephony = app.telephony,
             preferredSubscriptionId = { app.settings.current.preferredSubscriptionId },
             prefs = app.data.conversations,
@@ -216,13 +225,14 @@ fun ConversationScreen(
     val starredKeys by viewModel.starredKeys.collectAsStateWithLifecycle()
     val hiddenCount by viewModel.hiddenCount.collectAsStateWithLifecycle()
     val showHidden by viewModel.showHidden.collectAsStateWithLifecycle()
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var canScheduleExact by remember { mutableStateOf(true) }
-    var showMenu by remember { mutableStateOf(false) }
-    var showMute by remember { mutableStateOf(false) }
-    var showBlock by remember { mutableStateOf(false) }
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    var showMute by rememberSaveable { mutableStateOf(false) }
+    var showBlock by rememberSaveable { mutableStateOf(false) }
     // Schedule the draft (id null) or move an already scheduled message.
-    var scheduling by remember { mutableStateOf<ScheduleTarget?>(null) }
+    // Saved with the picker's own state, so a rotation can't leave a stale chosen day behind.
+    var scheduling by rememberSaveable(stateSaver = ScheduleTargetSaver) { mutableStateOf<ScheduleTarget?>(null) }
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
@@ -257,20 +267,59 @@ fun ConversationScreen(
                 }
                 context.startActivity(intent)
             } catch (e: ActivityNotFoundException) {
-                viewModel.showError(context.getString(R.string.conv_no_app_for_files, kindLabel(attachment.contentType).lowercase()))
+                viewModel.showError(resources.getString(R.string.conv_no_app_for_files, kindLabel(attachment.contentType).lowercase()))
             } catch (e: IOException) {
                 Log.w("Conversation", "Could not export attachment", e)
-                viewModel.showError(context.getString(R.string.conv_cant_read_attachment))
+                viewModel.showError(resources.getString(R.string.conv_cant_read_attachment))
             }
         }
     }
 
-    LifecycleResumeEffect(threadId) {
-        ActiveConversation.threadId = threadId
-        viewModel.setVisible(true)
+    // Shares the text and every attachment of the selection in one go.
+    fun shareSelection(text: String, media: List<Attachment>) {
+        scope.launch {
+            try {
+                val uris = ArrayList<Uri>()
+                for (a in media) uris.add(SharedFiles.export(context, a.uri.toUri(), a.contentType, a.name))
+                val types = media.map { it.contentType.lowercase().substringBefore(';').trim() }.distinct()
+                val type = when {
+                    types.size == 1 -> types.first()
+                    types.map { it.substringBefore('/') }.distinct().size == 1 -> types.first().substringBefore('/') + "/*"
+                    else -> "*/*"
+                }
+                val send = if (uris.size == 1) {
+                    Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                }
+                send.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (text.isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, text)
+                val clip = ClipData.newRawUri(null, uris.first())
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                send.clipData = clip
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: ActivityNotFoundException) {
+                viewModel.showError(resources.getString(R.string.conv_no_app_for_files, kindLabel(media.first().contentType).lowercase()))
+            } catch (e: IOException) {
+                Log.w("Conversation", "Could not export attachments", e)
+                viewModel.showError(resources.getString(R.string.conv_cant_read_attachment))
+            } catch (e: SecurityException) {
+                Log.w("Conversation", "Could not export attachments", e)
+                viewModel.showError(resources.getString(R.string.conv_cant_read_attachment))
+            }
+        }
+    }
+
+    // Under the lock cover nobody sees the thread: it counts as on screen only once unlocked.
+    val appLocked by app.lock.locked.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(threadId, appLocked) {
+        if (!appLocked) {
+            ActiveConversation.threadId = threadId
+            viewModel.setVisible(true)
+            app.notifier.cancelThread(threadId)
+        }
         viewModel.refreshSims()
         canScheduleExact = viewModel.canScheduleExact()
-        app.notifier.cancelThread(threadId)
         onPauseOrDispose {
             if (ActiveConversation.threadId == threadId) ActiveConversation.threadId = null
             viewModel.setVisible(false)
@@ -292,6 +341,10 @@ fun ConversationScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (shareLost) snackbar.show(resources.getString(R.string.conv_shared_lost))
+    }
+
     LaunchedEffect(notice) {
         val message = notice ?: return@LaunchedEffect
         try {
@@ -305,7 +358,7 @@ fun ConversationScreen(
         haptics.confirm()
         when (val outcome = performChip(context, chip)) {
             is ChipOutcome.Copied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                scope.launch { snackbar.show(context.getString(R.string.conv_copied_text, outcome.text)) }
+                scope.launch { snackbar.show(resources.getString(R.string.conv_copied_text, outcome.text)) }
             }
             is ChipOutcome.NoApp -> scope.launch { snackbar.show(outcome.message) }
             ChipOutcome.Launched -> Unit
@@ -313,7 +366,7 @@ fun ConversationScreen(
     }
     val requestSchedule: () -> Unit = {
         if (viewModel.draft.isBlank() && viewModel.attachments.isEmpty()) {
-            scope.launch { snackbar.show(context.getString(R.string.conv_type_to_schedule)) }
+            scope.launch { snackbar.show(resources.getString(R.string.conv_type_to_schedule)) }
         } else {
             scheduling = ScheduleTarget(id = null, currentMillis = null)
         }
@@ -376,7 +429,7 @@ fun ConversationScreen(
                 attachSheetOpen = attach.sheetOpen,
                 recording = attach.recording,
                 replyTo = viewModel.replyTo,
-                linkPreviews = linkPreviewsOn && !isSpam,
+                linkPreviews = linkPreviewsOn && isSpam == false,
                 hiddenCount = hiddenCount,
                 showHidden = showHidden,
             ),
@@ -422,11 +475,11 @@ fun ConversationScreen(
                         val text = ForwardText.join(viewModel.selectedMessages())
                         viewModel.clearSelection()
                         if (text.isEmpty()) {
-                            scope.launch { snackbar.show(context.getString(R.string.conv_nothing_to_copy)) }
+                            scope.launch { snackbar.show(resources.getString(R.string.conv_nothing_to_copy)) }
                         } else {
                             copyPlain(context, text)
                             haptics.confirm()
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(context.getString(R.string.conv_copied)) }
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(resources.getString(R.string.conv_copied)) }
                         }
                     },
                     onForward = {
@@ -442,8 +495,8 @@ fun ConversationScreen(
                         val text = ForwardText.join(picked)
                         val media = picked.flatMap { it.attachments }
                         when {
+                            media.isNotEmpty() -> shareSelection(text, media)
                             text.isNotEmpty() -> shareText(context, text)
-                            media.isNotEmpty() -> handOff(media.first(), share = true)
                         }
                     },
                     onStar = viewModel::toggleStarSelected,
@@ -474,7 +527,7 @@ fun ConversationScreen(
                             flashKey = key
                         }
                     } else {
-                        scope.launch { snackbar.show(context.getString(R.string.conv_message_gone)) }
+                        scope.launch { snackbar.show(resources.getString(R.string.conv_message_gone)) }
                     }
                 },
                 onRetry = viewModel::retry,
@@ -484,7 +537,7 @@ fun ConversationScreen(
                     haptics.confirm()
                     // Android 13+ confirms copies itself; older versions get ours.
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                        scope.launch { snackbar.show(context.getString(R.string.conv_code_copied, code)) }
+                        scope.launch { snackbar.show(resources.getString(R.string.conv_code_copied, code)) }
                     }
                 },
                 onOpenAttachment = { attachment ->
@@ -540,7 +593,7 @@ fun ConversationScreen(
                 showMenu = false
                 if (blocked) viewModel.unblock() else showBlock = true
             },
-            isSpam = isSpam,
+            isSpam = isSpam == true,
             onSpam = {
                 showMenu = false
                 viewModel.toggleSpam()
@@ -755,6 +808,12 @@ internal class ConversationActions(
     val onToggleHidden: () -> Unit = {},
 )
 
+/** When the row happened: a message's time, or the day separator's. */
+private fun ConversationEntry.timeMillis(): Long = when (this) {
+    is ConversationEntry.Day -> millis
+    is ConversationEntry.Bubble -> message.dateMillis
+}
+
 /**
  * The message list fills the screen and scrolls under a frosted header (with the blocked banner
  * and summary) and a floating composer, both glass over it. Stateless apart from entrances.
@@ -778,6 +837,8 @@ internal fun ConversationContent(
     val showExactNotice = scheduled.isNotEmpty() && !state.canScheduleExact
     // Keys on screen when the thread first loaded; anything newer gets an entrance.
     val initialKeys = remember(entries == null) { entries?.mapTo(HashSet()) { it.key } }
+    // Older history that pages in later is not new either: only entries after the newest one seen then are.
+    val initialNewest = remember(entries == null) { entries?.let { list -> list.maxOfOrNull { it.timeMillis() } ?: Long.MIN_VALUE } }
     val entered = remember { HashSet<String>() }
     val backdrop = rememberBackdrop()
     var topHeight by remember { mutableIntStateOf(0) }
@@ -866,14 +927,15 @@ internal fun ConversationContent(
                         placementSpec = if (reduced) null else EssageMotion.standard(),
                         fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
                     )
-                    val isNew = initialKeys != null && entry.key !in initialKeys
+                    val isNew = initialKeys != null && entry.key !in initialKeys &&
+                        initialNewest != null && entry.timeMillis() > initialNewest
                     val entrance = remember(entry.key) {
                         Animatable(if (isNew && !reduced && entered.add(entry.key)) 0f else 1f)
                     }
                     LaunchedEffect(entrance) {
                         if (entrance.value < 1f) entrance.animateTo(1f, EssageMotion.expressive())
                     }
-                    Box(placement.bubbleEntrance(entry, entrance)) {
+                    Box(placement.bubbleEntrance(entry, entrance, rtl = LocalLayoutDirection.current == LayoutDirection.Rtl)) {
                         when (entry) {
                             is ConversationEntry.Day -> DaySeparator(entry.millis)
                             is ConversationEntry.Bubble -> MessageBubble(
@@ -1084,7 +1146,11 @@ private fun Composer(
     }
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
-    val count = remember(draft) { SmsCounter.count(draft) }
+    // Send puts the quote line in front of a reply, which can switch the text to UCS-2 or add segments.
+    val counted = remember(draft, replyTo?.snippet) {
+        if (replyTo != null && draft.isNotBlank()) Quotes.compose(replyTo.snippet, draft.trim()) else draft
+    }
+    val count = remember(counted) { SmsCounter.count(counted) }
     val fade = colors.background
     Column(
         Modifier
@@ -1201,7 +1267,7 @@ private fun Composer(
                         )
                     }
                     // Only worth showing once the text is long enough to split.
-                    if (!mms && (draft.length > 100 || count.segments > 1)) {
+                    if (!mms && (counted.length > 100 || count.segments > 1)) {
                         Text(
                             text = stringResource(
                                 if (count.unicode) R.string.conv_sms_counter_unicode else R.string.conv_sms_counter,
@@ -1391,7 +1457,7 @@ private const val FLASH_MILLIS = 2_400L
  * A new bubble's entrance, driven by [progress] 0 -> 1 on a spring. Outgoing bubbles rise out of
  * the composer below them; incoming ones slide in from their own edge. Read in the draw phase.
  */
-private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatable<Float, AnimationVector1D>): Modifier {
+private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatable<Float, AnimationVector1D>, rtl: Boolean): Modifier {
     if (entry !is ConversationEntry.Bubble) return this
     val outgoing = entry.message.direction == Direction.Outgoing
     return this.graphicsLayer {
@@ -1399,13 +1465,14 @@ private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatab
         val remaining = 1f - p
         alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
         if (outgoing) {
-            transformOrigin = TransformOrigin(1f, 1f)
+            // The end edge: the left in right-to-left, where outgoing bubbles sit.
+            transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 1f)
             translationY = remaining * 72.dp.toPx()
             val scale = 0.9f + 0.1f * p
             scaleX = scale
             scaleY = scale
         } else {
-            translationX = -remaining * 32.dp.toPx()
+            translationX = (if (rtl) remaining else -remaining) * 32.dp.toPx()
         }
     }
 }
@@ -1423,7 +1490,8 @@ internal fun statusLabel(status: MessageStatus): String? = when (status) {
 @Composable
 private fun rememberSimName(): (Int) -> String {
     val context = LocalContext.current
-    return remember(context) { { slot: Int -> context.getString(R.string.conv_sim_slot, slot) } }
+    val resources = LocalResources.current
+    return remember(resources) { { slot: Int -> resources.getString(R.string.conv_sim_slot, slot) } }
 }
 
 /** Opens a system settings page built by [intent]; a phone without that page just gets a log line. */

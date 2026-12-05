@@ -42,6 +42,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkInteractionListener
+import android.content.ActivityNotFoundException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -141,8 +145,27 @@ internal fun MessageBubble(
         fontWeight = FontWeight.SemiBold,
     )
     val persian = type.fonts.persian
-    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions, persian) {
-        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions).withPersianFont(persian)
+    // Links open through our own listener: while picking a tap selects the bubble, and a phone with
+    // no app for the link (no mail app, say) must not crash on the thrown exception.
+    val uriHandler = LocalUriHandler.current
+    val picking by rememberUpdatedState(selectionMode)
+    val toggle by rememberUpdatedState(onToggleSelect)
+    val onLink = remember(uriHandler) {
+        LinkInteractionListener { link ->
+            if (picking) {
+                toggle()
+            } else if (link is LinkAnnotation.Url) {
+                try {
+                    uriHandler.openUri(link.url)
+                } catch (e: IllegalArgumentException) {
+                    // Nothing on the phone opens it.
+                } catch (e: ActivityNotFoundException) {
+                }
+            }
+        }
+    }
+    val body = remember(entry.text, code, codeStyle, highlight, match, entry.extractions, persian, onLink) {
+        annotate(entry.text, code, codeStyle, highlight, match, entry.extractions, onLink).withPersianFont(persian)
     }
     val reduced = EssageTheme.reducedMotion
     val ring by animateFloatAsState(
@@ -252,7 +275,10 @@ internal fun MessageBubble(
                     }
                 }
                 // A shared location ("📍 lat,lon <maps link>") gets a small map card above its text.
-                LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
+                // The padding sits on the card itself: a message with no location adds no gap.
+                SelectionShield(selectionMode, onToggleSelect, onLongPress) {
+                    LocationPart(body = message.body, onLongClick = onLongPress, modifier = Modifier.padding(bottom = spacing.xs))
+                }
                 val hasText = entry.text.isNotEmpty() || !message.subject.isNullOrBlank()
                 // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
                 if (hasText || (pending == null && message.attachments.isEmpty())) {
@@ -313,7 +339,9 @@ internal fun MessageBubble(
                     if (linkPreview && !failed) Links.first(entry.text) else null
                 }
                 if (previewUrl != null) {
-                    LinkCard(url = previewUrl, onLongClick = onLongPress, modifier = Modifier.padding(top = spacing.xs))
+                    SelectionShield(selectionMode, onToggleSelect, onLongPress) {
+                        LinkCard(url = previewUrl, onLongClick = onLongPress, modifier = Modifier.padding(top = spacing.xs))
+                    }
                 }
                 if (code != null || entry.chips.isNotEmpty()) {
                     FlowRow(
@@ -322,11 +350,11 @@ internal fun MessageBubble(
                         verticalArrangement = Arrangement.spacedBy(spacing.chipGap),
                     ) {
                         if (code != null) {
-                            Tag(text = stringResource(R.string.conv_copy_code, code.code), accent = true, glyph = GlyphType.Copy, onClick = { onCopyCode(code.code) })
-                            Tag(text = stringResource(R.string.conv_not_the_code), onClick = onWrongCode)
+                            Tag(text = stringResource(R.string.conv_copy_code, code.code), accent = true, glyph = GlyphType.Copy, onClick = { if (selectionMode) onToggleSelect() else onCopyCode(code.code) })
+                            Tag(text = stringResource(R.string.conv_not_the_code), onClick = { if (selectionMode) onToggleSelect() else onWrongCode() })
                         }
                         entry.chips.forEach { chip ->
-                            Tag(text = chip.label, onClick = { onChip(chip) })
+                            Tag(text = chip.label, onClick = { if (selectionMode) onToggleSelect() else onChip(chip) })
                         }
                     }
                 }
@@ -378,6 +406,36 @@ internal fun MessageBubble(
     }
 }
 
+/**
+ * While messages are being picked, a tap on a card inside the bubble selects the bubble instead
+ * of opening the card: a clickable layer over it takes the tap.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SelectionShield(
+    selectionMode: Boolean,
+    onToggleSelect: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier) {
+        content()
+        if (selectionMode) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleSelect,
+                        onLongClick = onLongPress,
+                    ),
+            )
+        }
+    }
+}
+
 /** Outgoing fill: mostly electric-to-violet, with only a hint of magenta at the far corner. */
 private fun outgoingBrush(start: Color, mid: Color, end: Color): Brush =
     Brush.linearGradient(0f to start, 0.7f to mid, 1f to lerp(mid, end, 0.45f))
@@ -403,6 +461,7 @@ private fun annotate(
     search: String?,
     searchStyle: SpanStyle,
     extractions: List<Extraction>,
+    onLink: LinkInteractionListener,
 ): AnnotatedString = buildAnnotatedString {
     append(text)
     if (search != null) {
@@ -411,7 +470,7 @@ private fun annotate(
     val linkStyle = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))
     val linked = ArrayList<IntRange>()
     Links.find(text).forEach { link ->
-        addLink(LinkAnnotation.Url(link.url, linkStyle), link.start, link.end)
+        addLink(LinkAnnotation.Url(link.url, linkStyle, onLink), link.start, link.end)
         linked += link.start until link.end
     }
     // What the extractor found beyond plain URLs: bare domains, e-mail addresses, phone numbers.
@@ -424,7 +483,7 @@ private fun annotate(
         }
         if (found.start < 0 || found.end > text.length || found.start >= found.end) return@forEach
         if (linked.any { it.first < found.end && found.start <= it.last }) return@forEach
-        addLink(LinkAnnotation.Url(target, linkStyle), found.start, found.end)
+        addLink(LinkAnnotation.Url(target, linkStyle, onLink), found.start, found.end)
         linked += found.start until found.end
     }
     if (code != null && code.start >= 0 && code.end <= text.length && code.start < code.end) {

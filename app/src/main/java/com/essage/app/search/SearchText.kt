@@ -78,20 +78,27 @@ object SearchText {
 
     /**
      * Threads whose name or any address matches [query]. Numbers match on their digits, so
-     * "555 01" finds "+1 (555) 0100".
+     * "555 01" finds "+1 (555) 0100"; Persian digits and a leading national zero are fine too.
      */
     fun matchConversations(conversations: List<Conversation>, query: String): List<Conversation> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
-        val digits = needle.filter { it.isDigit() }
+        val digits = asciiDigits(needle)
+        // A national-format query ("0912 345 6789") drops its trunk zero: addresses are +98 912...
+        val local = if (digits.startsWith("0") && digits.length - 1 >= MIN_DIGITS) digits.drop(1) else digits
         val numeric = digits.length >= MIN_DIGITS && needle.all { it.isDigit() || it in PHONE_PUNCTUATION }
         return conversations.filter { conversation ->
             conversation.title.contains(needle, ignoreCase = true) ||
                 conversation.recipients.any { recipient ->
                     recipient.address.contains(needle, ignoreCase = true) ||
-                        (numeric && recipient.address.filter { it.isDigit() }.contains(digits))
+                        (numeric && asciiDigits(recipient.address).contains(local))
                 }
         }
+    }
+
+    /** Only the digits of [text], Persian and Arabic-Indic ones turned into 0-9. */
+    private fun asciiDigits(text: String): String = buildString {
+        for (c in text) if (c.isDigit()) append(c.digitToInt().digitToChar())
     }
 
     private const val MIN_DIGITS = 3

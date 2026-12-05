@@ -8,6 +8,7 @@ import android.os.Handler
 import android.provider.BlockedNumberContract
 import android.provider.BlockedNumberContract.BlockedNumbers
 import android.util.Log
+import com.essage.core.intelligence.TextNormalizer
 import com.essage.core.mms.MmsPdu
 import com.essage.core.mms.NotificationInd
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
+
+/** LRM, RLM, ALM, the embedding/override and isolate controls. */
+private val BIDI_MARKS: Set<Char> = setOf('\u200E', '\u200F', '\u061C') +
+    ('\u202A'..'\u202E') + ('\u2066'..'\u2069')
+
+/**
+ * An address as telephony writes it: Persian and Arabic digits turned into ASCII and the
+ * invisible direction marks a right-to-left keyboard adds removed, so what was typed matches.
+ */
+internal fun cleanBlockAddress(address: String): String =
+    TextNormalizer.toAsciiDigits(address.filterNot { it in BIDI_MARKS }).trim()
 
 /** [Blocking] over BlockedNumberContract plus the local fallback table. */
 internal class SystemBlocking(
@@ -85,7 +97,7 @@ internal class SystemBlocking(
     }
 
     override suspend fun block(address: String): Boolean = withContext(Dispatchers.IO) {
-        val trimmed = address.trim()
+        val trimmed = clean(address)
         if (trimmed.isEmpty()) return@withContext false
         if (ParticipantKey.isPhoneNumber(trimmed) && blockInSystem(trimmed)) return@withContext true
         addLocal(trimmed)
@@ -93,7 +105,8 @@ internal class SystemBlocking(
     }
 
     override suspend fun unblock(address: String) = withContext(Dispatchers.IO) {
-        val trimmed = address.trim()
+        val raw = address.trim()
+        val trimmed = clean(address)
         if (trimmed.isEmpty()) return@withContext
         if (ParticipantKey.isPhoneNumber(trimmed)) {
             try {
@@ -104,6 +117,8 @@ internal class SystemBlocking(
             }
         }
         removeLocal(trimmed)
+        // An entry saved before digits were converted sits under its raw key.
+        if (raw != trimmed) removeLocal(raw)
     }
 
     override fun isSystemListAvailable(): Boolean = try {
@@ -115,11 +130,12 @@ internal class SystemBlocking(
     override fun shouldDrop(address: String?): Boolean {
         if (address.isNullOrBlank()) return false
         ensureLoaded()
-        val key = ParticipantKey.normalize(address)
+        val cleaned = clean(address)
+        val key = ParticipantKey.normalize(cleaned)
         if (key.isNotEmpty() && local.value.containsKey(key)) return true
-        if (!ParticipantKey.isPhoneNumber(address)) return false
+        if (!ParticipantKey.isPhoneNumber(cleaned)) return false
         return try {
-            BlockedNumberContract.isBlocked(context, address)
+            BlockedNumberContract.isBlocked(context, cleaned)
         } catch (e: RuntimeException) {
             // SecurityException before we are the default SMS app; treat as not blocked.
             false
@@ -169,6 +185,8 @@ internal class SystemBlocking(
     }
 
     // endregion
+
+    private fun clean(address: String): String = cleanBlockAddress(address)
 
     private fun blockInSystem(address: String): Boolean {
         if (!isSystemListAvailable()) return false

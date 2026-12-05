@@ -102,6 +102,8 @@ class ConversationLogicTest {
         val existing = LocalDateTime.of(2026, 10, 20, 8, 15).toInstant(zone).toEpochMilli()
         assertEquals(LocalDateTime.of(2026, 10, 20, 8, 15), ScheduleDefaults.initial(existing, now, zone))
         assertEquals(LocalDateTime.of(2026, 10, 11, 17, 0), ScheduleDefaults.initial(null, now, zone))
+        val past = LocalDateTime.of(2026, 10, 9, 8, 15).toInstant(zone).toEpochMilli()
+        assertEquals(LocalDateTime.of(2026, 10, 11, 17, 0), ScheduleDefaults.initial(past, now, zone))
     }
 
     @Test

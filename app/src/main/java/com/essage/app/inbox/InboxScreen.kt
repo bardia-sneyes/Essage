@@ -83,6 +83,8 @@ import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -107,6 +109,31 @@ internal fun inboxViewModel(): InboxViewModel {
     }
 }
 
+/**
+ * Undo window of a pending delete, timed by the snackbar (which stretches it for screen
+ * readers). Undone or expired decides it. If the screen goes away first (rotation), the view
+ * model finishes the delete after the window instead of committing it on the spot.
+ */
+private suspend fun awaitDeleteUndo(
+    viewModel: InboxViewModel,
+    snackbar: EssageSnackbarHostState,
+    res: android.content.res.Resources,
+    threadId: Long,
+    title: String,
+) {
+    val undone = try {
+        snackbar.show(
+            message = res.getString(R.string.inbox_snack_deleted, title),
+            actionLabel = res.getString(R.string.inbox_undo),
+            durationMillis = UNDO_WINDOW_MILLIS,
+        )
+    } catch (e: CancellationException) {
+        viewModel.commitDeleteAfter(threadId, UNDO_WINDOW_MILLIS)
+        throw e
+    }
+    if (undone) viewModel.undoDelete(threadId) else viewModel.commitDelete(threadId)
+}
+
 /** Delete, archive and unarchive, each with an undo snackbar. */
 internal class ThreadActions(
     val delete: (InboxItem) -> Unit,
@@ -118,31 +145,27 @@ internal class ThreadActions(
 internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSnackbarHostState): ThreadActions {
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
+    // A rotation rebuilds the screen but not the view model: offer the undo again for deletes
+    // that are still waiting.
+    LaunchedEffect(viewModel, snackbar) {
+        viewModel.reclaimPendingDeletes().forEach { (threadId, title) ->
+            // Undispatched, so a cancel right after still reaches awaitDeleteUndo's handler.
+            launch(start = CoroutineStart.UNDISPATCHED) { awaitDeleteUndo(viewModel, snackbar, res, threadId, title) }
+        }
+    }
     return remember(viewModel, snackbar) {
         ThreadActions(
             // The undo window is timed by the snackbar (which stretches it for screen readers).
-            // Leaving the screen cancels it, and a cancelled window commits like an expired one.
+            // Leaving the screen cancels it; the view model then finishes the delete after the window.
             delete = { item ->
-                val threadId = item.threadId
                 viewModel.requestDelete(item)
-                scope.launch {
-                    var undone = false
-                    try {
-                        undone = snackbar.show(
-                            message = res.getString(R.string.inbox_snack_deleted, item.conversation.title),
-                            actionLabel = res.getString(R.string.inbox_undo),
-                            durationMillis = UNDO_WINDOW_MILLIS,
-                        )
-                    } finally {
-                        if (undone) viewModel.undoDelete(threadId) else viewModel.commitDelete(threadId)
-                    }
-                }
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { awaitDeleteUndo(viewModel, snackbar, res, item.threadId, item.conversation.title) }
             },
             archive = { item ->
                 viewModel.archive(item)
                 scope.launch {
                     if (snackbar.show(res.getString(R.string.inbox_snack_archived, item.conversation.title), res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) {
-                        viewModel.unarchive(item)
+                        viewModel.undoArchive(item)
                     }
                 }
             },

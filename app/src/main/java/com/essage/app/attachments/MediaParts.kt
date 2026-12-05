@@ -1,6 +1,7 @@
 package com.essage.app.attachments
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -252,7 +253,10 @@ private fun ContactPart(attachment: Attachment, onOpen: () -> Unit, onLongClick:
         onOpen = onOpen,
         onAdd = if (shown != null) {
             {
-                if (!ContactReader.addToContacts(context, shown)) Log.w("ContactPart", "No contacts app")
+                if (!ContactReader.addToContacts(context, shown)) {
+                    Log.w("ContactPart", "No contacts app")
+                    Toast.makeText(context, R.string.media_contact_no_app, Toast.LENGTH_SHORT).show()
+                }
             }
         } else {
             null

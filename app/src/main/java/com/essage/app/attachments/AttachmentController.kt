@@ -1,8 +1,10 @@
 package com.essage.app.attachments
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -28,6 +30,7 @@ import com.essage.app.util.ByteSize
 import com.essage.core.telephony.AttachmentCheck
 import com.essage.core.telephony.AttachmentRules
 import com.essage.core.telephony.OutgoingAttachment
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -233,6 +236,25 @@ class AttachmentController internal constructor(
         recorder.cancel()
     }
 
+    /**
+     * The activity is being recreated (rotation): this controller goes with it, so the note so
+     * far is handed straight to the composer instead of being thrown away. [onAdd] is called
+     * directly because a coroutine on [scope] would be cancelled with the old screen; the note
+     * was already limited to fit the message when it started.
+     */
+    private fun keepVoiceForRecreation() {
+        val note = recorder.stop() ?: return
+        val uri = CaptureFiles.uriFor(context, note.file)
+        sizes[uri] = note.file.length()
+        onAdd(listOf(OutgoingAttachment(uri, VoiceNote.MIME, note.file.name)))
+    }
+
+    /** Leaving the screen mid-recording: kept across a configuration change, otherwise discarded. */
+    internal fun endVoiceOnLeaving(changingConfigurations: Boolean) {
+        if (!recorder.isRecording) return
+        if (changingConfigurations) keepVoiceForRecreation() else cancelVoice()
+    }
+
     private fun keep(note: VoiceNote?, atLimit: Boolean) {
         if (note == null) {
             onNotice(context.getString(R.string.media_hold_to_record_hint))
@@ -249,7 +271,13 @@ class AttachmentController internal constructor(
     private fun shareLocation() {
         scope.launch {
             onNotice(context.getString(R.string.media_finding_location))
-            val location = CurrentLocation.get(context)
+            val location = try {
+                CurrentLocation.get(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
             if (location == null) {
                 onError(context.getString(R.string.media_location_failed))
             } else {
@@ -258,8 +286,8 @@ class AttachmentController internal constructor(
         }
     }
 
-    internal fun dispose() {
-        recorder.cancel()
+    internal fun dispose(changingConfigurations: Boolean = false) {
+        endVoiceOnLeaving(changingConfigurations)
         media.release()
     }
 
@@ -335,12 +363,18 @@ fun rememberAttachmentController(
         },
     )
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        // Leaving the app mid-recording throws the note away; playback pauses.
-        if (controller.recorder.isRecording) controller.cancelVoice()
+        // Leaving the app mid-recording throws the note away (rotation keeps it); playback pauses.
+        controller.endVoiceOnLeaving(context.findActivity()?.isChangingConfigurations == true)
         controller.media.pause()
     }
     DisposableEffect(controller) {
-        onDispose { controller.dispose() }
+        onDispose { controller.dispose(context.findActivity()?.isChangingConfigurations == true) }
     }
     return controller
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

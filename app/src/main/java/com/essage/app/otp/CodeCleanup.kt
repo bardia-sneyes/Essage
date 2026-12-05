@@ -47,6 +47,9 @@ object CodeCleanup {
     private const val INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
     private const val BATCH = 500
 
+    /** Caps one run at this many pages, so a huge store cannot hold the alarm for long. */
+    private const val MAX_PAGES = 20
+
     /**
      * Arms the repeating alarm while any clean-up is [enabled] (old codes or old messages), or
      * cancels it. Inexact: a message lingers a little longer, no permission needed.
@@ -92,27 +95,44 @@ object CodeCleanup {
         val repository = app.telephony.repository
         val rules = app.data.otpRules.current()
         val spam = app.data.spam.filter()
-        val old = repository.incomingSmsBefore(now - setting.millis, BATCH)
-        val doomed = CodeCleanupSelection.select(
-            messages = old,
-            now = now,
-            maxAgeMillis = setting.millis,
-            isCode = { m ->
-                // A sender on the spam numbers list is not "Codes", whatever the text says.
-                val spammy = spam.allowedEntry(m.address) == null && spam.listedEntry(m.address) != null
-                !spammy && OtpDetector.detect(m.body, m.address, rules.ruleFor(m.address))
-                    ?.let { it.confidence >= OtpDetector.POPUP_THRESHOLD } == true
-            },
-            isStarred = { it.id in starred },
-        )
-        for (m in doomed) {
-            try {
-                repository.deleteMessage(m.id, isMms = false)
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not delete code message ${m.id}", e)
-            }
+        val cutoff = now - setting.millis
+        val isCode = { m: Message ->
+            // A sender on the spam numbers list is not "Codes", whatever the text says.
+            val spammy = spam.allowedEntry(m.address) == null && spam.listedEntry(m.address) != null
+            !spammy && OtpDetector.detect(m.body, m.address, rules.ruleFor(m.address))
+                ?.let { it.confidence >= OtpDetector.POPUP_THRESHOLD } == true
         }
-        return doomed.size
+        var deleted = 0
+        var last: Message? = null
+        // Page through all old texts so codes behind a window of ordinary ones are reached too.
+        repeat(MAX_PAGES) {
+            val page = repository.incomingSmsBefore(
+                beforeMillis = cutoff,
+                limit = BATCH,
+                afterMillis = last?.dateMillis ?: 0L,
+                afterId = last?.id ?: -1L,
+            )
+            if (page.isEmpty()) return deleted
+            val doomed = CodeCleanupSelection.select(
+                messages = page,
+                now = now,
+                maxAgeMillis = setting.millis,
+                isCode = isCode,
+                isStarred = { it.id in starred },
+            )
+            for (m in doomed) {
+                try {
+                    repository.deleteMessage(m.id, isMms = false)
+                    deleted++
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Could not delete code message ${m.id}", e)
+                }
+            }
+            if (page.size < BATCH) return deleted
+            last = page.last()
+        }
+        return deleted
     }
 }
 

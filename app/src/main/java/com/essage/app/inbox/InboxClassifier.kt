@@ -76,6 +76,9 @@ object InboxClassifier {
     /** Newest first: the latest message weighs most, so a long run of older texts is needed to outvote it. */
     private val WEIGHTS = intArrayOf(5, 4, 3, 2, 1)
 
+    /** Someone in the thread is a saved contact. */
+    fun isContact(conversation: Conversation): Boolean = conversation.recipients.any { it.displayName != null }
+
     /**
      * @param recent a look into the thread beyond its snippet (see [ThreadSample]); null judges
      * by the latest message alone.
@@ -91,7 +94,7 @@ object InboxClassifier {
         val sender = conversation.recipients.firstOrNull()?.address
         val listed = !conversation.isGroup && spam.allowedEntry(sender) == null && spam.listedEntry(sender) != null
         val code = if (listed) null else detect(conversation.snippet, sender)?.takeIf { it.confidence >= threshold }?.code
-        val isContact = conversation.recipients.any { it.displayName != null }
+        val isContact = isContact(conversation)
 
         fun input(body: String) = MessageInput(
             body = body,
@@ -206,7 +209,8 @@ object InboxClassifier {
  * thread is classified for real. Safe to use from several threads.
  */
 class ClassificationCache {
-    private class Entry(val dateMillis: Long, val rules: Any?, val value: Classification)
+    // isContact is part of the key: saving the sender as a contact must re-classify the thread.
+    private class Entry(val dateMillis: Long, val rules: Any?, val value: Classification, val isContact: Boolean)
 
     private val entries = HashMap<Long, Entry>()
 
@@ -224,12 +228,18 @@ class ClassificationCache {
     @Synchronized
     fun peek(conversation: Conversation, rules: Any?): Classification? {
         val cached = entries[conversation.threadId] ?: return null
-        return if (cached.dateMillis == conversation.dateMillis && cached.rules === rules) cached.value else null
+        return if (cached.dateMillis == conversation.dateMillis && cached.rules === rules &&
+            cached.isContact == InboxClassifier.isContact(conversation)
+        ) {
+            cached.value
+        } else {
+            null
+        }
     }
 
     @Synchronized
     fun put(conversation: Conversation, rules: Any?, value: Classification) {
-        entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value)
+        entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value, InboxClassifier.isContact(conversation))
     }
 
     /** Remembers a stand-in result; it never replaces a real one for the same message. */
@@ -237,7 +247,7 @@ class ClassificationCache {
     fun seed(conversation: Conversation, value: Classification) {
         val cached = entries[conversation.threadId]
         if (cached != null && cached.dateMillis == conversation.dateMillis) return
-        entries[conversation.threadId] = Entry(conversation.dateMillis, Provisional, value)
+        entries[conversation.threadId] = Entry(conversation.dateMillis, Provisional, value, InboxClassifier.isContact(conversation))
     }
 
     /** Any result for this thread's latest message, real or stand-in, whatever rules it was judged by. */

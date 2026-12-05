@@ -27,6 +27,14 @@ class HelpersTest {
         assertEquals("+15550100", MmsAddresses.normalize(MmsAddresses.toPdu("+15550100")))
     }
 
+    @Test fun toPduNormalisesUnicodeDigitsAndInvisibleMarks() {
+        // Persian digits, Arabic-Indic digits, NBSP, bidi marks and ZWNJ.
+        assertEquals("+989121234567/TYPE=PLMN", MmsAddresses.toPdu("+\u06F9\u06F8\u06F9\u06F1\u06F2\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7"))
+        assertEquals("+15550100/TYPE=PLMN", MmsAddresses.toPdu("\u202A+1\u00A0555\u200C0100\u202C"))
+        assertEquals("0912/TYPE=PLMN", MmsAddresses.toPdu("\u0660\u0669\u0661\u0662"))
+        assertEquals("+15550100/TYPE=PLMN", MmsAddresses.toPdu("+15550100/TYPE=PLMN\u200E"))
+    }
+
     @Test fun mibCharsets() {
         assertEquals(Charsets.UTF_8, MibCharsets.forMib(106))
         assertEquals(Charsets.US_ASCII, MibCharsets.forMib(3))

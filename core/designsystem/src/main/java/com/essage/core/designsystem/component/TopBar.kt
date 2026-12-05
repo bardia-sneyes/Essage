@@ -14,15 +14,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
 
@@ -71,6 +79,11 @@ fun GlassTopBar(
 ) {
     val spacing = EssageTheme.spacing
     val line = EssageTheme.colors.lineSubtle
+    var navWidth by remember { mutableIntStateOf(0) }
+    var actionsWidth by remember { mutableIntStateOf(0) }
+    // Equal on both sides so the title stays centred, yet never runs under either slot.
+    val slotWidth = with(LocalDensity.current) { maxOf(navWidth, actionsWidth).toDp() }
+    val titleInset = if (slotWidth > 0.dp) slotWidth + spacing.s else 0.dp
     Box(modifier.fillMaxWidth()) {
         GlassSurface(
             modifier = Modifier
@@ -90,15 +103,22 @@ fun GlassTopBar(
                 .heightIn(min = 60.dp)
                 .padding(horizontal = spacing.gutter),
         ) {
+            // The slots are measured so the centred title can be kept clear of them.
             Row(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .fillMaxWidth(),
+                    .onSizeChanged { navWidth = it.width },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigation?.invoke()
+            }
+            Row(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .onSizeChanged { actionsWidth = it.width },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s),
             ) {
-                navigation?.invoke()
-                Spacer(Modifier.weight(1f))
                 actions()
             }
             Text(
@@ -108,6 +128,7 @@ fun GlassTopBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .padding(horizontal = titleInset)
                     .graphicsLayer {
                         val c = ((collapse() - 0.55f) / 0.45f).coerceIn(0f, 1f)
                         alpha = c
@@ -131,12 +152,14 @@ fun LargeTitle(
     subtitle: String? = null,
 ) {
     val spacing = EssageTheme.spacing
+    // The origin is physical, so in RTL the leading edge is the right one.
+    val originX = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
     Column(
         modifier
             .fillMaxWidth()
             .graphicsLayer {
                 val c = collapse().coerceIn(0f, 1f)
-                transformOrigin = TransformOrigin(0f, 1f)
+                transformOrigin = TransformOrigin(originX, 1f)
                 val s = 1f - 0.12f * c
                 scaleX = s
                 scaleY = s

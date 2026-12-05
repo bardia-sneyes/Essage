@@ -66,7 +66,7 @@ internal class MmsStore(
             }
             ind.messageClass?.let { put(MmsColumns.MESSAGE_CLASS, it) }
             ind.subject?.let {
-                put(MmsColumns.SUBJECT, it)
+                put(MmsColumns.SUBJECT, encodeMmsSubject(it))
                 put(MmsColumns.SUBJECT_CHARSET, MmsTokens.UTF_8)
             }
             put(MmsColumns.SUBSCRIPTION_ID, subscriptionId)
@@ -126,7 +126,7 @@ internal class MmsStore(
             put(MmsColumns.CONTENT_LOCATION, notification.contentLocation)
             put(MmsColumns.CONTENT_TYPE, conf.contentType)
             conf.subject?.let {
-                put(MmsColumns.SUBJECT, it)
+                put(MmsColumns.SUBJECT, encodeMmsSubject(it))
                 put(MmsColumns.SUBJECT_CHARSET, MmsTokens.UTF_8)
             }
             put(MmsColumns.MESSAGE_SIZE, conf.parts.sumOf { it.data.size }.toLong())
@@ -135,13 +135,21 @@ internal class MmsStore(
         }
         val uri = resolver.insert(Mms.Inbox.CONTENT_URI, values) ?: return null
         val rowId = ContentUris.parseId(uri)
-        insertAddresses(
-            rowId,
-            listOf(from to MmsAddrColumns.TYPE_FROM) +
-                to.map { it to MmsAddrColumns.TYPE_TO } +
-                cc.map { it to MmsAddrColumns.TYPE_CC },
-        )
-        insertParts(rowId, conf.parts)
+        try {
+            insertAddresses(
+                rowId,
+                listOf(from to MmsAddrColumns.TYPE_FROM) +
+                    to.map { it to MmsAddrColumns.TYPE_TO } +
+                    cc.map { it to MmsAddrColumns.TYPE_CC },
+            )
+            insertParts(rowId, conf.parts)
+        } catch (e: Exception) {
+            // Don't leave a half-written message behind: the notification is kept, so a retry
+            // would otherwise add a second copy next to this broken one.
+            Log.e(TAG, "Could not store downloaded MMS ${notification.rowId}", e)
+            runCatching { deleteRow(rowId) }
+            return null
+        }
         deleteRow(notification.rowId)
 
         val text = conf.parts.filter { it.contentType.equals(MmsPartColumns.TEXT_PLAIN, true) }
@@ -187,7 +195,7 @@ internal class MmsStore(
             put(MmsColumns.READ_REPORT, if (req.readReport) MmsTokens.YES else MmsTokens.NO)
             req.expirySeconds?.let { put(MmsColumns.EXPIRY, it) }
             req.subject?.let {
-                put(MmsColumns.SUBJECT, it)
+                put(MmsColumns.SUBJECT, encodeMmsSubject(it))
                 put(MmsColumns.SUBJECT_CHARSET, MmsTokens.UTF_8)
             }
             put(MmsColumns.MESSAGE_SIZE, req.parts.sumOf { it.data.size }.toLong())
@@ -201,7 +209,12 @@ internal class MmsStore(
             listOf(MmsAddrColumns.INSERT_ADDRESS_TOKEN to MmsAddrColumns.TYPE_FROM) +
                 req.to.map { MmsAddresses.normalize(it) to MmsAddrColumns.TYPE_TO },
         )
-        insertParts(rowId, req.parts)
+        try {
+            insertParts(rowId, req.parts)
+        } catch (e: Exception) {
+            runCatching { deleteRow(rowId) }
+            throw e
+        }
         return rowId
     }
 
@@ -271,9 +284,11 @@ internal class MmsStore(
                     part.charset?.let { put(MmsPartColumns.CHARSET, it) }
                 }
             }
-            val partUri = resolver.insert(uri, values) ?: return@forEach
+            // Fail rather than skip: a message missing a part looks complete but isn't.
+            val partUri = resolver.insert(uri, values) ?: error("Could not store an MMS part")
             if (!part.isTextOrSmil()) {
-                resolver.openOutputStream(partUri)?.use { it.write(part.data) }
+                val out = resolver.openOutputStream(partUri) ?: error("Could not open an MMS part for writing")
+                out.use { it.write(part.data) }
             }
         }
     }
@@ -315,3 +330,36 @@ internal class MmsStore(
 internal fun MmsPart.isTextOrSmil(): Boolean =
     contentType.equals(MmsPartColumns.TEXT_PLAIN, ignoreCase = true) ||
         contentType.equals(MmsPartColumns.SMIL, ignoreCase = true)
+
+/**
+ * The platform stores `sub` as the subject's encoded bytes read as ISO-8859-1 (that is how its
+ * own PduPersister writes it), with `sub_cs` naming the real charset. Writing plain Unicode
+ * here would show up as mojibake in other messaging apps.
+ */
+internal fun encodeMmsSubject(subject: String): String =
+    String(subject.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1)
+
+/** Reverse of [encodeMmsSubject]; also accepts plain text written by earlier versions of this app. */
+internal fun decodeMmsSubject(stored: String?, charset: Int): String? {
+    if (stored == null) return null
+    // Anything above 0xFF can't be ISO-8859-1 bytes: it is already real text.
+    if (stored.any { it.code > 0xFF }) return stored
+    val target = when (charset) {
+        MmsTokens.UTF_8 -> Charsets.UTF_8
+        MmsTokens.ISO_8859_1 -> return stored
+        MmsTokens.US_ASCII -> return stored
+        MmsTokens.UTF_16 -> Charsets.UTF_16
+        MmsTokens.UTF_16BE -> Charsets.UTF_16BE
+        else -> return stored
+    }
+    val bytes = stored.toByteArray(Charsets.ISO_8859_1)
+    return try {
+        target.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (e: java.nio.charset.CharacterCodingException) {
+        stored
+    }
+}

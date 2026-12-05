@@ -24,7 +24,8 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
 
         val parts = messages.map {
             SmsPart(
-                address = it.displayOriginatingAddress.orEmpty(),
+                // An operator message can come without a sender; keep it under a placeholder.
+                address = it.displayOriginatingAddress.orEmpty().ifBlank { UNKNOWN_SENDER },
                 body = it.displayMessageBody.orEmpty(),
                 timestampMillis = it.timestampMillis,
             )
@@ -32,7 +33,6 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
         val subscriptionId = subscriptionId(intent)
         // A single broadcast normally carries one sender; store every sender just in case.
         return joinParts(parts)
-            .filter { it.address.isNotBlank() }
             .mapNotNull { store(it, messages[it.firstIndex], subscriptionId) }
             .firstOrNull()
     }
@@ -78,5 +78,6 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
 
     private companion object {
         const val LEGACY_SUBSCRIPTION_EXTRA = "subscription"
+        const val UNKNOWN_SENDER = "Unknown"
     }
 }

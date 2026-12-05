@@ -16,6 +16,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.essage.app.lock.AppLock
 import com.essage.app.widget.EssageWidget
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import com.essage.app.settings.NotificationPreview
 import kotlinx.coroutines.flow.filterNotNull
 import com.essage.app.notifications.Notifier
 import com.essage.app.cleanup.MessageCleanup
@@ -33,6 +35,7 @@ import com.essage.core.intelligence.SpamAwareCategorizer
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.IncomingListener
 import com.essage.core.telephony.Telephony
+import com.essage.core.telephony.WaitingMmsListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,11 +121,21 @@ class EssageApp : Application() {
         appScope.launch {
             settings.settings.map { it.appLock }.distinctUntilChanged().collect { lock.onSettingChanged(it) }
         }
+        // The widget masks itself with the app lock or hidden previews: redraw when they change.
+        appScope.launch {
+            settings.settings
+                .map { it.appLock || it.notificationPreview == NotificationPreview.Hide }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { EssageWidget.refresh(this@EssageApp) }
+        }
         // Agent chat was removed: clear what it left on phones that had it.
         appScope.launch(Dispatchers.IO) { RemovedAgentData.clear(this@EssageApp) }
         // Every categorizer call (inbox, notifications, replies) sees the user's spam lists.
         Intelligence.install(MessageIntelligence(categorizer = SpamAwareCategorizer(RuleCategorizer(), ::spamFilter)))
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
+        // A failed MMS download is offered as a tap-to-download notification.
+        telephony.waitingListener = WaitingMmsListener { mms -> incomingHandler.handleWaitingMms(mms) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
         // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and
@@ -147,13 +160,18 @@ class EssageApp : Application() {
         appScope.launch {
             settings.settings.map { it.spamAutoDelete }.distinctUntilChanged().collect { if (inForeground) sweepSpam() }
         }
-        // Keep the telephony layer's options in step with the user's settings.
+        // Keep the telephony layer's options in step with the user's settings. Set once here, not
+        // only in the coroutine: a receiver can start the process and run before it gets a turn,
+        // and the defaults download MMS.
+        applyTelephonyOptions(settings.current)
         appScope.launch {
-            settings.settings.collect { current ->
-                telephony.options.deliveryReports = current.deliveryReports
-                telephony.options.autoDownloadMms = current.autoDownloadMms
-            }
+            settings.settings.collect { current -> applyTelephonyOptions(current) }
         }
+    }
+
+    private fun applyTelephonyOptions(current: com.essage.app.settings.AppSettings) {
+        telephony.options.deliveryReports = current.deliveryReports
+        telephony.options.autoDownloadMms = current.autoDownloadMms
     }
 
     /** Deletes old spam, on screen only: it needs the sorted inbox, which a receiver never starts. */

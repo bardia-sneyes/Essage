@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStreamReader
@@ -56,34 +57,41 @@ internal class ProviderBackup(
         var mmsWritten = 0
         progress(0, total)
 
-        openForWriting(uri).use { stream ->
-            val json = JsonWriter(OutputStreamWriter(BufferedOutputStream(stream), Charsets.UTF_8))
-            val writer = BackupWriter(json)
-            writer.begin(BackupHeader(BackupFormat.VERSION, clock(), includeMms && includeAttachments, smsTotal, mmsTotal))
-            writer.prefs(currentPrefs())
+        // Written to cache first, so a cancel or failure never truncates the user's existing backup file.
+        val temp = File.createTempFile("backup", ".json", context.cacheDir)
+        try {
+            temp.outputStream().use { stream ->
+                val json = JsonWriter(OutputStreamWriter(BufferedOutputStream(stream), Charsets.UTF_8))
+                val writer = BackupWriter(json)
+                writer.begin(BackupHeader(BackupFormat.VERSION, clock(), includeMms && includeAttachments, smsTotal, mmsTotal))
+                writer.prefs(currentPrefs())
 
-            query(Sms.CONTENT_URI, SMS_PROJECTION, null, "${Sms.DATE} ASC") { c ->
-                job.ensureActive()
-                writer.sms(c.toSmsRecord())
-                smsWritten++
-                if (++done % PROGRESS_EVERY == 0) progress(done, maxOf(total, done))
-            }
-
-            writer.startMms()
-            if (includeMms) {
-                val threads = threadAddresses()
-                query(Mms.CONTENT_URI, MMS_PROJECTION, MMS_MESSAGES, "${Mms.DATE} ASC") { c ->
+                query(Sms.CONTENT_URI, SMS_PROJECTION, null, "${Sms.DATE} ASC") { c ->
                     job.ensureActive()
-                    val record = c.toMmsRecord(threads, includeAttachments)
-                    if (record != null) {
-                        writer.mms(record)
-                        mmsWritten++
-                    }
+                    writer.sms(c.toSmsRecord())
+                    smsWritten++
                     if (++done % PROGRESS_EVERY == 0) progress(done, maxOf(total, done))
                 }
+
+                writer.startMms()
+                if (includeMms) {
+                    val threads = threadAddresses()
+                    query(Mms.CONTENT_URI, MMS_PROJECTION, MMS_MESSAGES, "${Mms.DATE} ASC") { c ->
+                        job.ensureActive()
+                        val record = c.toMmsRecord(threads, includeAttachments)
+                        if (record != null) {
+                            writer.mms(record)
+                            mmsWritten++
+                        }
+                        if (++done % PROGRESS_EVERY == 0) progress(done, maxOf(total, done))
+                    }
+                }
+                writer.end()
+                json.flush()
             }
-            writer.end()
-            json.flush()
+            openForWriting(uri).use { out -> temp.inputStream().use { it.copyTo(out) } }
+        } finally {
+            temp.delete()
         }
         progress(done, maxOf(total, done))
         ExportResult(smsWritten, mmsWritten)
@@ -318,7 +326,6 @@ internal class ProviderBackup(
         if (recipients.isEmpty()) return false
         var rowUri: Uri? = null
         return try {
-            val threadId = Threads.getOrCreateThreadId(context, recipients.toSet())
             val mediaMissing = record.parts.any { !isTextPart(it.contentType) && it.data == null }
             val parts = record.parts.filter { part ->
                 when {
@@ -327,6 +334,9 @@ internal class ProviderBackup(
                     else -> part.data != null
                 }
             }
+            // A media-only message whose media is missing would become an empty row that later blocks a full restore as a duplicate.
+            if (parts.isEmpty()) return false
+            val threadId = Threads.getOrCreateThreadId(context, recipients.toSet())
             val values = ContentValues().apply {
                 put(Mms.THREAD_ID, threadId)
                 put(Mms.DATE, record.dateSeconds)

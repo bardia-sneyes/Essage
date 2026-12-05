@@ -63,7 +63,9 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.gradientBorder
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.directionOf
 import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.theme.rememberPersianText
 
 /** What the selection bar's buttons do. */
 internal class SelectionActions(
@@ -304,8 +306,8 @@ internal fun MessageDetailsCard(rows: List<DetailRow>, preview: String?, loading
             Text(stringResource(R.string.conv_message_details), style = type.title, modifier = Modifier.semantics { heading() })
             if (!preview.isNullOrBlank()) {
                 Text(
-                    text = preview,
-                    style = type.body,
+                    text = rememberPersianText(preview),
+                    style = type.body.copy(textDirection = directionOf(preview)),
                     color = colors.contentMuted,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,

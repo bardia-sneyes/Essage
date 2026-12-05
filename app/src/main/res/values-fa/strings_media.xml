@@ -161,4 +161,6 @@
         <item quantity="one">%d پیام</item>
         <item quantity="other">%d پیام</item>
     </plurals>
+    <string name="media_voice_note_cant_play">این پیام صوتی پخش نمی‌شود</string>
+    <string name="media_contact_no_app">برنامه‌ای برای افزودن به مخاطبان پیدا نشد</string>
 </resources>

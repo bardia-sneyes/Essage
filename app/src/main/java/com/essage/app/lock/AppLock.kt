@@ -105,9 +105,13 @@ class AppLock(
         private val AUTHENTICATORS: Int
             get() = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
+        /** The phone has a screen lock at all; without one the unlock prompt can never succeed. */
+        fun isDeviceSecure(context: Context): Boolean =
+            context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+
         /** The phone has a screen lock (PIN, pattern, password) the prompt can fall back to. */
         fun canLock(context: Context): Boolean {
-            val secure = context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+            val secure = isDeviceSecure(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val manager = context.getSystemService(BiometricManager::class.java) ?: return secure
                 return try {

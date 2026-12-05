@@ -161,4 +161,6 @@
         <item quantity="one">%d message</item>
         <item quantity="other">%d messages</item>
     </plurals>
+    <string name="media_voice_note_cant_play">Can\'t play this voice note</string>
+    <string name="media_contact_no_app">No contacts app to add this to</string>
 </resources>

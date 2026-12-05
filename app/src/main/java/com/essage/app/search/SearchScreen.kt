@@ -91,7 +91,7 @@ fun SearchScreen(
     onOpenConversation: (threadId: Long, title: String, focusKey: String?, query: String?) -> Unit,
 ) {
     val app = LocalContext.current.essageApp
-    val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository) }
+    val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository, app.data.conversations) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     SearchContent(
         state = state,

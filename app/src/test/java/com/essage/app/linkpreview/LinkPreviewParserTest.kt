@@ -3,6 +3,7 @@ package com.essage.app.linkpreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkPreviewParserTest {
@@ -48,5 +49,30 @@ class LinkPreviewParserTest {
     @Test
     fun ampersandEntitiesDecodeOnce() {
         assertEquals("&lt;", LinkPreviewParser.decode("&amp;lt;"))
+    }
+
+    @Test
+    fun namedEntitiesDecode() {
+        assertEquals("It\u2019s \u2013 caf\u00E9 \u2026 &unknown;", LinkPreviewParser.decode("It&rsquo;s &ndash; caf&eacute; &hellip; &unknown;"))
+        val p = LinkPreviewParser.parse("<title>Rock &amp; Roll &mdash; Live</title>", "https://x.y")
+        assertEquals("Rock & Roll \u2014 Live", p.title)
+    }
+
+    @Test
+    fun rawGreaterThanInsideContentKeepsDescription() {
+        val html = "<meta name=\"description\" content=\"a > b and c\"><meta property=\"og:title\" content=\"T\">"
+        val p = LinkPreviewParser.parse(html, "https://x.y")
+        assertEquals("a > b and c", p.description)
+        assertEquals("T", p.title)
+    }
+
+    @Test
+    fun unterminatedTagsParseInLinearTime() {
+        val hostile = "<meta ".repeat(80_000) + "<title>" + "<meta name=\"a".repeat(20_000)
+        val start = System.nanoTime()
+        LinkPreviewParser.parse(hostile, "https://x.y")
+        LinkPreviewParser.declaredCharset(hostile)
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue("took $ms ms", ms < 2_000)
     }
 }

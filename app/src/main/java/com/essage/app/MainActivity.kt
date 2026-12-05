@@ -17,20 +17,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.essage.app.lock.LockGate
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     /** The latest Intent's target, consumed by the nav host once it is ready. */
     private var pendingLaunch by mutableStateOf<LaunchRequest?>(null)
+    private var launchJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // After a configuration change the back stack already reflects the original Intent.
-        if (savedInstanceState == null) pendingLaunch = LaunchRequest.from(intent, ::typeOf)
+        if (savedInstanceState == null) resolveLaunch(intent)
 
         val app = essageApp
         if (app.canReadMessages()) {
@@ -62,7 +67,8 @@ class MainActivity : ComponentActivity() {
                     EssageRoot(
                         app = app,
                         launch = pendingLaunch,
-                        onLaunchHandled = { pendingLaunch = null },
+                        // Only clear the request just handled, never a newer one that arrived meanwhile.
+                        onLaunchHandled = { handled -> if (pendingLaunch === handled) pendingLaunch = null },
                     )
                 }
             }
@@ -88,16 +94,28 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /**
+     * Reads the Intent's target off the main thread: looking up a shared item's type calls the
+     * sender's provider, which can be slow. A newer Intent replaces one still being read.
+     */
+    private fun resolveLaunch(intent: Intent) {
+        launchJob?.cancel()
+        launchJob = lifecycleScope.launch {
+            pendingLaunch = withContext(Dispatchers.IO) { LaunchRequest.from(intent, packageName, ::typeOf) }
+        }
+    }
+
+    /** A sender's provider can throw anything; fall back to the Intent's own type then. */
     private fun typeOf(uri: Uri): String? = try {
         contentResolver.getType(uri)
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) {
         null
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingLaunch = LaunchRequest.from(intent, ::typeOf)
+        resolveLaunch(intent)
     }
 }
 

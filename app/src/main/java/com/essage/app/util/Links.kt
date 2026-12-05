@@ -4,8 +4,12 @@ import java.net.URI
 
 /** Web links written in a message ("https://…", "www.…"), as the bubbles underline them. Pure. */
 object Links {
-    private val pattern = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+""")
-    private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\""
+    // A link ends at whitespace, quotes, Arabic/Persian punctuation (، ؛ ؟ ۔ « ») and invisible
+    // bidi/format marks (ZW*, LRM/RLM, embeddings, isolates, BOM) that Persian text puts around it.
+    private val pattern = Regex(
+        """(?i)\b(?:https?://|www\.)[^\s<>"\u060C\u061B\u061F\u06D4\u00AB\u00BB\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+""",
+    )
+    private const val TRAILING_PUNCTUATION = ".,;:!?)]}'\"\u2019\u201D\u2026"
 
     /** One link: where it sits in the text and the address it opens (with a scheme). */
     data class Found(val start: Int, val end: Int, val url: String)

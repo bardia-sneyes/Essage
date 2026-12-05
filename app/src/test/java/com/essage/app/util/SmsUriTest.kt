@@ -63,4 +63,10 @@ class SmsUriTest {
         assertEquals("%zz", SmsUri.percentDecode("%zz"))
         assertEquals("a+b", SmsUri.percentDecode("a+b"))
     }
+
+    @Test
+    fun persianAndArabicDigitsBecomeAscii() {
+        assertEquals("09123456789", SmsUri.normalizeAddress("۰۹۱۲ ۳۴۵ ۶۷۸۹"))
+        assertEquals("+989123456789", SmsUri.normalizeAddress("+٩٨٩١٢٣٤٥٦٧٨٩"))
+    }
 }

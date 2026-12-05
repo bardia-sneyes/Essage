@@ -17,12 +17,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 object MessageCleanup {
     private const val TAG = "MessageCleanup"
 
-    /** How long the spam sweep waits for the inbox to be sorted. */
-    private const val INBOX_WAIT_MILLIS = 8_000L
+    /** How long the spam sweep waits for the inbox to be read for real (a big inbox takes a while). */
+    private const val INBOX_WAIT_MILLIS = 60_000L
 
     /** Threads the inbox files under spam, unless pinned. Pure. */
     fun spamThreads(lists: InboxLists): List<Long> =
         (lists.inbox + lists.archived).filter { it.isSpam && !it.isPinned }.map { it.threadId }
+
+    /** Threads that are spam in both [first] and [second]; a thread that left either is spared. Pure. */
+    fun confirmedSpam(first: InboxLists, second: InboxLists): List<Long> {
+        val again = spamThreads(second).toHashSet()
+        return spamThreads(first).filter { it in again }
+    }
 
     /** Starred message ids, split by kind. Pure. */
     fun starredIds(starred: List<StarredMessage>): Pair<List<Long>, List<Long>> {
@@ -46,14 +52,22 @@ object MessageCleanup {
         return deleted
     }
 
-    /** Deletes spam older than "Delete spam" allows, once the inbox has sorted the threads. */
+    /**
+     * Deletes spam older than "Delete spam" allows, once the inbox has been read live: a saved
+     * or latest-message-only guess never counts, since the deletion cannot be undone.
+     */
     suspend fun deleteSpam(app: EssageApp, now: Long = System.currentTimeMillis()): Int {
         val setting = app.settings.current.spamAutoDelete
         if (setting == SpamAutoDelete.Off || !app.canReadMessages()) return 0
-        val lists = withTimeoutOrNull(INBOX_WAIT_MILLIS) { app.inbox.lists.filterNotNull().first() } ?: return 0
-        val threads = spamThreads(lists)
-        if (threads.isEmpty()) return 0
+        val settled = withTimeoutOrNull(INBOX_WAIT_MILLIS) {
+            app.inbox.lists.filterNotNull().first { it.settled }
+        } ?: return 0
+        if (spamThreads(settled).isEmpty()) return 0
         val (sms, mms) = starredIds(app.data.starred.changes().first())
+        // Judged again just before deleting: a thread marked not-spam meanwhile stays.
+        val latest = app.inbox.lists.value?.takeIf { it.settled } ?: return 0
+        val threads = confirmedSpam(settled, latest)
+        if (threads.isEmpty()) return 0
         val deleted = app.telephony.repository.deleteBefore(
             beforeMillis = now - setting.millis,
             onlyThreads = threads,

@@ -1,7 +1,9 @@
 package com.essage.core.data
 
 import android.content.ContentValues
+import android.util.Log
 import com.essage.core.telephony.Conversation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,9 +59,19 @@ internal class SqlConversationPrefs(
         .distinctUntilChanged()
 
     override fun organize(conversations: Flow<List<Conversation>>): Flow<OrganizedConversations> =
-        combine(conversations.onEach { reconcile(it) }, entries()) { list, entries ->
+        combine(conversations.onEach { reconcileQuietly(it) }, entries()) { list, entries ->
             ConversationPrefsLogic.organize(list, entries, clock())
         }.distinctUntilChanged()
+
+    /** Housekeeping only: a failed write (disk full) must not end the inbox's flow. */
+    private suspend fun reconcileQuietly(conversations: List<Conversation>) {
+        try {
+            reconcile(conversations)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not reconcile conversation prefs", e)
+        }
+    }
 
     override suspend fun pin(threadId: Long, addresses: List<String>) = modify {
         ConversationPrefsLogic.pin(it, threadId, ParticipantKey.of(addresses), clock())
@@ -90,9 +102,9 @@ internal class SqlConversationPrefs(
 
     override suspend fun forget(threadId: Long) = modify { ConversationPrefsLogic.forget(it, threadId) }
 
-    override fun isMuted(threadId: Long, address: String?, nowMillis: Long): Boolean {
+    override fun isMuted(threadId: Long, address: String?, nowMillis: Long, recipients: Collection<String>?): Boolean {
         ensureLoaded()
-        return ConversationPrefsLogic.isMuted(state.value, threadId, address, nowMillis)
+        return ConversationPrefsLogic.isMuted(state.value, threadId, address, nowMillis, recipients)
     }
 
     override suspend fun reconcile(conversations: List<Conversation>) {

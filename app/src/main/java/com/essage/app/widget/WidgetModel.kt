@@ -12,6 +12,8 @@ data class WidgetModel(
     /** Unread threads, newest first; recent ones when nothing is unread. */
     val rows: List<Row>,
     val unreadThreads: Int,
+    /** Senders, texts and codes are left out (app lock on, or notification previews hidden). */
+    val hidden: Boolean = false,
 ) {
     data class Code(val code: String, val sender: String, val threadId: Long, val dateMillis: Long)
 
@@ -24,8 +26,19 @@ data class WidgetModel(
 
         val EMPTY = WidgetModel(null, emptyList(), 0)
 
-        fun of(lists: InboxLists, now: Long): WidgetModel {
+        /**
+         * [hidden]: the widget sits on the home screen without the app lock, so it shows only
+         * that threads are waiting: no code (and no Copy), sender or text.
+         */
+        fun of(lists: InboxLists, now: Long, hidden: Boolean = false): WidgetModel {
             val items = (lists.pinned + lists.inbox).filter { !it.isSpam || it.isPinned }
+            if (hidden) {
+                val unread = items.filter { it.conversation.unreadCount > 0 }.sortedByDescending { it.conversation.dateMillis }
+                val rows = unread.take(MAX_ROWS).map { item ->
+                    Row(item.threadId, AppText.get(R.string.inbox_new_message), "", item.conversation.dateMillis, unread = true)
+                }
+                return WidgetModel(null, rows, unread.size, hidden = true)
+            }
             val code = items
                 .filter { it.code != null && now - it.conversation.dateMillis in 0..CODE_FRESH_MILLIS }
                 .maxByOrNull { it.conversation.dateMillis }

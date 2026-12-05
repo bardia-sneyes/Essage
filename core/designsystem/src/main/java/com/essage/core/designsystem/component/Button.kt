@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -175,6 +177,8 @@ fun EssageFab(
                 haptics.press()
                 onClick()
             }
+            // Collapsed, the label is not composed, so the icon-only button needs its name spoken.
+            .semantics { if (!expanded) contentDescription = text }
             .animateContentSize(EssageMotion.standard<IntSize>().orSnap(reduced))
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp),

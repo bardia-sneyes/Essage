@@ -130,13 +130,15 @@ class VoiceRecorder(private val context: Context) {
     /** Stops and throws the recording away. */
     fun cancel() {
         val media = recorder ?: return
+        // release() clears [file], so keep the reference to delete the raw recording.
+        val target = file
         try {
             media.stop()
         } catch (e: RuntimeException) {
             // Nothing recorded yet.
         }
         release(media)
-        file?.delete()
+        target?.delete()
     }
 
     private fun release(media: MediaRecorder) {

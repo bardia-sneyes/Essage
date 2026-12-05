@@ -6,6 +6,7 @@ import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.ExtractionType
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /** What a chip under a message does when tapped. Mapped to an Intent by the screen. */
 sealed interface ChipAction {
@@ -39,13 +40,13 @@ class ChipLabels(
     companion object {
         /** The labels in the app language (see [AppText]). */
         fun localized(): ChipLabels = ChipLabels(
-            copy = { AppText.get(R.string.conv_chip_copy, it) },
+            copy = { AppText.get(R.string.conv_chip_copy, isolateAlways(it)) },
             track = AppText.get(R.string.conv_chip_track),
-            open = { AppText.get(R.string.conv_chip_open, it) },
-            call = { AppText.get(R.string.conv_chip_call, it) },
+            open = { AppText.get(R.string.conv_chip_open, isolateAlways(it)) },
+            call = { AppText.get(R.string.conv_chip_call, isolateAlways(it)) },
             copyNumber = AppText.get(R.string.conv_chip_copy_number),
-            email = { AppText.get(R.string.conv_chip_email, it) },
-            addEvent = { AppText.get(R.string.conv_chip_add_event, it) },
+            email = { AppText.get(R.string.conv_chip_email, isolateAlways(it)) },
+            addEvent = { AppText.get(R.string.conv_chip_add_event, isolateAlways(it)) },
         )
     }
 }
@@ -54,7 +55,8 @@ class ChipLabels(
  * Turns what core:intelligence found in a message into chip actions. One-time codes keep their
  * own COPY chip (see MessageBubble). Account numbers, amounts, dates nothing can place, and long
  * or punctuated numbers get no Copy chip: in a bank text they are a wall of buttons nobody taps.
- * Times that only stamp the message ("18:03:45", or the minute it arrived) get no calendar chip.
+ * Times that only stamp the message ("18:03:45", or the minute it arrived) get no calendar chip,
+ * and neither do plans already past: dates are read against when the message was sent.
  * Pure.
  */
 object ExtractionActions {
@@ -106,14 +108,15 @@ object ExtractionActions {
             )
             ExtractionType.Email -> listOf(ChipAction.Compose(labels.email(shorten(extraction.value)), extraction.value))
             ExtractionType.DateTime -> {
-                val guess = DateTimeGuess.parse(extraction.value, now, dayFirst)
-                if (guess == null || isStamp(extraction, guess, sentAt)) {
+                // "tomorrow" and year-less dates mean what they meant when the message was sent.
+                val guess = DateTimeGuess.parse(extraction.value, sentAt ?: now, dayFirst)
+                if (guess == null || isStamp(extraction, guess, sentAt) || isPast(guess, now)) {
                     emptyList()
                 } else {
                     listOf(
                         ChipAction.AddEvent(
                             label = labels.addEvent(isolate(shown)),
-                            beginMillis = guess.toLocalDateTime().atZone(zone).toInstant().toEpochMilli(),
+                            beginMillis = beginMillis(guess, zone),
                             allDay = guess.allDay,
                             title = eventTitle(body, sender),
                             description = body,
@@ -123,6 +126,14 @@ object ExtractionActions {
             }
         }
     }
+
+    /**
+     * When the event starts. Calendars read an all-day event as a UTC date, so it is UTC midnight
+     * of the date; local midnight would land on the day before east of Greenwich.
+     */
+    fun beginMillis(guess: GuessedTime, zone: ZoneId): Long =
+        if (guess.allDay) guess.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        else guess.toLocalDateTime().atZone(zone).toInstant().toEpochMilli()
 
     /** "example.com" from "https://www.example.com/a/b?c". */
     fun hostOf(url: String): String =
@@ -158,6 +169,10 @@ object ExtractionActions {
         return if (time == null) guess.date.isBefore(sentAt.toLocalDate()) else guess.toLocalDateTime().isBefore(sentAt)
     }
 
+    /** A plan whose time has already gone by: an old "delivery tomorrow 17:00" isn't worth a calendar chip. */
+    private fun isPast(guess: GuessedTime, now: LocalDateTime): Boolean =
+        if (guess.time == null) guess.date.isBefore(now.toLocalDate()) else guess.toLocalDateTime().isBefore(now)
+
     private fun shorten(text: String): String =
         if (text.length > MAX_LABEL) text.take(MAX_LABEL - 1).trimEnd() + "…" else text
 }
@@ -172,3 +187,9 @@ internal fun isolate(text: String): String =
     } else {
         text
     }
+
+/**
+ * Wraps [text] in first-strong isolates whatever it holds. [isolate] leaves "+989121234567" alone,
+ * but inside Persian text its leading plus then lands on the wrong end of the number.
+ */
+internal fun isolateAlways(text: String): String = "\u2068$text\u2069"

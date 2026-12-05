@@ -17,6 +17,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -44,9 +45,13 @@ class LinkPreviews(
     private val memory = LruCache<String, Result>(MEMORY_ENTRIES)
     private val inFlight = ConcurrentHashMap<String, Deferred<Result?>>()
     private val network = Semaphore(PARALLEL)
+    private val failedAt = ConcurrentHashMap<String, Long>()
 
-    /** A preview, or none (the page has no card). */
-    private class Result(val loaded: LoadedPreview?)
+    /**
+     * A preview, or none (the page has no card). [transient] marks a failure that may pass (offline,
+     * timeout, server error): it is not remembered, so the card is tried again later.
+     */
+    private class Result(val loaded: LoadedPreview?, val transient: Boolean = false)
 
     /** What is already in memory for [url]: drawn on the first frame without waiting. */
     fun peek(url: String): LoadedPreview? = memory.get(url)?.loaded
@@ -61,14 +66,15 @@ class LinkPreviews(
     /** The card for [url] from memory, disk or the web; null when there is none or fetching is off. */
     suspend fun load(url: String): LoadedPreview? {
         memory.get(url)?.let { return it.loaded }
-        val job = inFlight.getOrPut(url) {
-            scope.async(Dispatchers.IO) {
-                try {
-                    resolve(url)
-                } finally {
-                    inFlight.remove(url)
-                }
-            }
+        // Lazy, so it cannot finish (and try to remove itself) before it is in the map.
+        var created = false
+        val job = inFlight.computeIfAbsent(url) {
+            created = true
+            scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) { resolve(url) }
+        }
+        if (created) {
+            job.invokeOnCompletion { inFlight.remove(url, job) }
+            job.start()
         }
         return job.await()?.loaded
     }
@@ -80,7 +86,18 @@ class LinkPreviews(
             return it
         }
         if (!enabled()) return null
+        val failed = failedAt[url]
+        if (failed != null) {
+            if (System.currentTimeMillis() - failed < RETRY_TRANSIENT_MILLIS) return null
+            failedAt.remove(url)
+        }
         val result = network.withPermit { fetch(url, key) }
+        if (result.transient) {
+            // Not cached: offline or a bad moment must not hide the card for a day. Only a short
+            // pause, so scrolling does not ask the network again and again.
+            failedAt[url] = System.currentTimeMillis()
+            return null
+        }
         memory.put(url, result)
         writeDisk(key, result)
         return result
@@ -99,7 +116,7 @@ class LinkPreviews(
             Result(LoadedPreview(preview, image))
         } catch (e: IOException) {
             Log.i(TAG, "No preview for a link: ${e.javaClass.simpleName}")
-            Result(null)
+            Result(null, transient = true)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.w(TAG, "Link preview failed", e)
@@ -108,7 +125,8 @@ class LinkPreviews(
     }
 
     private fun downloadImage(url: String, key: String): File? = try {
-        val body = get(url, MAX_IMAGE_BYTES, accept = "image/*")
+        // A picture over the cap is no picture: a cut-off file would not decode.
+        val body = get(url, MAX_IMAGE_BYTES, accept = "image/*", allowTruncated = false)
         if (body == null || !body.contentType.startsWith("image/") || body.bytes.isEmpty()) {
             null
         } else {
@@ -121,10 +139,17 @@ class LinkPreviews(
 
     private class Body(val bytes: ByteArray, val contentType: String, val charset: String?, val finalUrl: String)
 
-    /** GETs [url], following redirects by hand so every hop is checked; null on a refusal. */
-    private fun get(url: String, maxBytes: Int, accept: String): Body? {
+    /**
+     * GETs [url], following redirects by hand so every hop is checked; null on a refusal. Throws
+     * [IOException] when the web could not be reached or answered with a server error, or when it
+     * took longer than [TOTAL_MILLIS] in all. A body over [maxBytes] is cut there when
+     * [allowTruncated] is set, and refused (null) otherwise.
+     */
+    private fun get(url: String, maxBytes: Int, accept: String, allowTruncated: Boolean = true): Body? {
+        val deadline = System.nanoTime() + TOTAL_MILLIS * 1_000_000L
         var current = url
         repeat(MAX_REDIRECTS + 1) {
+            if (System.nanoTime() - deadline > 0) throw IOException("Took too long")
             val target = URL(current)
             if (target.protocol != "https" && target.protocol != "http") return null
             if (!isPublic(target.host)) return null
@@ -142,10 +167,12 @@ class LinkPreviews(
                     current = URL(target, location).toString()
                     return@repeat
                 }
+                if (code >= 500) throw IOException("Server error $code")
                 if (code !in 200..299) return null
+                if (!allowTruncated && connection.contentLengthLong > maxBytes) return null
                 val type = connection.contentType.orEmpty().lowercase()
                 val charset = type.substringAfter("charset=", "").trim().trim('"').ifEmpty { null }
-                val bytes = connection.inputStream.use { it.readAtMost(maxBytes) }
+                val bytes = connection.inputStream.use { readAtMost(it, maxBytes, deadline, allowTruncated) } ?: return null
                 return Body(bytes, type, charset, connection.url.toString())
             } finally {
                 connection.disconnect()
@@ -207,6 +234,8 @@ class LinkPreviews(
         private const val PARALLEL = 3
         private const val MAX_REDIRECTS = 5
         private const val TIMEOUT_MILLIS = 6_000
+        private const val TOTAL_MILLIS = 12_000L
+        private const val RETRY_TRANSIENT_MILLIS = 60_000L
         private const val MAX_PAGE_BYTES = 512 * 1024
         private const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
         private const val KEEP_MILLIS = 7L * 24 * 60 * 60 * 1000
@@ -218,11 +247,8 @@ class LinkPreviews(
             if (host.isNullOrBlank()) return false
             val lower = host.lowercase()
             if (lower == "localhost" || lower.endsWith(".local") || lower.endsWith(".internal") || lower.endsWith(".lan")) return false
-            val addresses = try {
-                InetAddress.getAllByName(host)
-            } catch (e: IOException) {
-                return false
-            }
+            // A failed lookup throws: offline looks the same as a bad name, so it is not final.
+            val addresses = InetAddress.getAllByName(host)
             return addresses.isNotEmpty() && addresses.none {
                 it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress ||
                     it.isMulticastAddress || isCarrierGradeNat(it) || isUniqueLocalV6(it)
@@ -248,15 +274,23 @@ class LinkPreviews(
             Charsets.UTF_8
         }
 
-        private fun InputStream.readAtMost(max: Int): ByteArray {
+        /**
+         * Reads up to [max] bytes of [stream], giving up with [IOException] once the [deadline]
+         * (a [System.nanoTime] value) has passed, since the read timeout only covers one read. When the
+         * stream holds more than [max]: the first [max] bytes if [allowTruncated], otherwise null.
+         */
+        internal fun readAtMost(stream: InputStream, max: Int, deadline: Long, allowTruncated: Boolean): ByteArray? {
             val out = java.io.ByteArrayOutputStream()
             val buffer = ByteArray(16 * 1024)
-            while (out.size() < max) {
-                val n = read(buffer, 0, minOf(buffer.size, max - out.size()))
-                if (n < 0) break
+            while (true) {
+                if (System.nanoTime() - deadline > 0) throw IOException("Took too long")
+                if (out.size() >= max) {
+                    return if (allowTruncated || stream.read() < 0) out.toByteArray() else null
+                }
+                val n = stream.read(buffer, 0, minOf(buffer.size, max - out.size()))
+                if (n < 0) return out.toByteArray()
                 out.write(buffer, 0, n)
             }
-            return out.toByteArray()
         }
     }
 }

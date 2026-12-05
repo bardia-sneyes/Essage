@@ -18,10 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
+import com.essage.app.conversation.isolateAlways
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -48,6 +50,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BlockedScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.essageApp
     val blocking = app.data.blocking
     val flow = remember(blocking) {
@@ -81,16 +84,17 @@ fun BlockedScreen(onBack: () -> Unit) {
         onInputChange = { input = it },
         onBlock = {
             val address = input.trim()
-            run(context.getString(R.string.set_couldnt_block, address)) {
+            val shown = isolateAlways(address)
+            run(resources.getString(R.string.set_couldnt_block, shown)) {
                 if (blocking.block(address)) {
                     input = ""
-                    snackbar.show(context.getString(R.string.set_blocked_done, address))
+                    snackbar.show(resources.getString(R.string.set_blocked_done, shown))
                 } else {
-                    snackbar.show(context.getString(R.string.set_couldnt_block, address), tone = SnackbarTone.Danger)
+                    snackbar.show(resources.getString(R.string.set_couldnt_block, shown), tone = SnackbarTone.Danger)
                 }
             }
         },
-        onUnblock = { address -> run(context.getString(R.string.set_couldnt_unblock, address)) { blocking.unblock(address) } },
+        onUnblock = { address -> run(resources.getString(R.string.set_couldnt_unblock, isolateAlways(address))) { blocking.unblock(address) } },
         snackbar = snackbar,
         onBack = onBack,
     )

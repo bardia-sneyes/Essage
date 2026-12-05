@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.core.designsystem.theme.directionOf
 import com.essage.core.designsystem.theme.rememberPersianText
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +54,17 @@ import com.essage.core.intelligence.ThreadSummary
 /** What the schedule picker is for: the draft ([id] null) or moving a scheduled message. */
 internal data class ScheduleTarget(val id: Long?, val currentMillis: Long?)
 
+private const val NO_VALUE = Long.MIN_VALUE
+
+/** Keeps the open schedule picker's target over a rotation (an empty list is "no target"). */
+internal val ScheduleTargetSaver = listSaver<ScheduleTarget?, Long>(
+    save = { target -> if (target == null) emptyList() else listOf(target.id ?: NO_VALUE, target.currentMillis ?: NO_VALUE) },
+    restore = { saved ->
+        if (saved.size < 2) null
+        else ScheduleTarget(saved[0].takeIf { it != NO_VALUE }, saved[1].takeIf { it != NO_VALUE })
+    },
+)
+
 /**
  * A suggested reply: the text as written, on a glass pill. Replies float in one after another
  * ([index] is the place in that stagger).
@@ -77,8 +90,8 @@ internal fun SuggestionChip(text: String, index: Int, onClick: () -> Unit) {
     ) {
         if (index == 0) Glyph(GlyphType.Sparkle, size = 13.dp, color = colors.accentText)
         Text(
-            text = text,
-            style = EssageTheme.typography.label.copy(fontSize = 14.sp, lineHeight = 18.sp),
+            text = rememberPersianText(text),
+            style = EssageTheme.typography.label.copy(fontSize = 14.sp, lineHeight = 18.sp, textDirection = directionOf(text)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -273,7 +286,7 @@ internal fun MuteDialog(onDismiss: () -> Unit, onPick: (MuteDuration) -> Unit) {
 @Composable
 internal fun BlockDialog(address: String, onDismiss: () -> Unit, onBlock: (deleteThread: Boolean) -> Unit) {
     EssageDialog(
-        title = stringResource(R.string.conv_block_title, address),
+        title = stringResource(R.string.conv_block_title, isolateAlways(address)),
         message = stringResource(R.string.conv_block_message),
         onDismiss = onDismiss,
     ) {

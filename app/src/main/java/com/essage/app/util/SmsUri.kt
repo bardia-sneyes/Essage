@@ -34,9 +34,9 @@ object SmsUri {
         return SmsUriTarget(addresses, body)
     }
 
-    /** Strips visual separators from phone numbers; leaves alphanumeric senders alone. */
+    /** Strips visual separators from phone numbers (Persian digits become ASCII); leaves alphanumeric senders alone. */
     fun normalizeAddress(raw: String): String {
-        val trimmed = raw.trim()
+        val trimmed = Addresses.asciiDigits(raw.trim())
         if (!phoneLike.matches(trimmed)) return trimmed
         val leadingPlus = trimmed.startsWith("+")
         val digits = trimmed.filter { it.isDigit() }

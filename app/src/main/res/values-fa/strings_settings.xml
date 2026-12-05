@@ -250,6 +250,7 @@
     <string name="set_lock_title">Essage قفل است</string>
     <string name="set_lock_body">برای باز کردن پیام‌هایتان از اثر انگشت، چهره یا قفل صفحه استفاده کنید.</string>
     <string name="set_lock_unlock">باز کردن قفل</string>
+    <string name="set_lock_released">قفل برنامه خاموش شد، چون این گوشی دیگر قفل صفحه ندارد</string>
 
     <!-- Onboarding -->
     <string name="set_onb_setup">راه‌اندازی</string>

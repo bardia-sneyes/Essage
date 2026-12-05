@@ -14,6 +14,7 @@ object TextNormalizer {
      * - digits of any script (Persian ۰-۹, Arabic-Indic ٠-٩, full-width, …) become ASCII,
      * - Arabic thousands/decimal separators become `,` / `.`, Persian `؟` becomes `?`,
      * - Arabic yeh/kaf/alef variants become their Persian/bare forms,
+     * - curly apostrophes become `'`,
      * - ZWNJ, bidi marks and odd spaces become a plain space, dash variants become `-`,
      * - everything else is lower-cased.
      */
@@ -33,6 +34,7 @@ object TextNormalizer {
             0x066A -> '%' // Arabic percent sign
             0x061B -> ';' // Arabic semicolon
             0xFF1A -> ':'
+            0x2018, 0x2019, 0x02BC -> '\'' // curly apostrophes -> straight, so "what's" keywords match
             0x00A0, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202F, 0x2009, 0x2007, 0x2066, 0x2067, 0x2068, 0x2069 -> ' '
             0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212 -> '-'
             0x064A, 0x0649 -> 'ی' // Arabic yeh / alef maksura -> Persian yeh

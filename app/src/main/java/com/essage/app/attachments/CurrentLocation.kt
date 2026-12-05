@@ -25,17 +25,34 @@ object CurrentLocation {
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Providers to try, best first. GPS and passive need the fine permission; with only
+     * Approximate granted, asking them throws a SecurityException, so only network is used.
+     */
+    internal fun candidateProviders(fine: Boolean): List<String> =
+        if (fine) {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        } else {
+            listOf(LocationManager.NETWORK_PROVIDER)
+        }
+
     @SuppressLint("MissingPermission")
     suspend fun get(context: Context, timeoutMillis: Long = 15_000L): SharedLocation? {
         if (!hasPermission(context)) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val providers = candidateProviders(fine)
             .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
         val lastKnown = providers.mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time }
         val fresh = withTimeoutOrNull(timeoutMillis) {
             val provider = providers.firstOrNull { it != LocationManager.PASSIVE_PROVIDER } ?: return@withTimeoutOrNull null
-            single(context, manager, provider)
+            // A provider can still refuse (permission revoked meanwhile); fall back to the last fix.
+            try {
+                single(context, manager, provider)
+            } catch (e: SecurityException) {
+                null
+            }
         }
         // A stale last fix is still better than nothing indoors; the user sees it before sending.
         val best = fresh ?: lastKnown

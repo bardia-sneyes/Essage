@@ -152,6 +152,21 @@ class InboxClassifierTest {
         assertEquals(0, cache.size)
     }
 
+    @Test
+    fun cacheReclassifiesWhenTheSenderBecomesAContact() {
+        val cache = ClassificationCache()
+        var calls = 0
+        val compute: (Conversation) -> Classification = {
+            calls++
+            classify(it)
+        }
+        val stranger = conversation("SHOP", "Big sale", threadId = 7, date = 100)
+        assertEquals(MessageCategory.Promotion, cache.get(stranger, compute).category)
+        val saved = stranger.copy(recipients = listOf(Recipient("SHOP", "Shop Friend", null)))
+        assertEquals(MessageCategory.Personal, cache.get(saved, compute).category)
+        assertEquals(2, calls)
+    }
+
     // ------------------------------------------------------------------ spam lists
 
     private fun classify(c: Conversation, spam: SpamFilter) =

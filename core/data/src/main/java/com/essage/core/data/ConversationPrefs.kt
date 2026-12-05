@@ -103,11 +103,17 @@ interface ConversationPrefs {
     suspend fun forget(threadId: Long)
 
     /**
-     * Notification check for receivers. Matches the thread id, or else the sender's address
-     * against one-to-one conversations. Blocking: reads the database on first use, so call it
-     * off the main thread (the receivers' goAsync worker).
+     * Notification check for receivers. Matches the thread id, or else the thread's participants
+     * ([recipients], or just the sender's [address] when null: a one-to-one conversation).
+     * Blocking: reads the database on first use, so call it off the main thread (the receivers'
+     * goAsync worker).
      */
-    fun isMuted(threadId: Long, address: String? = null, nowMillis: Long = System.currentTimeMillis()): Boolean
+    fun isMuted(
+        threadId: Long,
+        address: String? = null,
+        nowMillis: Long = System.currentTimeMillis(),
+        recipients: Collection<String>? = null,
+    ): Boolean
 
     /**
      * Re-attaches entries to the current thread ids (by participant key), clears expired mutes,

@@ -84,6 +84,7 @@
     <string name="conv_type_to_schedule">برای زمان‌بندی، اول پیامی بنویسید</string>
     <string name="conv_nothing_to_copy">چیزی برای کپی نیست</string>
     <string name="conv_copied">کپی شد</string>
+    <string name="conv_shared_lost">تصویرهای هم‌رسانی‌شده از بین رفتند. دوباره هم‌رسانی کنید.</string>
     <string name="conv_message_gone">آن پیام دیگر اینجا نیست</string>
     <string name="conv_code_copied">کد %1$s کپی شد</string>
     <string name="conv_move_scheduled">تغییر زمان پیام زمان‌بندی‌شده</string>

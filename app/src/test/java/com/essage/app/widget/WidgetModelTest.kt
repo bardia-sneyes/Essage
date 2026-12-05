@@ -50,4 +50,36 @@ class WidgetModelTest {
         val lists = InboxLists(emptyList(), listOf(item(1, 1, unread = 1, snippet = "> Lunch?\nSure")), emptyList())
         assertEquals("Sure", WidgetModel.of(lists, now).rows.single().text)
     }
+
+    @Test
+    fun hiddenShowsNoCodeSenderOrText() {
+        val lists = InboxLists(
+            emptyList(),
+            listOf(item(1, 1, unread = 1, code = "123456", category = MessageCategory.Otp, snippet = "Your code is 123456"), item(2, 2, snippet = "read")),
+            emptyList(),
+        )
+        val model = WidgetModel.of(lists, now, hidden = true)
+        assertNull(model.code)
+        assertEquals(listOf(1L), model.rows.map { it.threadId })
+        assertEquals("", model.rows.single().text)
+        assertEquals(1, model.unreadThreads)
+        assertEquals(true, model.hidden)
+    }
+
+    @Test
+    fun codeExpiryAlarmFallsAfterTheLastFreshMoment() {
+        val lists = InboxLists(emptyList(), listOf(item(1, 3, code = "123456", category = MessageCategory.Otp)), emptyList())
+        val code = WidgetModel.of(lists, now).code!!
+        val at = WidgetAlarms.codeExpiresAt(code)
+        assertEquals(true, WidgetModel.of(lists, at - 1).code != null)
+        assertNull(WidgetModel.of(lists, at).code)
+    }
+
+    @Test
+    fun wipeOnlyWhatStillHoldsTheCode() {
+        val hash = "123456".hashCode()
+        assertEquals(true, WidgetAlarms.shouldWipe("123456", hash))
+        assertEquals(true, WidgetAlarms.shouldWipe(null, hash))
+        assertEquals(false, WidgetAlarms.shouldWipe("something else", hash))
+    }
 }

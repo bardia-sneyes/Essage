@@ -145,12 +145,24 @@ internal object ConversationPrefsLogic {
     }
 
     /**
-     * Mute check for notifications: by thread id, or else by the one-to-one participant key of
-     * [address] (for a just re-created thread).
+     * Mute check for notifications: by thread id, or else by the participant key of the thread's
+     * [recipients] (for a just re-created thread). Without [recipients] the thread is taken to be
+     * one-to-one with [address]. A group is matched only by its own key, so muting one person
+     * never silences the groups they post in.
      */
-    fun isMuted(entries: List<PrefEntry>, threadId: Long, address: String?, now: Long): Boolean {
+    fun isMuted(
+        entries: List<PrefEntry>,
+        threadId: Long,
+        address: String?,
+        now: Long,
+        recipients: Collection<String>? = null,
+    ): Boolean {
         entries.firstOrNull { it.threadId == threadId }?.let { return it.isMutedAt(now) }
-        val key = address?.let { ParticipantKey.of(listOf(it)) }.orEmpty()
+        val key = when {
+            !recipients.isNullOrEmpty() -> ParticipantKey.of(recipients)
+            address != null -> ParticipantKey.of(listOf(address))
+            else -> ""
+        }
         if (key.isEmpty()) return false
         return entries.any { it.participantKey == key && it.isMutedAt(now) }
     }

@@ -124,10 +124,10 @@ class NewMessageViewModel(
     private fun filterRecents(q: String): List<Recipient> {
         val needle = q.trim()
         if (needle.isEmpty()) return allRecents.take(12)
-        val digits = needle.filter { it.isDigit() }
+        val digits = Addresses.asciiDigits(needle).filter { it.isDigit() }
         return allRecents.filter { r ->
             r.label.contains(needle, ignoreCase = true) ||
-                (digits.isNotEmpty() && r.address.filter { it.isDigit() }.contains(digits))
+                (digits.isNotEmpty() && Addresses.asciiDigits(r.address).filter { it.isDigit() }.contains(digits))
         }
     }
 

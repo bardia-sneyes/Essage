@@ -2,6 +2,7 @@ package com.essage.core.designsystem.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.theme.EssageTheme
@@ -87,12 +90,20 @@ fun SwitchRow(
     ListRow(
         title = title,
         subtitle = detail,
-        modifier = modifier,
+        // The row is the switch for touch and TalkBack: one node with the title as its name.
+        modifier = modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
         divider = divider,
         contentPadding = PaddingValues(),
         // What a setting does must stay readable in full, even with large system text.
         subtitleMaxLines = Int.MAX_VALUE,
-        trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+        // The knob still takes its own taps, but is hidden from semantics so it is not announced twice.
+        trailing = {
+            EssageSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+        },
     )
 }
 

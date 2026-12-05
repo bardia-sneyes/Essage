@@ -7,9 +7,9 @@ import android.provider.Telephony.Sms
 import android.util.Log
 
 /**
- * Sent results only reach us while the process that sent the message is alive (part tracking
- * is in memory). If the system killed us mid-send, the row would say "sending" forever; at
- * startup, anything that has been in the outbox for a while is marked failed so it can be retried.
+ * If the system killed us mid-send, or a result never arrived, the row would say "sending"
+ * forever; at startup, anything that has been in the outbox for a while is marked failed so it
+ * can be retried.
  */
 internal object StuckOutbox {
     private const val STALE_MILLIS = 10 * 60 * 1000L

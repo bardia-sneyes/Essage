@@ -24,7 +24,11 @@ enum class SenderKind {
         /** Bulk SMS panel prefixes used by Iranian services (after the `98` country code). */
         private val SERVICE_PREFIXES = listOf("1000", "2000", "3000", "5000", "9000", "021000")
 
-        fun of(address: String?): SenderKind {
+        /**
+         * @param body the message text, when known. A bare number starting `98` is only taken for an
+         * Iranian service panel when the text is Persian/Arabic; without a body it always is.
+         */
+        fun of(address: String?, body: String? = null): SenderKind {
             if (address.isNullOrBlank()) return Unknown
             val a = TextNormalizer.toAsciiDigits(address.trim())
             if ('@' in a) return Email
@@ -39,7 +43,10 @@ enum class SenderKind {
             }
             if (SERVICE_PREFIXES.any { national.startsWith(it) || digits.startsWith(it) }) return ShortCode
             // Iranian bank/service numbers such as 98700717 / 9830001 / 98100xx are short too.
-            if (digits.startsWith("98") && digits.length <= 9) return ShortCode
+            // A bare local number elsewhere can start with 98 too, so an Iranian text is required
+            // unless the address says `+98`.
+            val iranianContext = a.startsWith("+") || body == null || body.any { it in '\u0600'..'\u06FF' }
+            if (digits.startsWith("98") && digits.length <= 9 && iranianContext) return ShortCode
             return Phone
         }
     }
@@ -63,7 +70,7 @@ data class MessageInput(
     val timestampMillis: Long = 0L,
     val spamRules: Boolean = true,
 ) {
-    val senderKind: SenderKind = SenderKind.of(sender)
+    val senderKind: SenderKind = SenderKind.of(sender, body)
     val senderIsAlphanumeric: Boolean get() = senderKind == SenderKind.Alphanumeric
     val senderIsShortCode: Boolean get() = senderKind == SenderKind.ShortCode
 }

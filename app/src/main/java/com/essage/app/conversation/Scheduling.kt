@@ -46,6 +46,8 @@ import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.directionOf
+import com.essage.core.designsystem.theme.rememberPersianText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,9 +61,14 @@ object ScheduleDefaults {
     /** The time first offered: the top of the hour after next ("in about an hour or two"). */
     fun suggested(now: LocalDateTime): LocalDateTime = now.truncatedTo(ChronoUnit.HOURS).plusHours(2)
 
-    /** The picker's starting point: an existing time when editing, else [suggested]. */
-    fun initial(existingMillis: Long?, now: LocalDateTime, zone: ZoneId): LocalDateTime =
-        existingMillis?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), zone) } ?: suggested(now)
+    /**
+     * The picker's starting point: an existing time when editing, else [suggested]. A time
+     * already past (a Missed message) can't be picked again, so it starts from [suggested] too.
+     */
+    fun initial(existingMillis: Long?, now: LocalDateTime, zone: ZoneId): LocalDateTime {
+        val existing = existingMillis?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), zone) }
+        return existing?.takeIf { it.isAfter(now) } ?: suggested(now)
+    }
 }
 
 /**
@@ -82,21 +89,28 @@ fun SchedulePickerDialog(
     val start = remember(initialMillis) { ScheduleDefaults.initial(initialMillis, LocalDateTime.now(), zone) }
     var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    val today = remember { LocalDate.now(zone) }
+    // Kept above the branch so Back from the time step keeps the chosen day.
+    val dateState = rememberDatePickerState(
+        initialSelectedDateMillis = start.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = remember(today) {
+            object : SelectableDates {
+                // The picker hands over UTC midnights of calendar days.
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isBefore(today)
+
+                override fun isSelectableYear(year: Int): Boolean = year >= today.year
+            }
+        },
+    )
+    val timeState = rememberTimePickerState(
+        initialHour = start.hour,
+        initialMinute = start.minute,
+        is24Hour = DateFormat.is24HourFormat(context),
+    )
+
     val day = pickedDay
     if (day == null) {
-        val today = remember { LocalDate.now(zone) }
-        val dateState = rememberDatePickerState(
-            initialSelectedDateMillis = start.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-            selectableDates = remember(today) {
-                object : SelectableDates {
-                    // The picker hands over UTC midnights of calendar days.
-                    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                        !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isBefore(today)
-
-                    override fun isSelectableYear(year: Int): Boolean = year >= today.year
-                }
-            },
-        )
         DatePickerDialog(
             onDismissRequest = onDismiss,
             shape = EssageTheme.shapes.xl,
@@ -140,11 +154,6 @@ fun SchedulePickerDialog(
             )
         }
     } else {
-        val timeState = rememberTimePickerState(
-            initialHour = start.hour,
-            initialMinute = start.minute,
-            is24Hour = DateFormat.is24HourFormat(context),
-        )
         val date = Instant.ofEpochMilli(day).atZone(ZoneOffset.UTC).toLocalDate()
         val millis = ScheduleLogic.toEpochMillis(date.atTime(LocalTime.of(timeState.hour, timeState.minute)), zone)
         val valid = ScheduleLogic.validate(millis, System.currentTimeMillis())
@@ -212,7 +221,7 @@ internal fun ScheduledBubble(
                     .dashedBorder(1.5.dp, if (problem) colors.danger else colors.accentText.copy(alpha = 0.6f), radius = 20.dp)
                     .padding(horizontal = spacing.bubbleH, vertical = spacing.bubbleV),
             ) {
-                if (message.text.isNotEmpty()) Text(message.text, style = type.body)
+                if (message.text.isNotEmpty()) Text(rememberPersianText(message.text), style = type.body.copy(textDirection = directionOf(message.text)))
                 if (message.attachments.isNotEmpty()) {
                     val n = message.attachments.size
                     Text(

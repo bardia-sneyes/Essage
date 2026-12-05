@@ -46,6 +46,7 @@ import com.essage.app.MainActivity
 import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.notifications.Notifier
+import com.essage.app.settings.NotificationPreview
 import com.essage.app.util.TimeFormat
 import com.essage.app.util.copySensitive
 import kotlinx.coroutines.CancellationException
@@ -60,6 +61,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class EssageWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val model = load(context)
+        // Nothing redraws the widget when its code goes stale, so an alarm does.
+        WidgetAlarms.scheduleCodeExpiry(context, model.code)
         provideContent { Content(model) }
     }
 
@@ -73,7 +76,11 @@ class EssageWidget : GlanceAppWidget() {
             ?: source.lists.value
             ?: withTimeoutOrNull(LOAD_WAIT_MILLIS) { source.lists.filterNotNull().first() }
             ?: return WidgetModel.EMPTY
-        return WidgetModel.of(lists, System.currentTimeMillis())
+        // The widget sits on the home screen: with the app lock on, or previews hidden, it
+        // shows no sender, text or code.
+        val settings = app.settings.current
+        val hidden = settings.appLock || settings.notificationPreview == NotificationPreview.Hide
+        return WidgetModel.of(lists, System.currentTimeMillis(), hidden)
     }
 
     companion object {
@@ -102,6 +109,9 @@ class CopyCodeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val code = parameters[CODE_KEY] ?: return
         copySensitive(context, code)
+        // The in-process wipe ends with the process, which the system may kill right after this.
+        val clearAfter = context.essageApp.settings.current.otpClearClipboard.millis
+        WidgetAlarms.scheduleClipboardWipe(context, code, clearAfter)
     }
 
     companion object {
@@ -156,7 +166,8 @@ private fun Content(model: WidgetModel) {
         }
         if (model.rows.isEmpty()) {
             Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(context.getString(R.string.set_widget_empty), style = TextStyle(color = muted, fontSize = 13.sp))
+                // Hidden, "no messages" would be a claim about messages we are not showing.
+                Text(context.getString(if (model.hidden) R.string.set_widget_caught_up else R.string.set_widget_empty), style = TextStyle(color = muted, fontSize = 13.sp))
             }
         } else {
             if (model.unreadThreads == 0 && model.code == null) {
@@ -222,7 +233,7 @@ private fun ThreadRow(row: WidgetModel.Row) {
                     modifier = GlanceModifier.padding(start = 8.dp),
                 )
             }
-            Text(row.text, style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
+            if (row.text.isNotEmpty()) Text(row.text, style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
         }
     }
 }

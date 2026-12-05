@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.provider.Telephony.Sms
 import android.telephony.SmsMessage
 import android.util.Log
@@ -43,7 +44,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
         val partCount = intent.getIntExtra(EXTRA_PART_COUNT, 1)
         val success = result == Activity.RESULT_OK
         if (!success) Log.w(TAG, "SMS $messageId part failed with result $result")
-        val outcome = tracker.report(messageId, partCount, success)
+        val outcome = tracker(context).report(messageId, partCount, success)
         SmsStatusWriter.markSendResult(context, messageId, outcome)
     }
 
@@ -69,7 +70,37 @@ class SmsStatusReceiver : BroadcastReceiver() {
         private const val FORMAT_3GPP2 = "3gpp2"
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val tracker = PartTracker()
+
+        private const val PREFS = "sms_part_progress"
+
+        @Volatile
+        private var tracker: PartTracker? = null
+
+        private fun tracker(context: Context): PartTracker =
+            tracker ?: synchronized(this) {
+                tracker ?: PartTracker(
+                    PrefsPartProgressStore(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
+                ).also { tracker = it }
+            }
+    }
+}
+
+/** [PartProgressStore] on SharedPreferences, so a killed process does not lose part counts. */
+private class PrefsPartProgressStore(private val prefs: SharedPreferences) : PartProgressStore {
+
+    override fun load(messageId: Long): PartProgress? {
+        val raw = prefs.getString(messageId.toString(), null) ?: return null
+        val (reported, failed) = raw.split(':').takeIf { it.size == 2 } ?: return null
+        return PartProgress(reported.toIntOrNull() ?: return null, failed == "1")
+    }
+
+    override fun save(messageId: Long, progress: PartProgress) {
+        // commit(): the receiver can be killed right after, and apply() may not have hit disk.
+        prefs.edit().putString(messageId.toString(), "${progress.reported}:${if (progress.failed) 1 else 0}").commit()
+    }
+
+    override fun remove(messageId: Long) {
+        prefs.edit().remove(messageId.toString()).commit()
     }
 }
 

@@ -250,6 +250,7 @@
     <string name="set_lock_title">Essage is locked</string>
     <string name="set_lock_body">Use your fingerprint, face or screen lock to open your messages.</string>
     <string name="set_lock_unlock">Unlock</string>
+    <string name="set_lock_released">App lock turned off because this phone no longer has a screen lock</string>
 
     <!-- Onboarding -->
     <string name="set_onb_setup">Setup</string>

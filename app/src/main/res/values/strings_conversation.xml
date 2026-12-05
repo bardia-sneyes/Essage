@@ -84,6 +84,7 @@
     <string name="conv_type_to_schedule">Type a message to schedule</string>
     <string name="conv_nothing_to_copy">Nothing to copy</string>
     <string name="conv_copied">Copied</string>
+    <string name="conv_shared_lost">The shared pictures are gone. Share them again.</string>
     <string name="conv_message_gone">That message isn\'t here anymore</string>
     <string name="conv_code_copied">Code %1$s copied</string>
     <string name="conv_move_scheduled">Move scheduled message</string>

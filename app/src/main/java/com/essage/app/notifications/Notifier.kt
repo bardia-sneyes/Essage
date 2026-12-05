@@ -37,6 +37,11 @@ class Notifier(
     private val manager = NotificationManagerCompat.from(context)
     private val me: Person = Person.Builder().setName(context.getString(R.string.inbox_notif_you)).setKey("self").build()
 
+    private class RecentStyle(val style: NotificationCompat.MessagingStyle, val at: Long)
+
+    private val threadLock = Any()
+    private val recentStyles = HashMap<Long, RecentStyle>()
+
     /** Shortcuts, per-thread channels and bubbles that make threads system "conversations". */
     val conversations = ConversationShortcuts(context)
 
@@ -84,15 +89,20 @@ class Notifier(
     fun showMessage(sms: IncomingSms, sender: Recipient, groupName: String? = null) {
         val icon = ConversationAvatar.icon(context, sender.label)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
-        val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
         val text = if (preview() == NotificationPreview.Hide) hiddenText() else previewText(sms)
-        style.addMessage(text, sms.dateMillis, person)
-        if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
         val title = groupName ?: sender.label
         val titleIcon = if (groupName != null) ConversationAvatar.icon(context, groupName) else icon
-        // A new message is one of the two moments the shortcut is refreshed (rate limits).
-        conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, titleIcon)
-        post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, title, style, alert = true, icon = titleIcon))
+        // One text at a time per thread: two close together would both start from the same old
+        // style and the later post would drop the earlier text.
+        synchronized(threadLock) {
+            val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
+            style.addMessage(text, sms.dateMillis, person)
+            if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
+            // A new message is one of the two moments the shortcut is refreshed (rate limits).
+            conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, titleIcon)
+            post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, title, style, alert = true, icon = titleIcon, subscriptionId = sms.subscriptionId))
+            recentStyles[sms.threadId] = RecentStyle(style, System.currentTimeMillis())
+        }
     }
 
     /** After the user sent something in [threadId]: refresh its shortcut so it ranks as recent. */
@@ -111,14 +121,18 @@ class Notifier(
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
-    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
-        val style = existingStyle(threadId) ?: return
+    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean, subscriptionId: Int = -1) {
         val shown = if (preview() == NotificationPreview.Hide) context.getString(R.string.inbox_notif_reply) else body
         val text = if (failed) context.getString(R.string.inbox_notif_not_sent, shown) else shown
-        style.addMessage(text, System.currentTimeMillis(), null as Person?)
         val icon = ConversationAvatar.icon(context, label)
-        if (!failed) conversations.publish(threadId, label, address, icon)
-        post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false, icon = icon))
+        synchronized(threadLock) {
+            val style = existingStyle(threadId) ?: return
+            style.addMessage(text, System.currentTimeMillis(), null as Person?)
+            // A group's shortcut has no single person behind it.
+            if (!failed) conversations.publish(threadId, label, if (style.isGroupConversation) null else address, icon)
+            post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false, icon = icon, subscriptionId = subscriptionId))
+            recentStyles[threadId] = RecentStyle(style, System.currentTimeMillis())
+        }
     }
 
     /**
@@ -198,7 +212,8 @@ class Notifier(
                     .setShowsUserInterface(false)
                     .build(),
             )
-        if (hideOnLockScreen) {
+        // Hiding message previews hides codes on the lock screen too.
+        if (hideOnLockScreen || preview() != NotificationPreview.Show) {
             // The same card with the code masked; unlocking shows the real one.
             val masked = CODE_MASK.repeat(code.length.coerceIn(4, 8))
             val publicVersion = NotificationCompat.Builder(context, CHANNEL_CODES)
@@ -230,7 +245,10 @@ class Notifier(
             it.tag == TAG_THREAD && it.id == threadId.toInt() &&
                 it.notification.flags and Notification.FLAG_BUBBLE != 0
         }
-        if (!bubbled) manager.cancel(TAG_THREAD, threadId.toInt())
+        if (!bubbled) {
+            manager.cancel(TAG_THREAD, threadId.toInt())
+            synchronized(threadLock) { recentStyles.remove(threadId) }
+        }
         cancelWaitingMms(threadId, active)
     }
 
@@ -241,7 +259,10 @@ class Notifier(
     fun cancelAllThreads() {
         val active = activeNotifications()
         active.filter { it.tag == TAG_THREAD && it.notification.flags and Notification.FLAG_BUBBLE == 0 }
-            .forEach { manager.cancel(TAG_THREAD, it.id) }
+            .forEach {
+                manager.cancel(TAG_THREAD, it.id)
+                synchronized(threadLock) { recentStyles.remove(it.id.toLong()) }
+            }
         active.filter { it.tag?.startsWith(ConversationIds.PENDING_MMS_TAG_PREFIX) == true }
             .forEach { manager.cancel(it.tag, it.id) }
     }
@@ -249,6 +270,7 @@ class Notifier(
     /** A thread was deleted: its notifications, bubble, shortcut and own channel all go. */
     fun onThreadDeleted(threadId: Long) {
         manager.cancel(TAG_THREAD, threadId.toInt())
+        synchronized(threadLock) { recentStyles.remove(threadId) }
         cancelWaitingMms(threadId, activeNotifications())
         conversations.remove(threadId)
     }
@@ -277,9 +299,10 @@ class Notifier(
         style: NotificationCompat.MessagingStyle,
         alert: Boolean,
         icon: IconCompat,
+        subscriptionId: Int,
     ): Notification {
         val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel(context.getString(R.string.inbox_notif_reply)).build()
-        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId, address, label))
+        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId, address, label, subscriptionId))
             .addRemoteInput(remoteInput)
             .setAllowGeneratedReplies(true)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
@@ -323,9 +346,20 @@ class Notifier(
             .build()
     }
 
+    /**
+     * The thread's notification history. [activeNotifications] can lag a post made a moment ago,
+     * so a style posted in the last few seconds is used when it holds more than what is showing.
+     * Call with [threadLock] held.
+     */
     private fun existingStyle(threadId: Long): NotificationCompat.MessagingStyle? {
-        val match = activeNotifications().firstOrNull { it.tag == TAG_THREAD && it.id == threadId.toInt() } ?: return null
-        return NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(match.notification)
+        val match = activeNotifications().firstOrNull { it.tag == TAG_THREAD && it.id == threadId.toInt() }
+        val shown = match?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it.notification) }
+        val recent = recentStyles[threadId]?.takeIf { System.currentTimeMillis() - it.at < RECENT_STYLE_MS }?.style
+        return when {
+            recent == null -> shown
+            shown == null || recent.messages.size > shown.messages.size -> recent
+            else -> shown
+        }
     }
 
     @SuppressLint("MissingPermission") // checked by canPost()
@@ -371,12 +405,14 @@ class Notifier(
         )
     }
 
-    private fun quickReply(threadId: Long, address: String, label: String): PendingIntent {
+    private fun quickReply(threadId: Long, address: String, label: String, subscriptionId: Int): PendingIntent {
         val intent = Intent(context, QuickReplyReceiver::class.java)
             .setAction(QuickReplyReceiver.ACTION_REPLY)
             .putExtra(EXTRA_THREAD_ID, threadId)
             .putExtra(EXTRA_ADDRESS, address)
             .putExtra(EXTRA_LABEL, label)
+            // The SIM the text came in on, so the reply goes out on it.
+            .putExtra(EXTRA_SUBSCRIPTION_ID, subscriptionId)
         // Mutable: the system writes the typed reply into it.
         return PendingIntent.getBroadcast(
             context,
@@ -434,6 +470,8 @@ class Notifier(
         const val EXTRA_THREAD_ID = "com.essage.extra.THREAD_ID"
         const val EXTRA_ADDRESS = "com.essage.extra.ADDRESS"
         const val EXTRA_LABEL = "com.essage.extra.LABEL"
+        private const val RECENT_STYLE_MS = 5_000L
+        const val EXTRA_SUBSCRIPTION_ID = "com.essage.extra.SUBSCRIPTION_ID"
         const val EXTRA_CODE = "com.essage.extra.CODE"
         const val EXTRA_TAG = "com.essage.extra.TAG"
         const val EXTRA_ID = "com.essage.extra.ID"

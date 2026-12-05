@@ -213,6 +213,32 @@ class ExtractorTest {
         assertEquals("فردا 21:00", RuleExtractor.dateTimeValue("فردا ساعت 9 شب"))
     }
 
+    @Test
+    fun persianNightHours() {
+        assertEquals("00:00", RuleExtractor.dateTimeValue("12 شب"))
+        assertEquals("01:00", RuleExtractor.dateTimeValue("1 شب"))
+        assertEquals("05:00", RuleExtractor.dateTimeValue("ساعت 5 شب"))
+        assertEquals("23:00", RuleExtractor.dateTimeValue("11 شب"))
+    }
+
+    @Test
+    fun ambiguousCurrencyWordsAreNotAmounts() {
+        assertTrue(values("please try 3 more times", Amount).isEmpty())
+        assertTrue(values("rub 5 times", Amount).isEmpty())
+        assertTrue(values("bucks 5 later", Amount).isEmpty())
+        assertEquals(listOf("5 USD"), values("it cost 5 bucks", Amount))
+        assertEquals(listOf("100 TRY"), values("paid 100 TRY today", Amount))
+    }
+
+    @Test
+    fun bareDomainWithCapitalisedTldIsNotALink() {
+        assertTrue(values("call me.In an hour", Url).isEmpty())
+        assertTrue(values("thanks.It was great", Url).isEmpty())
+        assertEquals(listOf("https://example.com"), values("visit example.com now", Url))
+        assertEquals(listOf("https://Example.com"), values("visit Example.com now", Url))
+        assertEquals(listOf("https://EXAMPLE.COM"), values("visit EXAMPLE.COM now", Url))
+    }
+
     // ---------------------------------------------------------------- accounts
 
     @Test

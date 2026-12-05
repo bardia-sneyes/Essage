@@ -61,7 +61,28 @@ fun StarredScreen(
         starred = starred,
         now = remember(starred) { System.currentTimeMillis() },
         onBack = onBack,
-        onOpen = onOpenMessage,
+        onOpen = { message ->
+            scope.launch {
+                // Deleting a thread does not unstar its messages; they are gone with it.
+                val gone = try {
+                    app.telephony.repository.conversation(message.threadId) == null
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w("Starred", "Could not check thread ${message.threadId}", e)
+                    false
+                }
+                if (gone) {
+                    try {
+                        store.unstar(listOf(message.key))
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.e("Starred", "Unstar failed", e)
+                    }
+                } else {
+                    onOpenMessage(message)
+                }
+            }
+        },
         onUnstar = { message ->
             scope.launch {
                 try {

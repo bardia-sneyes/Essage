@@ -10,6 +10,8 @@ import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -143,19 +145,52 @@ class InboxViewModel(
     /** Addresses of threads waiting on undo, so their draft goes with them. */
     private val pendingAddresses = java.util.concurrent.ConcurrentHashMap<Long, List<String>>()
 
+    /** Titles of threads waiting on undo, so a recreated screen can offer the undo again. */
+    private val pendingTitles = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
     /** [requestDelete] that also forgets the thread's draft when the delete goes through. */
     fun requestDelete(item: InboxItem) {
         pendingAddresses[item.threadId] = item.addresses
+        pendingTitles[item.threadId] = item.conversation.title
         requestDelete(item.threadId)
     }
 
+    /** Delete commits scheduled for after a screen went away, so a returning screen can take them over. */
+    private val scheduledCommits = java.util.concurrent.ConcurrentHashMap<Long, Job>()
+
+    /**
+     * A new screen takes over the deletes still waiting on undo (thread id to title): their
+     * scheduled commit is dropped, the screen times the undo itself again.
+     */
+    fun reclaimPendingDeletes(): Map<Long, String> {
+        val waiting = pendingTitles.filterKeys { it in pendingDeletes.value }
+        waiting.keys.forEach { scheduledCommits.remove(it)?.cancel() }
+        return waiting
+    }
+
+    /**
+     * The screen that showed the undo went away (rotation, navigation) before the window ended:
+     * finish the delete here once it has, unless it was undone meanwhile.
+     */
+    fun commitDeleteAfter(threadId: Long, delayMillis: Long) {
+        val job = viewModelScope.launch {
+            delay(delayMillis)
+            scheduledCommits.remove(threadId)
+            commitDelete(threadId)
+        }
+        scheduledCommits.put(threadId, job)?.cancel()
+    }
+
     fun undoDelete(threadId: Long) {
+        scheduledCommits.remove(threadId)?.cancel()
         pendingAddresses.remove(threadId)
+        pendingTitles.remove(threadId)
         pendingDeletes.update { it - threadId }
     }
 
     /** Deletes for real. Safe to call twice or after an undo (then it does nothing). */
     fun commitDelete(threadId: Long) {
+        pendingTitles.remove(threadId)
         if (threadId !in pendingDeletes.value) return
         deleted.update { it + threadId }
         pendingDeletes.update { it - threadId }
@@ -211,6 +246,16 @@ class InboxViewModel(
         val threadId = item.threadId
         unarchiving.update { it + threadId }
         write("Unarchive", onError = { unarchiving.update { it - threadId } }) { prefs.unarchive(threadId) }
+    }
+
+    /** Undo of [archive]: back to the inbox, and back among the pins if it was pinned (archiving unpins). */
+    fun undoArchive(item: InboxItem) {
+        val threadId = item.threadId
+        unarchiving.update { it + threadId }
+        write("Undo archive", onError = { unarchiving.update { it - threadId } }) {
+            prefs.unarchive(threadId)
+            if (item.isPinned) prefs.pin(threadId, item.addresses)
+        }
     }
 
     private fun write(what: String, onError: () -> Unit = {}, block: suspend () -> Unit) {

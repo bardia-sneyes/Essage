@@ -104,6 +104,16 @@ class SearchTextTest {
         assertTrue(SearchText.matchConversations(all, " ").isEmpty())
     }
 
+    @Test
+    fun numbersMatchLocalFormatAndPersianDigits() {
+        val ali = conversation(1, Recipient("+98 912 345 6789", null, null))
+        val all = listOf(ali)
+        assertEquals(listOf(ali), SearchText.matchConversations(all, "0912 345 6789"))
+        assertEquals(listOf(ali), SearchText.matchConversations(all, "۰۹۱۲ ۳۴۵ ۶۷۸۹"))
+        assertEquals(listOf(ali), SearchText.matchConversations(all, "٠٩١٢٣٤٥"))
+        assertTrue(SearchText.matchConversations(all, "0913 345 6789").isEmpty())
+    }
+
     private fun hit(threadId: Long, id: Long, date: Long) = SearchHit(
         threadId = threadId,
         message = Message(

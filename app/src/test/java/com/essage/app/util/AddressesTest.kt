@@ -23,4 +23,11 @@ class AddressesTest {
         assertTrue(Addresses.same("BANK", "bank"))
         assertFalse(Addresses.same("BANK1", "1"))
     }
+
+    @Test
+    fun persianDigitsMatchAscii() {
+        assertTrue(Addresses.same("۰۹۱۲۳۴۵۶۷۸۹", "09123456789"))
+        assertTrue(Addresses.same("+۹۸ ۹۱۲ ۳۴۵ ۶۷۸۹", "09123456789"))
+        assertFalse(Addresses.same("۰۹۱۲۳۴۵۶۷۸۹", "09123456780"))
+    }
 }

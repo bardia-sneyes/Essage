@@ -26,7 +26,8 @@ object Quotes {
         val own = parse(body)?.reply ?: body
         val flat = own.trim().replace(WHITESPACE, " ")
         if (flat.length <= MAX_SNIPPET) return flat
-        val cut = flat.take(MAX_SNIPPET)
+        // Never end on half an emoji: a lone high surrogate would send a replacement character.
+        val cut = flat.take(MAX_SNIPPET).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
         // End on a word when there is one close by.
         val space = cut.lastIndexOf(' ')
         val head = if (space >= MAX_SNIPPET * 2 / 3) cut.substring(0, space) else cut

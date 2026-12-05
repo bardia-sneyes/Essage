@@ -26,6 +26,8 @@ class NormalizationAndFacadeTest {
         assertEquals("کد تایید", TextNormalizer.normalize("كد تاييد"))
         assertEquals("می خواهم", TextNormalizer.normalize("می‌خواهم"))
         assertEquals("hello world 3", TextNormalizer.normalize("Hello WORLD ٣"))
+        assertEquals("what's up", TextNormalizer.normalize("What\u2019s up"))
+        assertEquals("it's", TextNormalizer.normalize("it\u02BCs"))
         assertEquals("خصم 50%", TextNormalizer.normalize("خصم ٥٠٪"))
         assertTrue(TextNormalizer.normalize("تأیید؟").endsWith("?"))
     }
@@ -54,6 +56,11 @@ class NormalizationAndFacadeTest {
         assertEquals(SenderKind.Phone, SenderKind.of("09121234567"))
         assertEquals(SenderKind.Phone, SenderKind.of("+1 (415) 555-0123"))
         assertEquals(SenderKind.Email, SenderKind.of("alerts@bank.com"))
+        // A bare 98xxxxxx number with an English text is a local number, not a service panel.
+        assertEquals(SenderKind.Phone, SenderKind.of("98765432", "Can you call me back?"))
+        assertEquals(SenderKind.ShortCode, SenderKind.of("98700717", "رمز پویا: ۴۸۲۹۱۳"))
+        assertEquals(SenderKind.ShortCode, SenderKind.of("+9870071", "Can you call me back?"))
+        assertEquals(SenderKind.Phone, MessageInput("Can you call me back?", "98765432").senderKind)
         val m = MessageInput("x", "AMAZON")
         assertTrue(m.senderIsAlphanumeric)
         assertFalse(m.senderIsShortCode)

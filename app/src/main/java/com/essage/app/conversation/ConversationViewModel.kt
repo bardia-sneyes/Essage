@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -246,20 +248,23 @@ class ConversationViewModel(
 
     /**
      * Whether this one-to-one thread counts as spam right now: the spam lists, then the rules on
-     * the latest incoming text. Drives "Report spam" / "Not spam" in the menu.
+     * the latest incoming text. Drives "Report spam" / "Not spam" in the menu. Null until the
+     * messages and the address are loaded: link previews wait for the verdict, so a spam thread
+     * never fetches its links from this device.
      */
-    val isSpam: StateFlow<Boolean> = combine(messages, _header, spam.changes()) { list, header, lists ->
-        spamInput(list.orEmpty(), header)?.let { input ->
+    val isSpam: StateFlow<Boolean?> = combine(messages, _header, spam.changes()) { list, header, lists ->
+        if (list == null || header.addresses.isEmpty()) return@combine null
+        spamInput(list, header)?.let { input ->
             lists.filter.categorize(input, Intelligence.engine.categorizer.withoutSpamLists()).category == MessageCategory.Spam
         } ?: false
     }
         .distinctUntilChanged()
         .catch { e ->
             Log.w(TAG, "Spam check failed", e)
-            emit(false)
+            emit(null)
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Messages waiting to be sent later in this thread, soonest first. */
     val scheduled: StateFlow<List<ScheduledMessage>> = _header
@@ -323,8 +328,11 @@ class ConversationViewModel(
     var draft by mutableStateOf(initialDraft.orEmpty())
         private set
 
-    /** The stored draft was read (or there was none to read); until then nothing is saved over it. */
-    private var draftLoaded = drafts == null || initialDraft != null
+    /**
+     * The stored draft was read (or there was none to read); until then nothing is saved over it.
+     * A forwarded or shared text in the composer does not count: it is merged with the stored one.
+     */
+    private var draftLoaded = drafts == null
 
     /** What the draft store holds for this thread as far as we know, to skip needless writes. */
     private var savedDraft: String? = null
@@ -401,12 +409,15 @@ class ConversationViewModel(
         viewModelScope.launch { refreshSims() }
         // Anything that arrives while the thread is on screen counts as read.
         viewModelScope.launch {
+            // Keyed on which messages are unread, not on "any unread": a second text that arrives
+            // while the first is being marked must still trigger another mark.
             combine(messages.filterNotNull(), visible) { list, isVisible ->
-                isVisible && list.any { it.direction == Direction.Incoming && !it.read }
+                if (!isVisible) emptySet<String>()
+                else list.filter { it.direction == Direction.Incoming && !it.read }.mapTo(HashSet<String>()) { ConversationEntries.keyOf(it) }
             }
                 .distinctUntilChanged()
-                .collect { hasUnread ->
-                    if (hasUnread) {
+                .collect { unread ->
+                    if (unread.isNotEmpty()) {
                         try {
                             repository.markThreadRead(threadId)
                         } catch (e: Exception) {
@@ -461,10 +472,25 @@ class ConversationViewModel(
     private suspend fun loadDraft() {
         val store = drafts ?: return
         try {
-            val stored = withContext(Dispatchers.IO) { store.find(threadId, fallbackAddresses) }
+            var stored = withContext(Dispatchers.IO) { store.find(threadId, fallbackAddresses) }
+            if (stored == null && fallbackAddresses.isEmpty()) {
+                // Opened by id alone: a draft saved under a re-created thread id is matched by its
+                // participants, which the header knows once it has loaded.
+                val addresses = withTimeoutOrNull(HEADER_WAIT_MILLIS) { _header.first { it.addresses.isNotEmpty() } }?.addresses
+                if (!addresses.isNullOrEmpty()) stored = withContext(Dispatchers.IO) { store.find(threadId, addresses) }
+            }
             savedDraft = stored?.text
             // Something typed (or a suggested reply taken) meanwhile wins over the stored text.
-            if (!draftLoaded && stored != null && draft.isEmpty()) draft = stored.text
+            // What is in the composer before that is empty or the text this screen was opened with.
+            if (!draftLoaded && stored != null && stored.text.isNotBlank()) {
+                val seed = draft
+                draft = when {
+                    seed.isBlank() -> stored.text
+                    // After process death the stored draft already holds the seed (and any edits).
+                    stored.text.contains(seed) -> stored.text
+                    else -> stored.text.trimEnd() + "\n" + seed
+                }
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.w(TAG, "Could not read draft", e)
@@ -600,6 +626,11 @@ class ConversationViewModel(
                 }
                 if (deleteThread) {
                     repository.deleteThread(threadId)
+                    // Nothing scheduled to the blocked number may still fire.
+                    for (pending in scheduler.forAddresses(listOf(address)).first()) scheduler.cancel(pending.id)
+                    // The thread is gone: so is its unsent draft, or it would reappear in the list.
+                    draft = ""
+                    clearStoredDraft()
                     prefs.forget(threadId)
                     onThreadDeleted(threadId)
                     onDeleted()
@@ -625,7 +656,7 @@ class ConversationViewModel(
     /** Report spam (onto the spam numbers list) or, when it is spam now, mark it not spam (allow list). */
     fun toggleSpam() {
         val address = _header.value.addresses.singleOrNull() ?: return
-        val wasSpam = isSpam.value
+        val wasSpam = isSpam.value == true
         launchWrite(AppText.get(if (wasSpam) R.string.conv_not_spam else R.string.conv_report_spam)) {
             if (wasSpam) spam.markNotSpam(address) else spam.reportSpam(address)
             _notice.value = AppText.get(if (wasSpam) R.string.conv_marked_not_spam else R.string.conv_reported_spam, address)
@@ -650,7 +681,8 @@ class ConversationViewModel(
         attachments = emptyList()
         replyTo = null
         clearStoredDraft()
-        viewModelScope.launch {
+        // Outlives the screen: leaving mid-copy must not drop the message the composer just gave up.
+        (persistScope ?: viewModelScope).launch {
             try {
                 val message = scheduler.schedule(addresses, body, sendAtMillis, media, subscription)
                 _notice.value = AppText.get(R.string.conv_scheduled_for, TimeFormat.scheduleLabel(message.sendAtMillis, System.currentTimeMillis()))
@@ -757,8 +789,13 @@ class ConversationViewModel(
         }
     }
 
+    /** Failed messages being re-sent right now (by key), so a second tap doesn't send them twice. */
+    private val retrying = HashSet<String>()
+
     /** Re-sends a failed message and drops the failed copy. */
     fun retry(message: Message) {
+        val key = ConversationEntries.keyOf(message)
+        if (!retrying.add(key)) return
         viewModelScope.launch {
             try {
                 if (message.isMms) {
@@ -768,13 +805,16 @@ class ConversationViewModel(
                     telephony.mms.send(addresses, message.body, media, message.subscriptionId)
                     repository.deleteMessage(message.id, isMms = true)
                 } else {
-                    repository.deleteMessage(message.id, isMms = false)
+                    // Send first too: if it fails, the failed copy is still there to retry.
                     telephony.sender.send(message.address, message.body, message.subscriptionId)
+                    repository.deleteMessage(message.id, isMms = false)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Retry failed", e)
                 _error.value = sendError(e)
+            } finally {
+                retrying.remove(key)
             }
         }
     }
@@ -864,6 +904,8 @@ class ConversationViewModel(
         const val MAX_ATTACHMENTS = 5
         const val MAX_REPLIES = 3
         const val DRAFT_DEBOUNCE_MILLIS = 600L
+        /** How long the draft lookup waits for the header's addresses when the screen was opened by id alone. */
+        const val HEADER_WAIT_MILLIS = 3000L
         private const val TAG = "Conversation"
 
         /**

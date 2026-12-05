@@ -31,9 +31,10 @@ object OtpDetector {
             is SenderOtpRule.Pick -> SenderRules.pick(rule, numbers(body))?.let { return it }
         }
         val text = normalize(body)
-        val keywords = findKeywords(text)
+        // the digit scan is cheap, the keyword regexes are not: skip them for bodies with no candidate
         val candidates = findCandidates(body, text)
         if (candidates.isEmpty()) return null
+        val keywords = findKeywords(text)
 
         val dateSpans = DATE.findAll(text).map { it.range }.toList()
         val urlSpans = URL.findAll(text).map { it.range }.toList()
@@ -297,8 +298,13 @@ object OtpDetector {
 
     private val DATE = Regex("(?<![0-9])\\d{1,4}[./\\-]\\d{1,2}[./\\-]\\d{1,4}(?![0-9])|(?<![0-9])\\d{1,2}:\\d{2}(:\\d{2})?(?![0-9])")
 
+    private const val TLDS = "com|net|org|io|ir|in|me|ly|co|app|link|gl|to|de|ru|tr|id|cn|uk|us|info|biz|xyz"
+
+    // The TLD must end the host ("123456.Use it" is not "123456.us") and a host of only digits is not
+    // a URL ("123456.us" after a code).
     private val URL = Regex(
-        "(https?://|www\\.)\\S+|(?<![@\\p{L}0-9])[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.(com|net|org|io|ir|in|me|ly|co|app|link|gl|to|de|ru|tr|id|cn|uk|us|info|biz|xyz)(/\\S*)?"
+        "(https?://|www\\.)\\S+|(?<![@\\p{L}0-9])(?![0-9.\\-]+\\.($TLDS)(?![\\p{L}0-9\\-]))" +
+            "[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.($TLDS)(?![\\p{L}0-9\\-])(/\\S*)?"
     )
 
     private val PROMO = Regex(
@@ -357,7 +363,7 @@ object OtpDetector {
 
     private val YEAR_CONTEXT = Regex(
         "(?<![\\p{L}])(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|" +
-            "july|august|september|october|november|december|year|since|in|on|of|from|until|till|by|ene|abr|ago|" +
+            "july|august|september|october|november|december|year|since|until|till|ene|abr|ago|" +
             "dic|janv|févr|avr|mai|juin|juil|août|déc|januar|februar|märz|juni|juli|oktober|dezember|" +
             "января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|год\\p{L}*|" +
             "ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|" +
@@ -475,7 +481,10 @@ object OtpDetector {
             val y = c.code.toInt()
             if (y in 1900..2099) {
                 val around = text.substring(maxOf(0, c.start - 15), minOf(text.length, c.end + 10))
-                s -= if (YEAR_CONTEXT.containsMatchIn(around)) 0.45f else 0.1f
+                // a code right after a strong keyword ("code: 2031") is not a year
+                val anchored = hit != null && hit.weight >= STRONG && hit.end <= c.start &&
+                    ANCHOR_GAP.matches(text.substring(hit.end, c.start))
+                s -= if (!anchored && YEAR_CONTEXT.containsMatchIn(around)) 0.45f else 0.1f
             }
         }
         // reference words right before the number, unless an OTP keyword sits in between

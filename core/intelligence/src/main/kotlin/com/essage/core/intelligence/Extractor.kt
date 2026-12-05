@@ -100,6 +100,9 @@ class RuleExtractor : Extractor {
             while (end > m.range.first && body[end - 1] in URL_TRAILING) end--
             if (end <= m.range.first) continue
             val raw = body.substring(m.range.first, end)
+            // "call me.In an hour": a bare domain whose TLD is capitalised mid-word ("In", "It") is a
+            // sentence with a missing space; the match ran on lower-cased text so it looked like a domain.
+            if (!SCHEME_OR_WWW.containsMatchIn(raw) && mixedCaseTld(raw)) continue
             val value = if (Regex("^(?i)https?://").containsMatchIn(raw)) raw else "https://$raw"
             out.add(Candidate(ExtractionType.Url, m.range.first, end, value))
         }
@@ -150,13 +153,17 @@ class RuleExtractor : Extractor {
     private fun amounts(body: String, t: String, out: MutableList<Candidate>) {
         for (m in AMOUNT_CUR_FIRST.findAll(t)) {
             val g = m.groups["c1"]!!
-            val cur = currencyCode(g.value, body.substring(g.range.first, g.range.last + 1))
+            val original = body.substring(g.range.first, g.range.last + 1)
+            if (ambiguousWord(g.value, original, numberFirst = false)) continue
+            val cur = currencyCode(g.value, original)
             val v = amountValue(m.groups["s1"]?.value, m.groups["n1"]!!.value, m.groups["m1"]?.value, cur) ?: continue
             out.add(Candidate(ExtractionType.Amount, m.range.first, m.range.last + 1, v))
         }
         for (m in AMOUNT_NUM_FIRST.findAll(t)) {
             val g = m.groups["c2"]!!
-            val cur = currencyCode(g.value, body.substring(g.range.first, g.range.last + 1))
+            val original = body.substring(g.range.first, g.range.last + 1)
+            if (ambiguousWord(g.value, original, numberFirst = true)) continue
+            val cur = currencyCode(g.value, original)
             val v = amountValue(m.groups["s2"]?.value, m.groups["n2"]!!.value, m.groups["m2"]?.value, cur) ?: continue
             out.add(Candidate(ExtractionType.Amount, m.range.first, m.range.last + 1, v))
         }
@@ -311,6 +318,25 @@ class RuleExtractor : Extractor {
             "مبلغ", "برداشت", "واریز", "مانده", "موجودی", "انتقال", "خرید", "سپرده", "بستانکار", "بدهکار",
         )
 
+        /**
+         * Currency codes that are also ordinary English words ("please try 3 more times"). They only count
+         * when written upper-case; "bucks" is money only after a number ("5 bucks"), never before one.
+         */
+        private fun ambiguousWord(lower: String, original: String, numberFirst: Boolean): Boolean = when (lower) {
+            "try", "rub" -> original != original.uppercase()
+            "bucks" -> !numberFirst
+            else -> false
+        }
+
+        private val SCHEME_OR_WWW = Regex("^(?i)(?:https?://|www\\.)")
+
+        /** True when the host's TLD has both cases ("In", "It"), unlike "com" or "COM". */
+        private fun mixedCaseTld(raw: String): Boolean {
+            val host = raw.substringBefore('/').substringBefore('?').substringBefore('#')
+            val tld = host.substringAfterLast('.')
+            return tld != tld.lowercase() && tld != tld.uppercase()
+        }
+
         /** Arabic spelling ريال (Arabic yeh) is a Gulf riyal; Persian ریال (Farsi yeh) is the Iranian rial. */
         private fun currencyCode(raw: String, original: String): String {
             val code = currencyCode(raw)
@@ -425,8 +451,13 @@ class RuleExtractor : Extractor {
                 var h = r.groupValues[1].toInt()
                 val m = r.groupValues[2].ifEmpty { "0" }.toInt()
                 val part = r.groupValues[3]
-                if (part != "صبح" && h < 12 && !(part == "ظهر" && h >= 11)) h += 12
-                if (part == "شب" && h == 24) h = 0
+                if (part == "شب" && (h == 12 || h == 24)) {
+                    h = 0 // 12 شب is midnight
+                } else if (part == "شب" && h in 1..5) {
+                    // 1-5 شب is the small hours of the night, not 13:00-17:00
+                } else if (part != "صبح" && h < 12 && !(part == "ظهر" && h >= 11)) {
+                    h += 12
+                }
                 if (h > 23 || m > 59) r.value else hhmm(h, m)
             }
             s = TIME_AT.replace(s) { r ->

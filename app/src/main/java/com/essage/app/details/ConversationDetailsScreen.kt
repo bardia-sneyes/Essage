@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -124,12 +125,12 @@ import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Recipient
-import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Media tiles shown before "Show all". */
@@ -151,6 +152,7 @@ fun ConversationDetailsScreen(
     onDeleted: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.essageApp
     val viewModel: ConversationDetailsViewModel = viewModel {
         ConversationDetailsViewModel(
@@ -191,10 +193,13 @@ fun ConversationDetailsScreen(
                 val uri = SharedFiles.export(context, attachment.uri.toUri(), attachment.contentType, attachment.name)
                 context.startActivity(if (share) SharedFiles.shareIntent(uri, attachment.contentType) else SharedFiles.viewIntent(uri, attachment.contentType))
             } catch (e: ActivityNotFoundException) {
-                snackbar.show(context.getString(R.string.media_details_no_app_for_kind, kindLabel(attachment.contentType).lowercase()))
-            } catch (e: IOException) {
+                snackbar.show(resources.getString(R.string.media_details_no_app_for_kind, kindLabel(attachment.contentType).lowercase()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // IOException, or SecurityException when the MMS provider refuses after a role change.
                 Log.w("ConversationDetails", "Could not export attachment", e)
-                snackbar.show(context.getString(R.string.media_details_cant_read_attachment))
+                snackbar.show(resources.getString(R.string.media_details_cant_read_attachment))
             }
         }
     }
@@ -207,7 +212,7 @@ fun ConversationDetailsScreen(
         onCopy = { address ->
             copyPlain(context, address, label = "number")
             haptics.confirm()
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(context.getString(R.string.media_details_copied, address)) }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) scope.launch { snackbar.show(resources.getString(R.string.media_details_copied, address)) }
         },
         onRename = { renaming = true },
         onToggleMute = { if (state.mutedUntil != null) viewModel.unmute() else muting = true },

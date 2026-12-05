@@ -15,6 +15,7 @@ import com.essage.core.telephony.OutgoingAttachment
 import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,7 +97,8 @@ internal class AlarmScheduledMessages(
             }
             id
         }
-        rearm()
+        // The row is Pending now; without its alarm it would sit there unsent, so this must finish.
+        withContext(NonCancellable) { rearm() }
         return withContext(Dispatchers.IO) { load(id) }
             ?: error("Scheduled message $id vanished")
     }
@@ -187,12 +189,16 @@ internal class AlarmScheduledMessages(
         if (!claimed) return false
         inFlight += id
         try {
-            val message = load(id) ?: return false
-            refresh()
-            send(message)
-            db.writableDatabase.delete(DataDatabase.Scheduled.TABLE, idClause, arrayOf(id.toString()))
-            attachmentDir(id).deleteRecursively()
-            return true
+            // Once claimed, the send and its bookkeeping must finish even if the caller leaves:
+            // a cancel after the text went out would mark it Failed and invite a second send.
+            return withContext(NonCancellable) {
+                val message = load(id) ?: return@withContext false
+                refresh()
+                send(message)
+                db.writableDatabase.delete(DataDatabase.Scheduled.TABLE, idClause, arrayOf(id.toString()))
+                attachmentDir(id).deleteRecursively()
+                true
+            }
         } catch (e: CancellationException) {
             setState(id, ScheduledState.Failed, "Interrupted")
             throw e

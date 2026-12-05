@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,7 +20,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +50,7 @@ fun SearchField(
     val shape = EssageTheme.shapes.pill
     val keyboard = LocalSoftwareKeyboardController.current
     val interaction = remember { MutableInteractionSource() }
+    val focusRequester = remember { FocusRequester() }
     val focused by interaction.collectIsFocusedAsState()
     val ring by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,
@@ -59,7 +64,14 @@ fun SearchField(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .glass(shape, colors)
-            .sweepBorder(1.5.dp, shape, colors.glowColors, angle = { angle.value }, alpha = { ring }),
+            .sweepBorder(1.5.dp, shape, colors.glowColors, angle = { angle.value }, alpha = { ring })
+            // The field itself is only one text line tall; taps on the lens or the pill's padding focus it too.
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    focusRequester.requestFocus()
+                    keyboard?.show()
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph(
@@ -90,7 +102,7 @@ fun SearchField(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 interactionSource = interaction,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
         }
         if (value.isNotEmpty()) {

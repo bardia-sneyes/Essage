@@ -96,6 +96,26 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun codeGluedToNextSentenceIsNotAUrl() {
+        val m = OtpDetector.detect("Your code is 123456.Use it within 5 minutes")!!
+        assertEquals("123456", m.code)
+        assertTrue(m.confidence >= OtpDetector.POPUP_THRESHOLD)
+    }
+
+    @Test
+    fun realUrlStillHidesDigitsInsideIt() {
+        val m = OtpDetector.detect("Your code is 482913. Open shop2024.com/r/123456 now")!!
+        assertEquals("482913", m.code)
+    }
+
+    @Test
+    fun fourDigitCodeAfterFromIsNotAYear() {
+        val m = OtpDetector.detect("Verification code from Uber: 2031")!!
+        assertEquals("2031", m.code)
+        assertTrue(m.confidence >= OtpDetector.POPUP_THRESHOLD)
+    }
+
+    @Test
     fun emptyAndTinyInputs() {
         assertNull(OtpDetector.detect(""))
         assertNull(OtpDetector.detect("ok"))

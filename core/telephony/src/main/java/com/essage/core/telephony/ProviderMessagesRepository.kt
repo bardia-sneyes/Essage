@@ -319,7 +319,12 @@ internal class ProviderMessagesRepository(
 
     // region Messages
 
-    override suspend fun incomingSmsBefore(beforeMillis: Long, limit: Int): List<Message> =
+    override suspend fun incomingSmsBefore(
+        beforeMillis: Long,
+        limit: Int,
+        afterMillis: Long,
+        afterId: Long,
+    ): List<Message> =
         withContext(Dispatchers.IO) {
             resolver.queryList(
                 uri = Sms.CONTENT_URI,
@@ -333,9 +338,17 @@ internal class ProviderMessagesRepository(
                     SmsColumns.READ,
                     SmsColumns.SUBSCRIPTION_ID,
                 ),
-                selection = "${SmsColumns.TYPE} = ? AND ${SmsColumns.DATE} < ?",
-                selectionArgs = arrayOf(SmsType.INBOX.toString(), beforeMillis.toString()),
-                sortOrder = "${SmsColumns.DATE} ASC LIMIT $limit",
+                // Keyset paging on (date, id): the rows after the caller's last one.
+                selection = "${SmsColumns.TYPE} = ? AND ${SmsColumns.DATE} < ? AND " +
+                    "(${SmsColumns.DATE} > ? OR (${SmsColumns.DATE} = ? AND ${SmsColumns.ID} > ?))",
+                selectionArgs = arrayOf(
+                    SmsType.INBOX.toString(),
+                    beforeMillis.toString(),
+                    afterMillis.toString(),
+                    afterMillis.toString(),
+                    afterId.toString(),
+                ),
+                sortOrder = "${SmsColumns.DATE} ASC, ${SmsColumns.ID} ASC LIMIT $limit",
             ) { c ->
                 Message(
                     id = c.long(SmsColumns.ID),
@@ -423,7 +436,8 @@ internal class ProviderMessagesRepository(
             SmsColumns.READ,
             SmsColumns.SUBSCRIPTION_ID,
         ),
-        selection = "${SmsColumns.THREAD_ID} = ?",
+        // Another app's drafts map to Sending and never finish; they are not part of the thread.
+        selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} != ${SmsType.DRAFT}",
         selectionArgs = arrayOf(threadId.toString()),
         sortOrder = if (newest != null) "${SmsColumns.DATE} DESC LIMIT $newest" else "${SmsColumns.DATE} ASC",
     ) { c ->
@@ -465,12 +479,13 @@ internal class ProviderMessagesRepository(
                 MmsColumns.READ,
                 MmsColumns.SUBSCRIPTION_ID,
                 MmsColumns.SUBJECT,
+                MmsColumns.SUBJECT_CHARSET,
                 MmsColumns.MESSAGE_TYPE,
                 MmsColumns.MESSAGE_SIZE,
                 MmsColumns.EXPIRY,
                 MmsColumns.STATUS,
             ),
-            selection = "${MmsColumns.THREAD_ID} = ?",
+            selection = "${MmsColumns.THREAD_ID} = ? AND ${MmsColumns.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS}",
             selectionArgs = arrayOf(threadId.toString()),
             sortOrder = newest?.let { "${MmsColumns.DATE} DESC LIMIT $it" },
         ) { c ->
@@ -480,7 +495,7 @@ internal class ProviderMessagesRepository(
                 box = c.int(MmsColumns.MESSAGE_BOX),
                 read = c.int(MmsColumns.READ) != 0,
                 subscriptionId = c.int(MmsColumns.SUBSCRIPTION_ID, -1),
-                subject = c.string(MmsColumns.SUBJECT),
+                subject = decodeMmsSubject(c.string(MmsColumns.SUBJECT), c.int(MmsColumns.SUBJECT_CHARSET)),
                 type = c.int(MmsColumns.MESSAGE_TYPE),
                 size = c.long(MmsColumns.MESSAGE_SIZE),
                 expirySeconds = c.long(MmsColumns.EXPIRY),

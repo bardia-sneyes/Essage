@@ -107,9 +107,15 @@ fun initialsOf(name: String): String {
     val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     val first = words.firstOrNull()?.firstOrNull() ?: return "#"
     if (!first.isLetter()) return "#"
-    return words.take(2)
+    val initials = words.take(2)
         .mapNotNull { word -> word.firstOrNull()?.takeIf { it.isLetter() }?.uppercaseChar() }
-        .joinToString("")
+    // Side by side, Arabic-script letters would join into one cursive fragment; ZWNJ keeps them apart.
+    val separator = if (initials.size == 2 && initials.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }) {
+        "\u200C"
+    } else {
+        ""
+    }
+    return initials.joinToString(separator)
 }
 
 /** A group thread: two overlapping circles, the front one carrying the head count. */

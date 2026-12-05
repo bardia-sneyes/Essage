@@ -82,6 +82,10 @@ internal object MmsTokens {
     const val NO = 0x81
     const val PRIORITY_NORMAL = 0x81
     const val UTF_8 = 106
+    const val ISO_8859_1 = 4
+    const val US_ASCII = 3
+    const val UTF_16 = 1015
+    const val UTF_16BE = 1013
 
     /** X-Mms-Status "retrieved": what a delivery report says once the recipient has it. */
     const val STATUS_RETRIEVED = 0x81

@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
@@ -47,6 +48,7 @@ import com.essage.app.ui.LocalSharedTransitionScope
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -93,7 +95,7 @@ object Routes {
         append("conversation/").append(threadId)
         val query = listOfNotNull(
             addresses.takeIf { it.isNotEmpty() }?.let { "address=" + Uri.encode(it.joinToString(ADDRESS_SEPARATOR)) },
-            draft?.let { "draft=" + Uri.encode(it) },
+            draft?.let { "draft=" + Uri.encode(capDraft(it)) },
             "shared=true".takeIf { shared },
             focus?.let { "focus=" + Uri.encode(it) },
             searchQuery?.let { "q=" + Uri.encode(it) },
@@ -106,10 +108,20 @@ object Routes {
     fun newMessage(draft: String? = null, shared: Boolean = false): String = buildString {
         append("new")
         val query = listOfNotNull(
-            draft?.let { "draft=" + Uri.encode(it) },
+            draft?.let { "draft=" + Uri.encode(capDraft(it)) },
             "shared=true".takeIf { shared },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
+    }
+
+    /**
+     * Route arguments are saved in the back stack's Bundle, which must stay well under the 1 MB
+     * transaction limit, so a huge shared article can't ride along whole.
+     */
+    internal fun capDraft(text: String): String {
+        if (text.length <= MAX_DRAFT_IN_ROUTE) return text
+        val cut = if (text[MAX_DRAFT_IN_ROUTE - 1].isHighSurrogate()) MAX_DRAFT_IN_ROUTE - 1 else MAX_DRAFT_IN_ROUTE
+        return text.substring(0, cut)
     }
 
     fun addresses(arg: String?): List<String> =
@@ -117,6 +129,8 @@ object Routes {
 
     // Phone numbers and sender ids never contain a comma.
     private const val ADDRESS_SEPARATOR = ","
+
+    internal const val MAX_DRAFT_IN_ROUTE = 5000
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -124,7 +138,7 @@ object Routes {
 fun EssageNavHost(
     app: EssageApp,
     launch: LaunchRequest?,
-    onLaunchHandled: () -> Unit,
+    onLaunchHandled: (LaunchRequest) -> Unit,
 ) {
     val nav = rememberNavController()
     val reduced = EssageTheme.reducedMotion
@@ -132,7 +146,7 @@ fun EssageNavHost(
     LaunchedEffect(launch) {
         if (launch == null) return@LaunchedEffect
         handleLaunch(app, nav, launch)
-        onLaunchHandled()
+        onLaunchHandled(launch)
     }
 
     SharedTransitionLayout {
@@ -151,6 +165,15 @@ fun EssageNavHost(
             }
         }
     }
+}
+
+/**
+ * Pops one screen. A second tap while the first pop is still animating would otherwise pop the
+ * inbox too and leave the NavHost empty, so only the settled top screen with one below it pops.
+ */
+private fun NavHostController.back() {
+    val settled = currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+    if (settled && previousBackStackEntry != null) popBackStack()
 }
 
 private fun NavHostController.openConversation(conversation: Conversation) {
@@ -177,7 +200,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     }
     screen(Routes.ARCHIVED) {
         ArchivedScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenConversation = nav::openConversation,
         )
     }
@@ -210,7 +233,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             searchQuery = args?.getString("q"),
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onForward = { text, attachments ->
                 // Always replace what was parked before, like a share from another app.
                 PendingShare.put(attachments)
@@ -238,12 +261,13 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             threadId = args?.getLong("threadId") ?: -1L,
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onMessage = { address ->
                 scope.launch {
                     val threadId = try {
                         app.telephony.repository.threadIdFor(listOf(address))
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         Log.w("Navigation", "No thread for a group member", e)
                         return@launch
                     }
@@ -268,7 +292,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         val draft = entry.arguments?.getString("draft")
         val shared = entry.arguments?.getBoolean("shared") ?: false
         NewMessageScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenConversation = { threadId, addresses ->
                 nav.navigate(Routes.conversation(threadId, addresses, draft, shared)) {
                     popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
@@ -278,7 +302,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     }
     screen(Routes.SEARCH) {
         SearchScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenConversation = { threadId, title, focus, query ->
                 nav.navigate(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title))
             },
@@ -286,7 +310,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     }
     screen(Routes.SETTINGS) {
         SettingsScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
             onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
             onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
@@ -295,7 +319,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     }
     screen(Routes.STARRED) {
         StarredScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenMessage = { message ->
                 nav.navigate(
                     Routes.conversation(
@@ -309,20 +333,21 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         )
     }
     screen(Routes.BLOCKED) {
-        BlockedScreen(onBack = { nav.popBackStack() })
+        BlockedScreen(onBack = nav::back)
     }
     screen(Routes.SPAM_FILTERS) {
-        SpamFiltersScreen(onBack = { nav.popBackStack() })
+        SpamFiltersScreen(onBack = nav::back)
     }
     screen(Routes.SCHEDULED) {
         val scope = rememberCoroutineScope()
         ScheduledScreen(
-            onBack = { nav.popBackStack() },
+            onBack = nav::back,
             onOpenConversation = { addresses ->
                 scope.launch {
                     val threadId = try {
                         app.telephony.repository.threadIdFor(addresses)
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         Log.w("Navigation", "No thread for ${addresses.size} address(es)", e)
                         return@launch
                     }
@@ -368,6 +393,8 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
             val threadId = try {
                 app.telephony.repository.threadIdFor(launch.addresses)
             } catch (e: Exception) {
+                // A newer launch cancelled this one; it must not navigate or report itself handled.
+                if (e is CancellationException) throw e
                 Log.w("Navigation", "No thread for ${launch.addresses.size} address(es)", e)
                 nav.navigate(Routes.newMessage(launch.body, shared)) { popUpTo(Routes.INBOX) }
                 return

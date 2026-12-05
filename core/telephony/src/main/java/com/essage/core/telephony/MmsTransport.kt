@@ -52,6 +52,21 @@ internal object MmsDownloads {
 }
 
 /**
+ * What a finished download turned into: the stored [message], or [waiting] when it failed and
+ * the user should be offered a tap-to-download. Both null when there is nothing to report.
+ */
+internal class DownloadOutcome(val message: IncomingSms? = null, val waiting: WaitingMms? = null)
+
+/**
+ * The addresses to MMS: trimmed, distinct, without our own numbers (e.g. a group thread that
+ * picked up our own number). A note to self has only our number, so it is kept then.
+ */
+internal fun outgoingRecipients(addresses: List<String>, isOwn: (String) -> Boolean): List<String> {
+    val all = addresses.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    return all.filterNot(isOwn).ifEmpty { all }
+}
+
+/**
  * MMS over the platform's MMS service: we build and parse the PDUs, the system does the
  * carrier HTTP and APN work. Downloads and sends report back to [MmsResultReceiver].
  */
@@ -79,11 +94,7 @@ internal class MmsTransport(
         when (pdu) {
             is NotificationInd -> {
                 val stored = store.insertNotification(pdu, subscriptionId) ?: return null
-                if (options.autoDownloadMms) {
-                    startDownload(stored)
-                    return null
-                }
-                return WaitingMms(
+                val waiting = WaitingMms(
                     messageId = stored.rowId,
                     threadId = stored.threadId,
                     address = stored.from,
@@ -92,6 +103,9 @@ internal class MmsTransport(
                     subscriptionId = stored.subscriptionId,
                     dateMillis = System.currentTimeMillis(),
                 )
+                // A download that can't even start is offered to the user like a waiting one.
+                if (options.autoDownloadMms && startDownload(stored)) return null
+                return waiting
             }
             is DeliveryInd -> store.applyDeliveryReport(pdu)
             else -> Log.i(TAG, "Ignoring WAP push ${pdu::class.simpleName}")
@@ -106,8 +120,9 @@ internal class MmsTransport(
         }
     }
 
-    private fun startDownload(notification: StoredNotification) {
-        if (MmsDownloads.isRunning(notification.rowId)) return
+    /** False when the download could not be started. */
+    private fun startDownload(notification: StoredNotification): Boolean {
+        if (MmsDownloads.isRunning(notification.rowId)) return true
         val file = MmsFiles.newFile(context, "download")
         val intent = resultIntent(ACTION_DOWNLOADED, notification.rowId, file)
             .putExtra(EXTRA_SUBSCRIPTION, notification.subscriptionId)
@@ -121,43 +136,64 @@ internal class MmsTransport(
                 null,
                 pendingBroadcast(intent, notification.rowId),
             )
+            return true
         } catch (e: RuntimeException) {
             Log.e(TAG, "Starting MMS download ${notification.rowId} failed", e)
             MmsDownloads.set(context, notification.rowId, false)
             file.delete()
+            return false
         }
     }
 
-    /** Result of [startDownload]; returns the stored message for notifying, or null. */
-    fun onDownloaded(rowId: Long, file: File?, resultCode: Int): IncomingSms? {
+    /**
+     * Result of [startDownload]. A failure is reported as [DownloadOutcome.waiting], so the user
+     * gets a tap-to-download instead of a stub that silently stays unread.
+     */
+    fun onDownloaded(rowId: Long, file: File?, resultCode: Int): DownloadOutcome {
         try {
-            val notification = store.notification(rowId) ?: return null
+            val notification = store.notification(rowId) ?: return DownloadOutcome()
+            val failed = DownloadOutcome(waiting = waitingFor(notification))
             val bytes = file?.takeIf { it.exists() }?.readBytes()
             if (resultCode != Activity.RESULT_OK || bytes == null || bytes.isEmpty()) {
                 Log.w(TAG, "MMS download $rowId failed with result $resultCode")
-                return null
+                return failed
             }
             val conf = try {
                 MmsPdu.parse(bytes) as? RetrieveConf
             } catch (e: MmsParseException) {
                 Log.w(TAG, "Downloaded MMS $rowId is unreadable", e)
                 null
-            } ?: return null
+            } ?: return failed
             // An error status means the carrier still holds the message: keep the notification
             // (so it can be retried) and don't tell the MMSC we have it.
             val status = conf.retrieveStatus
             if (status != null && status != RetrieveStatus.OK) {
                 Log.w(TAG, "MMS $rowId retrieve status ${"%02x".format(status)}")
-                return null
+                return failed
             }
             val message = store.insertRetrieved(conf, notification)
+            if (message == null) {
+                // Nothing was stored, so don't acknowledge: the carrier would delete the message.
+                Log.w(TAG, "Downloaded MMS $rowId could not be stored")
+                return failed
+            }
             acknowledge(notification, conf)
-            return message
+            return DownloadOutcome(message = message)
         } finally {
             file?.let { MmsFiles.release(context, it) }
             MmsDownloads.set(context, rowId, false)
         }
     }
+
+    private fun waitingFor(notification: StoredNotification) = WaitingMms(
+        messageId = notification.rowId,
+        threadId = notification.threadId,
+        address = notification.from,
+        subject = null,
+        sizeBytes = 0,
+        subscriptionId = notification.subscriptionId,
+        dateMillis = System.currentTimeMillis(),
+    )
 
     /** Tells the carrier we have the message so it stops re-sending the notification. */
     private fun acknowledge(notification: StoredNotification, conf: RetrieveConf) {
@@ -195,11 +231,7 @@ internal class MmsTransport(
         subscriptionId: Int,
     ): Long = withContext(Dispatchers.IO) {
         val own = sims.ownNumbers()
-        val recipients = addresses.map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            // Never MMS ourselves, e.g. a group thread that picked up our own number.
-            .filterNot { address -> own.any { samePhoneNumber(context, it, address) } }
+        val recipients = outgoingRecipients(addresses) { address -> own.any { samePhoneNumber(context, it, address) } }
         require(recipients.isNotEmpty()) { "No recipients" }
         require(text.isNotBlank() || attachments.isNotEmpty()) { "Nothing to send" }
 
@@ -245,7 +277,7 @@ internal class MmsTransport(
             val (data, type) = if (attachment.contentType.startsWith("image/")) {
                 MmsMedia.fitImage(context, attachment.uri, attachment.contentType, budget, limits)
             } else {
-                MmsMedia.readBytes(context, attachment.uri) to attachment.contentType
+                MmsMedia.readBytes(context, attachment.uri, limits.maxMessageBytes) to attachment.contentType
             }
             if (data.size > limits.maxMessageBytes) {
                 throw AttachmentTooLargeException("This file is too large to send by MMS")
@@ -335,8 +367,9 @@ class MmsResultReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     MmsTransport.ACTION_DOWNLOADED -> {
-                        val message = transport.onDownloaded(rowId, file, result)
-                        if (message != null) telephony.incomingListener?.onIncoming(message)
+                        val outcome = transport.onDownloaded(rowId, file, result)
+                        outcome.message?.let { telephony.incomingListener?.onIncoming(it) }
+                        outcome.waiting?.let { telephony.waitingListener?.onWaiting(it) }
                     }
                     MmsTransport.ACTION_SENT ->
                         transport.onSent(rowId, file, result, intent.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))

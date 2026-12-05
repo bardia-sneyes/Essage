@@ -21,4 +21,10 @@ class InitialsTest {
 
     @Test
     fun nonLatinScript_works() = assertEquals("ب", initialsOf("بردیا"))
+
+    @Test
+    fun twoPersianInitials_areKeptApartByZwnj() = assertEquals("ب\u200Cس", initialsOf("بردیا سنایی"))
+
+    @Test
+    fun mixedScripts_getNoSeparator() = assertEquals("بS", initialsOf("بردیا Sneyes"))
 }

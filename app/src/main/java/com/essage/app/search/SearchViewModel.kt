@@ -3,6 +3,7 @@ package com.essage.app.search
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.core.data.ConversationPrefs
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
@@ -39,10 +40,24 @@ data class SearchUiState(
 private data class BodyResults(val query: String, val groups: List<SearchGroup>?, val searching: Boolean)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-class SearchViewModel(private val repository: MessagesRepository) : ViewModel() {
+class SearchViewModel(
+    private val repository: MessagesRepository,
+    /** For the names the user gave groups; without it threads are known by their members only. */
+    private val prefs: ConversationPrefs? = null,
+) : ViewModel() {
     private val query = MutableStateFlow("")
 
-    private val conversations = repository.conversations()
+    // Through the prefs so a renamed group is found, and shown, by its own name.
+    private val conversations = (
+        prefs?.organize(repository.conversations())
+            // Newest first again: the organized lists put pinned threads ahead of the rest.
+            ?.map { organized ->
+                (organized.pinned + organized.inbox + organized.archived)
+                    .map { it.conversation }
+                    .sortedByDescending { it.dateMillis }
+            }
+            ?: repository.conversations()
+        )
         .catch { e ->
             Log.e(TAG, "Could not load conversations", e)
             emit(emptyList())
@@ -78,12 +93,14 @@ class SearchViewModel(private val repository: MessagesRepository) : ViewModel() 
         }
         .flowOn(Dispatchers.Default)
 
-    val state: StateFlow<SearchUiState> = combine(query, people, bodies) { q, matchedPeople, results ->
+    val state: StateFlow<SearchUiState> = combine(query, people, bodies, conversations) { q, matchedPeople, results, all ->
+        // Message hits carry the members' names; a named group shows its own.
+        val names = all.mapNotNull { c -> c.customTitle?.let { c.threadId to it } }.toMap()
         SearchUiState(
             query = q,
             searching = results.searching,
             people = matchedPeople,
-            groups = results.groups.orEmpty(),
+            groups = results.groups.orEmpty().map { g -> names[g.threadId]?.let { g.copy(title = it) } ?: g },
             resultsFor = results.query,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())

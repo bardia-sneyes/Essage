@@ -19,6 +19,7 @@ import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.IncomingSms
 import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -74,7 +75,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         val muted = isMuted(sms)
 
         if (code == null) {
-            if (!onScreen && !muted) app.notifier.showMessage(sms, sender, groupName(sms.threadId))
+            if (!onScreen && !muted) app.notifier.showMessage(sms, sender, groupTitle(sms.threadId))
             return
         }
 
@@ -164,17 +165,34 @@ class IncomingMessageHandler(private val app: EssageApp) {
         return power?.isInteractive != false && keyguard?.isKeyguardLocked != true
     }
 
-    private fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)
+    private suspend fun isMuted(sms: IncomingSms): Boolean = isMuted(sms.threadId, sms.address)
 
-    private fun groupName(threadId: Long): String? = try {
-        app.data.conversations.nameOf(threadId)
-    } catch (e: Exception) {
-        Log.w(TAG, "Name lookup failed", e)
-        null
+    /** A group's name, or its members' names when it has none, so it never reads as one sender's chat. */
+    private suspend fun groupTitle(threadId: Long): String? {
+        try {
+            app.data.conversations.nameOf(threadId)?.let { return it }
+        } catch (e: Exception) {
+            Log.w(TAG, "Name lookup failed", e)
+        }
+        return try {
+            app.telephony.repository.conversation(threadId)?.takeIf { it.isGroup }?.membersTitle
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Group lookup failed", e)
+            null
+        }
     }
 
-    private fun isMuted(threadId: Long, address: String): Boolean = try {
-        app.data.conversations.isMuted(threadId, address)
+    private suspend fun isMuted(threadId: Long, address: String): Boolean = try {
+        // The members decide how a re-created thread is matched: a group is not its sender's 1:1.
+        val recipients = try {
+            app.telephony.repository.conversation(threadId)?.recipients?.map { it.address }
+        } catch (e: Exception) {
+            Log.w(TAG, "Recipient lookup failed", e)
+            null
+        }
+        app.data.conversations.isMuted(threadId, address, recipients = recipients)
     } catch (e: Exception) {
         Log.w(TAG, "Mute check failed", e)
         false

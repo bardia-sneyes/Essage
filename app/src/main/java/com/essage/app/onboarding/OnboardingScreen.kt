@@ -8,19 +8,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -84,57 +88,69 @@ fun OnboardingScreen(
         ) {
             // Free text and the mark sit a step in from the gutter; the card and button use it.
             val inset = Modifier.padding(horizontal = spacing.textInset - spacing.gutter)
-            Row(
-                Modifier.rise(0).then(inset),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
-            ) {
-                Text(
-                    stringResource(R.string.set_onb_setup),
-                    style = type.label.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                    color = colors.contentMuted,
-                    modifier = Modifier.weight(1f),
-                )
-                Tag(text = stringResource(R.string.set_onb_one_step))
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            LogoMark(Modifier.rise(1).then(inset))
-            Spacer(Modifier.height(spacing.xl))
-            Text(
-                stringResource(R.string.set_onb_title),
-                style = type.display,
-                modifier = Modifier.rise(2).then(inset),
-            )
-            Spacer(Modifier.height(spacing.m))
-            Text(
-                stringResource(R.string.set_onb_body),
-                style = type.body,
-                color = colors.contentMuted,
-                modifier = Modifier.rise(3).then(inset),
-            )
-            Spacer(Modifier.height(spacing.xl))
-            GlassSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .rise(4),
-                shape = RoundedCornerShape(CardRadius),
-            ) {
-                Column(Modifier.padding(vertical = spacing.xs)) {
-                    Benefits.forEachIndexed { index, benefit ->
-                        CardRow(
-                            title = stringResource(benefit.title),
-                            subtitle = stringResource(benefit.detail),
-                            leading = { IconTile(benefit.glyph, hue = index * 0.35f) },
-                            divider = index > 0,
+            // The content scrolls (landscape, large fonts) while the button below stays on screen.
+            // It is at least as tall as the area so the weighted spacers still centre it when it fits.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Row(
+                        Modifier.rise(0).then(inset),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
+                    ) {
+                        Text(
+                            stringResource(R.string.set_onb_setup),
+                            style = type.label.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                            color = colors.contentMuted,
+                            modifier = Modifier.weight(1f),
                         )
+                        Tag(text = stringResource(R.string.set_onb_one_step))
                     }
+
+                    Spacer(Modifier.weight(1f))
+
+                    LogoMark(Modifier.rise(1).then(inset))
+                    Spacer(Modifier.height(spacing.xl))
+                    Text(
+                        stringResource(R.string.set_onb_title),
+                        style = type.display,
+                        modifier = Modifier.rise(2).then(inset),
+                    )
+                    Spacer(Modifier.height(spacing.m))
+                    Text(
+                        stringResource(R.string.set_onb_body),
+                        style = type.body,
+                        color = colors.contentMuted,
+                        modifier = Modifier.rise(3).then(inset),
+                    )
+                    Spacer(Modifier.height(spacing.xl))
+                    GlassSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .rise(4),
+                        shape = RoundedCornerShape(CardRadius),
+                    ) {
+                        Column(Modifier.padding(vertical = spacing.xs)) {
+                            Benefits.forEachIndexed { index, benefit ->
+                                CardRow(
+                                    title = stringResource(benefit.title),
+                                    subtitle = stringResource(benefit.detail),
+                                    leading = { IconTile(benefit.glyph, hue = index * 0.35f) },
+                                    divider = index > 0,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.weight(1f))
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
+            Spacer(Modifier.height(spacing.m))
             EssageButton(
                 text = stringResource(R.string.set_make_default),
                 onClick = onMakeDefault,

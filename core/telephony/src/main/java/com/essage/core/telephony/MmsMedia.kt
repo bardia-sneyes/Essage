@@ -3,6 +3,8 @@ package com.essage.core.telephony
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
@@ -10,6 +12,7 @@ import android.provider.OpenableColumns
 import android.telephony.SmsManager
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -57,9 +60,31 @@ internal object MmsMedia {
         null
     }
 
-    fun readBytes(context: Context, uri: Uri): ByteArray =
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IOException("Cannot open $uri")
+    /** Reads the whole file, or throws [AttachmentTooLargeException] once it passes [maxBytes]. */
+    fun readBytes(context: Context, uri: Uri, maxBytes: Int): ByteArray =
+        readCapped(context, uri, maxBytes) ?: throw AttachmentTooLargeException("This file is too large to send by MMS")
+
+    /** Like [readBytes] but null when the file is bigger than [maxBytes]. */
+    private fun readCapped(context: Context, uri: Uri, maxBytes: Int): ByteArray? {
+        // Opened separately: a null from the cap must not be mistaken for a file that won't open.
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+        return input.use { readCapped(it, maxBytes) }
+    }
+
+    /**
+     * Reads [input] up to [maxBytes]; null as soon as it is longer. The size of a shared file is
+     * often unknown up front, and reading all of a huge one would run out of memory.
+     */
+    fun readCapped(input: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return out.toByteArray()
+            if (out.size() + read > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+    }
 
     /** Byte budget for each of [count] attachments. */
     fun budgetPerAttachment(limits: MmsLimits, textBytes: Int, count: Int): Int =
@@ -71,32 +96,49 @@ internal object MmsMedia {
      * GIFs are kept as they are (re-encoding would drop the animation) when they fit.
      */
     fun fitImage(context: Context, uri: Uri, contentType: String, budget: Int, limits: MmsLimits): Pair<ByteArray, String> {
-        val original = readBytes(context, uri)
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
-        val fitsDimensions = bounds.outWidth in 1..limits.maxImageWidth && bounds.outHeight in 1..limits.maxImageHeight
-        // HEIC/WebP etc. are re-encoded: many recipients' MMS clients can't show them.
-        val portable = contentType in setOf("image/jpeg", "image/jpg", "image/png", "image/gif")
-        if (portable && original.size <= budget && (fitsDimensions || contentType == "image/gif")) {
-            return original to contentType
+        // Only a picture already under the budget can be sent as-is, so never read more than that;
+        // a bigger one is decoded straight from the Uri.
+        val original = readCapped(context, uri, budget)
+        if (original != null) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
+            val fitsDimensions = bounds.outWidth in 1..limits.maxImageWidth && bounds.outHeight in 1..limits.maxImageHeight
+            // HEIC/WebP etc. are re-encoded: many recipients' MMS clients can't show them.
+            val portable = contentType in setOf("image/jpeg", "image/jpg", "image/png", "image/gif")
+            if (portable && (fitsDimensions || contentType == "image/gif")) return original to contentType
         }
-        val bitmap = decodeUpright(context, uri, original)
-            ?: throw AttachmentTooLargeException("Can't read this picture")
-        var scale = minOf(1f, limits.maxImageWidth / bitmap.width.toFloat(), limits.maxImageHeight / bitmap.height.toFloat())
-        repeat(6) {
-            val scaled = scaleBitmap(bitmap, scale)
-            for (quality in qualities) {
-                val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                if (out.size() <= budget) return out.toByteArray() to "image/jpeg"
+        try {
+            val bitmap = decodeUpright(context, uri)
+                ?: throw AttachmentTooLargeException("Can't read this picture")
+            var scale = minOf(1f, limits.maxImageWidth / bitmap.width.toFloat(), limits.maxImageHeight / bitmap.height.toFloat())
+            repeat(6) {
+                val scaled = flattenOnWhite(scaleBitmap(bitmap, scale))
+                for (quality in qualities) {
+                    val out = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                    if (out.size() <= budget) return out.toByteArray() to "image/jpeg"
+                }
+                scale *= 0.7f
             }
-            scale *= 0.7f
+        } catch (e: OutOfMemoryError) {
+            throw AttachmentTooLargeException("This picture is too large to process")
         }
         throw AttachmentTooLargeException("This picture is too large to send by MMS")
     }
 
+    /** JPEG has no alpha, so transparent pixels would turn black; put the picture on white. */
+    private fun flattenOnWhite(bitmap: Bitmap): Bitmap {
+        if (!bitmap.hasAlpha()) return bitmap
+        val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        Canvas(flat).apply {
+            drawColor(Color.WHITE)
+            drawBitmap(bitmap, 0f, 0f, null)
+        }
+        return flat
+    }
+
     /** Decodes with EXIF rotation applied, so the recipient sees it the right way up. */
-    private fun decodeUpright(context: Context, uri: Uri, bytes: ByteArray): Bitmap? = try {
+    private fun decodeUpright(context: Context, uri: Uri): Bitmap? = try {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -111,10 +153,13 @@ internal object MmsMedia {
             }
         }
     } catch (e: IOException) {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        decodeStream(context, uri)
     } catch (e: RuntimeException) {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        decodeStream(context, uri)
     }
+
+    private fun decodeStream(context: Context, uri: Uri): Bitmap? =
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
 
     private fun scaleBitmap(bitmap: Bitmap, scale: Float): Bitmap {
         if (scale >= 1f) return bitmap

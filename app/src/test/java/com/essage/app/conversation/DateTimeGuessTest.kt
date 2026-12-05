@@ -69,6 +69,11 @@ class DateTimeGuessTest {
         // Solar Hijri dates and Persian month names are not placed: the chip copies instead.
         assertNull(parse("1403/05/12-14:22"))
         assertNull(parse("12 مهر"))
+        // A time beside a day that can't be placed is not a time-only value.
+        assertNull(parse("12 مهر 17:00"))
+        assertNull(parse("هفته بعد 17:00"))
+        assertEquals(at(10, 11, 17), parse("عصر 17:00"))
+        assertEquals(at(10, 11, 17), parse("at 17:00"))
     }
 
     @Test

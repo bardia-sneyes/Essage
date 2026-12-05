@@ -3,7 +3,9 @@ package com.essage.app.attachments
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.widget.Toast
 import androidx.core.net.toUri
+import com.essage.app.R
 import android.util.Log
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -100,10 +102,12 @@ class AndroidAttachmentMedia(
         } catch (e: IOException) {
             Log.w(TAG, "Can't play $uri", e)
             next.release()
+            cantPlay()
             return
         } catch (e: RuntimeException) {
             Log.w(TAG, "Can't play $uri", e)
             next.release()
+            cantPlay()
             return
         }
         player = next
@@ -111,6 +115,10 @@ class AndroidAttachmentMedia(
         durations[uri] = duration
         state.value = AudioPlayback(uri, playing = true, positionMillis = 0L, durationMillis = duration)
         tick()
+    }
+
+    private fun cantPlay() {
+        Toast.makeText(context, R.string.media_voice_note_cant_play, Toast.LENGTH_SHORT).show()
     }
 
     override fun seek(uri: String, fraction: Float) {

@@ -129,6 +129,11 @@
                 android:resource="@xml/essage_widget_info" />
         </receiver>
 
+        <!-- The widget's own alarms: redraw when its code expires, wipe the clipboard after Copy. -->
+        <receiver
+            android:name=".widget.WidgetAlarmReceiver"
+            android:exported="false" />
+
         <!-- Required for the default SMS role: incoming MMS indications (handled in M3). -->
         <receiver
             android:name=".receiver.MmsWapPushReceiver"

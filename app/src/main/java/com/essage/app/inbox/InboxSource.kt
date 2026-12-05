@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +55,11 @@ data class InboxLists(
     val archived: List<InboxItem>,
     /** "Hide codes from the main inbox". */
     val hideCodes: Boolean = false,
+    /**
+     * True when every thread was read for real from the live store, none left to a saved or
+     * latest-message-only guess. Never saved; irreversible actions (spam auto-delete) wait for it.
+     */
+    val settled: Boolean = false,
 )
 
 /**
@@ -122,9 +129,13 @@ class InboxSource(
         .flatMapLatest { if (it.messages) combine(prefs.organize(repository.conversations()), rules, ::Pair) else emptyFlow() }
         .transformLatest { (organized, rules) -> classify(organized, rules) }
         .flowOn(Dispatchers.Default)
-        .catch { e ->
+        // A failed pipeline starts over after a pause instead of ending: the lists keep the last
+        // good inbox meanwhile, and an empty fallback is never shown or saved over it.
+        .retryWhen { e, attempt ->
+            if (e is CancellationException) return@retryWhen false
             Log.e(TAG, "Could not load conversations", e)
-            emit(Organized(emptyList(), emptyList(), emptyList()))
+            delay(retryDelayMillis(attempt))
+            true
         }
 
     /** Contact names of draft recipients, for rows of drafts to numbers never texted. */
@@ -176,6 +187,7 @@ class InboxSource(
                     inbox = InboxDrafts.attach(lists.inbox + orphans, list, resort = true),
                     archived = InboxDrafts.attach(lists.archived, list, resort = false),
                     hideCodes = hide,
+                    settled = lists.settled,
                 )
             }
                 .flowOn(Dispatchers.Default)
@@ -205,7 +217,12 @@ class InboxSource(
         access.value = Access(canRead(), canReadContacts())
     }
 
-    private class Organized(val pinned: List<InboxItem>, val inbox: List<InboxItem>, val archived: List<InboxItem>)
+    private class Organized(
+        val pinned: List<InboxItem>,
+        val inbox: List<InboxItem>,
+        val archived: List<InboxItem>,
+        val settled: Boolean = false,
+    )
 
     private suspend fun FlowCollector<Organized>.classify(organized: OrganizedConversations, rules: Rules) {
         val all = organized.pinned + organized.inbox + organized.archived
@@ -216,6 +233,8 @@ class InboxSource(
             // Too many to read before showing anything: show now, sorted as well as already known.
             emit(organized.map { cache.peek(it, rules) ?: cache.provisional(it) ?: quick(it, rules) })
         }
+        // False once any thread went unread: its result is a guess, so the lists are not "settled".
+        var allRead = true
         stale.chunked(READ_CHUNK).forEachIndexed { i, chunk ->
             val samples = try {
                 repository.threadSamples(chunk.map { it.threadId }, InboxClassifier.RECENT)
@@ -224,12 +243,21 @@ class InboxSource(
                 Log.w(TAG, "Could not read threads", e)
                 emptyMap()
             }
-            chunk.forEach { cache.put(it, rules, full(it, rules, samples[it.threadId])) }
+            chunk.forEach {
+                val sample = samples[it.threadId]
+                // Without a sample the result is a guess: keep it provisional so the next pass reads again.
+                if (sample == null) {
+                    allRead = false
+                    quick(it, rules)
+                } else {
+                    cache.put(it, rules, full(it, rules, sample))
+                }
+            }
             if (gradual && (i + 1) % EMIT_EVERY_CHUNKS == 0) {
                 emit(organized.map { cache.peek(it, rules) ?: cache.provisional(it) ?: quick(it, rules) })
             }
         }
-        emit(organized.map { cache.peek(it, rules) ?: full(it, rules, null) })
+        emit(organized.map(settled = allRead) { cache.peek(it, rules) ?: full(it, rules, null) })
     }
 
     /** By the latest message alone; remembered until the full reading replaces it. */
@@ -246,7 +274,7 @@ class InboxSource(
             spam = rules.spam,
         )
 
-    private fun OrganizedConversations.map(classification: (Conversation) -> Classification): Organized {
+    private fun OrganizedConversations.map(settled: Boolean = false, classification: (Conversation) -> Classification): Organized {
         val note = hiddenNote()
         val items = { list: List<ConversationItem> ->
             list.map { entry ->
@@ -262,7 +290,7 @@ class InboxSource(
                 )
             }
         }
-        return Organized(items(pinned), items(inbox), items(archived))
+        return Organized(items(pinned), items(inbox), items(archived), settled)
     }
 
     private companion object {
@@ -280,3 +308,10 @@ class InboxSource(
         const val SAVE_DELAY_MILLIS = 1_500L
     }
 }
+
+private const val RETRY_FIRST_MILLIS = 1_000L
+private const val RETRY_MAX_MILLIS = 30_000L
+
+/** Pause before the pipeline's [attempt]th restart (0-based): 1 s, doubling, up to 30 s. */
+internal fun retryDelayMillis(attempt: Long): Long =
+    minOf(RETRY_MAX_MILLIS, RETRY_FIRST_MILLIS shl attempt.coerceIn(0L, 5L).toInt())

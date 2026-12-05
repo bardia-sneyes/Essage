@@ -119,6 +119,23 @@ class ConversationPrefsLogicTest {
     }
 
     @Test
+    fun `muting one person does not mute a group they post in`() {
+        val stored = logic.mute(emptyList(), 1, ParticipantKey.of(listOf("5550100199")), MUTED_FOREVER)
+        val group = listOf("5550100199", "5550100200")
+        assertFalse(logic.isMuted(stored, threadId = 42, address = "5550100199", now = 0, recipients = group))
+        // The one-to-one thread itself, re-created under a new id, still matches.
+        assertTrue(logic.isMuted(stored, 42, "5550100199", now = 0, recipients = listOf("+1 555 010 0199")))
+    }
+
+    @Test
+    fun `a re-created group thread is matched by its members`() {
+        val group = listOf("5550100199", "5550100200")
+        val stored = logic.mute(emptyList(), 1, ParticipantKey.of(group), MUTED_FOREVER)
+        assertTrue(logic.isMuted(stored, 42, "5550100200", now = 0, recipients = group.reversed()))
+        assertFalse(logic.isMuted(stored, 42, "5550100200", now = 0))
+    }
+
+    @Test
     fun `organize splits and orders`() {
         var e = logic.pin(emptyList(), 3, "c", now = 20)
         e = logic.pin(e, 1, "a", now = 10)

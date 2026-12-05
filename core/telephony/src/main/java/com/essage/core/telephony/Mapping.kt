@@ -120,23 +120,41 @@ private const val TP_STATUS_FAILED_MIN = 0x40
 /** What to write after a part of a multipart SMS reported its send result. */
 internal enum class SendOutcome { Pending, Sent, Failed }
 
+/** Part results reported so far for one multipart message. */
+internal data class PartProgress(val reported: Int, val failed: Boolean)
+
+/** Where [PartTracker] keeps progress. Must be thread-safe or used under the tracker's lock. */
+internal interface PartProgressStore {
+    fun load(messageId: Long): PartProgress?
+    fun save(messageId: Long, progress: PartProgress)
+    fun remove(messageId: Long)
+}
+
+internal class InMemoryPartProgressStore : PartProgressStore {
+    private val states = HashMap<Long, PartProgress>()
+    override fun load(messageId: Long): PartProgress? = states[messageId]
+    override fun save(messageId: Long, progress: PartProgress) {
+        states[messageId] = progress
+    }
+    override fun remove(messageId: Long) {
+        states.remove(messageId)
+    }
+}
+
 /**
  * Tracks send results of multipart messages: a message is sent once every part reported
- * success, and failed as soon as any part fails. In memory only; thread-safe.
+ * success, and failed as soon as any part fails. Progress lives in [store] so it survives the
+ * process being killed between parts; thread-safe.
  */
-internal class PartTracker {
-    private class State(var reported: Int = 0, var failed: Boolean = false)
-
-    private val states = HashMap<Long, State>()
+internal class PartTracker(private val store: PartProgressStore = InMemoryPartProgressStore()) {
 
     @Synchronized
     fun report(messageId: Long, partCount: Int, success: Boolean): SendOutcome {
         if (partCount <= 1) return if (success) SendOutcome.Sent else SendOutcome.Failed
-        val state = states.getOrPut(messageId) { State() }
-        state.reported++
-        if (!success) state.failed = true
+        val before = store.load(messageId) ?: PartProgress(0, false)
+        val state = PartProgress(before.reported + 1, before.failed || !success)
         val done = state.reported >= partCount
-        if (done) states.remove(messageId)
+        if (done) store.remove(messageId) else store.save(messageId, state)
         return when {
             !success -> SendOutcome.Failed
             state.failed -> SendOutcome.Pending

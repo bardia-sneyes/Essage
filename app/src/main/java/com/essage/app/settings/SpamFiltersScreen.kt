@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +78,7 @@ internal class SpamFilterActions(
 @Composable
 fun SpamFiltersScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val app = context.essageApp
     val lists = app.data.spam
     val undo = stringResource(R.string.set_undo)
@@ -114,39 +116,39 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
             onNotifySpamChange = { on -> app.settings.update { it.copy(notifySpam = on) } },
             onHideEachChange = { on -> app.settings.update { it.copy(spamHideEachMessage = on) } },
             onCheckContactsChange = { on -> app.settings.update { it.copy(spamCheckContacts = on) } },
-            onAddWord = { word -> run(context.getString(R.string.set_spam_couldnt_add_word, word)) { lists.addWord(word) } },
+            onAddWord = { word -> run(resources.getString(R.string.set_spam_couldnt_add_word, word)) { lists.addWord(word) } },
             onRemoveWord = { word ->
-                run(context.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
+                run(resources.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
                     lists.removeWord(word.phrase)
-                    if (snackbar.show(context.getString(R.string.set_spam_removed_word, word.phrase), undo)) lists.addWord(word.phrase)
+                    if (snackbar.show(resources.getString(R.string.set_spam_removed_word, word.phrase), undo)) lists.addWord(word.phrase)
                 }
             },
             onAddSender = { text, prefix ->
                 val pattern = SenderPattern.parse(text, prefix)
                 if (pattern == null) {
-                    scope.launch { snackbar.show(context.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
+                    scope.launch { snackbar.show(resources.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run(context.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addSender(pattern) }
+                    run(resources.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addSender(pattern) }
                 }
             },
             onRemoveSender = { pattern ->
-                run(context.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
+                run(resources.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
                     lists.removeSender(pattern)
-                    if (snackbar.show(context.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addSender(pattern)
+                    if (snackbar.show(resources.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addSender(pattern)
                 }
             },
             onAddAllowed = { text ->
                 val pattern = SenderPattern.parse(text)
                 if (pattern == null) {
-                    scope.launch { snackbar.show(context.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
+                    scope.launch { snackbar.show(resources.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run(context.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addAllowed(pattern) }
+                    run(resources.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addAllowed(pattern) }
                 }
             },
             onRemoveAllowed = { pattern ->
-                run(context.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
+                run(resources.getString(R.string.set_spam_couldnt_remove, pattern.label)) {
                     lists.removeAllowed(pattern)
-                    if (snackbar.show(context.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addAllowed(pattern)
+                    if (snackbar.show(resources.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addAllowed(pattern)
                 }
             },
         ),

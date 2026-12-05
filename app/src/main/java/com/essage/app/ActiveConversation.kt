@@ -5,7 +5,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 
 /**
  * Which thread is on screen right now, so incoming texts for it don't also ring a notification.
- * Set by the conversation screen while it is resumed.
+ * Set by the conversation screen while it is resumed and not under the app lock cover.
  */
 object ActiveConversation {
     @Volatile

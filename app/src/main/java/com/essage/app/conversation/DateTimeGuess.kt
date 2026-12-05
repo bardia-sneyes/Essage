@@ -16,7 +16,8 @@ data class GuessedTime(val date: LocalDate, val time: LocalTime?) {
  * Best-effort reading of the normalised `DateTime` values core:intelligence extracts
  * ("tomorrow 17:00", "friday 19:30", "12 oct", "2026-10-12", "10/12/2026 09:15", "فردا 17:00")
  * into a calendar date. Anything it can't place (Persian calendar dates, "yesterday", vague
- * phrases) returns null, and the UI falls back to copying the text. Pure; "now" is passed in.
+ * phrases, a time next to a day it can't read) returns null, and the UI falls back to copying
+ * the text. Pure; "now" is passed in.
  */
 object DateTimeGuess {
 
@@ -24,6 +25,9 @@ object DateTimeGuess {
     private val ISO = Regex("(?<![0-9])(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})(?![0-9])")
     private val NUMERIC_YEAR = Regex("(?<![0-9])(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{2}|\\d{4})(?![0-9])")
     private val NUMERIC = Regex("(?<![0-9])(\\d{1,2})/(\\d{1,2})(?![0-9/])")
+
+    /** Words that may sit beside a bare clock time without naming a day ("at 17:00", "عصر 17:00"). */
+    private val TIME_FILLER = Regex("\\b(at|on|by|around)\\b|ساعت|صبح|ظهر|عصر|شب")
 
     private val MONTHS = listOf(
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
@@ -119,8 +123,13 @@ object DateTimeGuess {
 
         val resolvedTime = time ?: defaultTime
         val resolvedDate = date ?: when {
-            // Only a time: the next time the clock shows it.
-            resolvedTime != null -> if (resolvedTime.isAfter(now.toLocalTime())) today else today.plusDays(1)
+            // Only a time: the next time the clock shows it. Words left over (a Persian month,
+            // "هفته بعد") name a day that was not placed, so guessing today or tomorrow would be wrong.
+            resolvedTime != null -> when {
+                rest.replace(TIME_FILLER, " ").any { it.isLetter() } -> return null
+                resolvedTime.isAfter(now.toLocalTime()) -> today
+                else -> today.plusDays(1)
+            }
             else -> return null
         }
         return GuessedTime(resolvedDate, resolvedTime)

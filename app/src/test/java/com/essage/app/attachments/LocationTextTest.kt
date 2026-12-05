@@ -41,6 +41,14 @@ class LocationTextTest {
     }
 
     @Test
+    fun geoUriWithZeroPlaceholderUsesTheQueryPin() {
+        assertEquals(SharedLocation(48.8584, 2.2945), LocationText.parse("geo:0,0?q=48.8584,2.2945(Eiffel+Tower)"))
+        assertEquals(SharedLocation(48.8584, 2.2945), LocationText.parse("geo:0,0?z=5&q=48.8584,2.2945"))
+        assertNull(LocationText.parse("geo:0,0?q=Eiffel+Tower"))
+        assertNull(LocationText.parse("geo:0,0"))
+    }
+
+    @Test
     fun ignoresTextWithoutCoordinates() {
         assertNull(LocationText.parse("Let's meet at the station"))
         assertNull(LocationText.parse("https://maps.google.com/?q=Eiffel+Tower"))

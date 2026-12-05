@@ -39,6 +39,13 @@ class QuotesTest {
     }
 
     @Test
+    fun snippetDoesNotSplitASurrogatePair() {
+        val text = "a".repeat(Quotes.MAX_SNIPPET - 1) + "\uD83D\uDE00" + "b".repeat(10)
+        val snippet = Quotes.snippet(text)
+        assertEquals("a".repeat(Quotes.MAX_SNIPPET - 1) + "…", snippet)
+    }
+
+    @Test
     fun snippetOfAReplyLeavesItsOwnQuoteOut() {
         assertEquals("Sure", Quotes.snippet(Quotes.compose("Coffee?", "Sure")))
         assertEquals("one two", Quotes.snippet("one\n  two"))

@@ -81,6 +81,21 @@ class ExtractionActionsTest {
     }
 
     @Test
+    fun allDayEventStartsAtUtcMidnightInAnyZone() {
+        val date = java.time.LocalDate.of(2026, 10, 12)
+        val utcMidnight = LocalDateTime.of(2026, 10, 12, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        for (id in listOf("Asia/Tehran", "America/Los_Angeles", "UTC")) {
+            assertEquals(utcMidnight, ExtractionActions.beginMillis(GuessedTime(date, null), java.time.ZoneId.of(id)))
+        }
+        // A timed event still follows the zone.
+        val tehran = java.time.ZoneId.of("Asia/Tehran")
+        assertEquals(
+            LocalDateTime.of(2026, 10, 12, 17, 0).atZone(tehran).toInstant().toEpochMilli(),
+            ExtractionActions.beginMillis(GuessedTime(date, java.time.LocalTime.of(17, 0)), tehran),
+        )
+    }
+
+    @Test
     fun timesThatStampTheMessageGetNoCalendarChip() {
         val sent = LocalDateTime.of(2026, 10, 15, 19, 2, 30)
         fun at(text: String, value: String = text) =
@@ -93,6 +108,19 @@ class ExtractionActionsTest {
         assertTrue(at("today at 9am", "today 09:00").isEmpty())
         assertTrue(at("21:00").single() is ChipAction.AddEvent)
         assertTrue(at("tomorrow at 5pm", "tomorrow 17:00").single() is ChipAction.AddEvent)
+    }
+
+    @Test
+    fun relativeDatesAreReadFromWhenTheMessageWasSent() {
+        val sent = LocalDateTime.of(2026, 10, 10, 9, 0)
+        fun at(now: LocalDateTime) = ExtractionActions.actionsFor(
+            e(ExtractionType.DateTime, "tomorrow at 5pm", "tomorrow 17:00"), "b", null, now, zone, sentAt = sent,
+        )
+        // Sent yesterday: tomorrow is still ahead, and it is the day after the message.
+        val event = at(LocalDateTime.of(2026, 10, 11, 15, 30)).single() as ChipAction.AddEvent
+        assertEquals(LocalDateTime.of(2026, 10, 11, 17, 0).toInstant(zone).toEpochMilli(), event.beginMillis)
+        // Three weeks later it is long gone.
+        assertTrue(at(LocalDateTime.of(2026, 10, 31, 12, 0)).isEmpty())
     }
 
     @Test
@@ -129,5 +157,12 @@ class ExtractionActionsTest {
         assertTrue(chips.toString(), chips.any { it is ChipAction.WebSearch })
         assertTrue(chips.toString(), chips.any { it is ChipAction.OpenUrl })
         assertTrue(chips.toString(), chips.any { it is ChipAction.AddEvent })
+    }
+
+    @Test
+    fun isolateAlwaysWrapsEvenAsciiNumbers() {
+        assertEquals("\u2068+989121234567\u2069", isolateAlways("+989121234567"))
+        // The conditional one leaves ASCII alone, which is why chips can't use it for numbers.
+        assertEquals("+989121234567", isolate("+989121234567"))
     }
 }

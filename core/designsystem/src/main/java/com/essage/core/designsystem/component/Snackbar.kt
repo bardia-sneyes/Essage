@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -254,13 +255,16 @@ fun EssageSnackbarHost(
             fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
     ) {
         val (visible, visibleTimeout) = shown ?: return@AnimatedVisibility
-        EssageSnackbar(
-            message = visible.message,
-            actionLabel = visible.actionLabel,
-            onAction = visible::performAction,
-            tone = visible.tone,
-            countdownMillis = if (visible.actionLabel != null) visibleTimeout else null,
-            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.ds_dismiss)) { visible.dismiss() },
-        )
+        // Keyed on the instance so a replacing snackbar starts its countdown full, not where the old one stopped.
+        key(visible) {
+            EssageSnackbar(
+                message = visible.message,
+                actionLabel = visible.actionLabel,
+                onAction = visible::performAction,
+                tone = visible.tone,
+                countdownMillis = if (visible.actionLabel != null) visibleTimeout else null,
+                modifier = Modifier.clickable(onClickLabel = stringResource(R.string.ds_dismiss)) { visible.dismiss() },
+            )
+        }
     }
 }
