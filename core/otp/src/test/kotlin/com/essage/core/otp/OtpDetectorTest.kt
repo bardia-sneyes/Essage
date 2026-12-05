@@ -116,6 +116,21 @@ class OtpDetectorTest {
     }
 
     @Test
+    fun yearsInOrdinaryTextsAreNotCodes() {
+        // Code auto-delete acts on these, so a year must never read as a code.
+        listOf(
+            "See you in 2025",
+            "Moved here in 1998, call me",
+            "Invoice from 2023 attached",
+            "Room 2031 on 4th floor",
+            "Born on 1987, still young",
+            "The report of 2024 is ready",
+            "Payment due by 2026",
+            "Happy new year 2027!",
+        ).forEach { body -> assertNull(body, OtpDetector.detect(body)) }
+    }
+
+    @Test
     fun emptyAndTinyInputs() {
         assertNull(OtpDetector.detect(""))
         assertNull(OtpDetector.detect("ok"))

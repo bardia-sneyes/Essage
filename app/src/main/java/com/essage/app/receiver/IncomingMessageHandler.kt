@@ -22,7 +22,7 @@ import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * What happens after a text is stored: OTP popup, code notification or message notification.
@@ -80,8 +80,18 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
 
         val settings = app.settings.current
-        // Set once the code notification went out quietly because the popup was up.
-        val quiet = AtomicBoolean(false)
+        // The popup can be dropped as unseen before or after the quiet notification goes out (a cold
+        // process on a slow phone can take longer than the popup's 2.5 s check). Whichever side
+        // comes second sends the alerting copy, so the code is never left without an alert.
+        val alert = AtomicInteger(ALERT_PENDING)
+        fun realert() = app.notifier.showCode(
+            sms = sms,
+            sender = sender,
+            code = code.code,
+            silent = false,
+            hideOnLockScreen = settings.otpHideOnLockScreen,
+            realert = true,
+        )
         val popup = withContext(Dispatchers.Main) {
             val wanted = settings.otpOverlay && Settings.canDrawOverlays(app)
             // Foreground priority for the popup's whole life: let go after its first frame, and
@@ -97,16 +107,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
                     // shows the popup only once the user leaves them, long after the code came.
                     // Then the popup is dropped and the notification alerts instead.
                     onUnseen = {
-                        if (quiet.get() && !muted) {
-                            app.notifier.showCode(
-                                sms = sms,
-                                sender = sender,
-                                code = code.code,
-                                silent = false,
-                                hideOnLockScreen = settings.otpHideOnLockScreen,
-                                realert = true,
-                            )
-                        }
+                        if (alert.getAndSet(ALERT_UNSEEN) == ALERT_QUIET && !muted) realert()
                     },
                     onGone = IncomingBoost::release,
                 )
@@ -127,7 +128,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 silent = muted || forPopup,
                 hideOnLockScreen = settings.otpHideOnLockScreen,
             )
-            quiet.set(forPopup)
+            // The popup was already dropped while the quiet copy was being posted: alert now.
+            if (forPopup && !alert.compareAndSet(ALERT_PENDING, ALERT_QUIET) && !muted) realert()
             if (popup && !forPopup) PopupLog.add(app, "Screen off or locked: notification alerts")
         }
     }
@@ -238,5 +240,10 @@ class IncomingMessageHandler(private val app: EssageApp) {
 
     private companion object {
         const val TAG = "IncomingMessage"
+
+        // Where a code's alert stands: neither side done, quiet copy posted, popup dropped unseen.
+        const val ALERT_PENDING = 0
+        const val ALERT_QUIET = 1
+        const val ALERT_UNSEEN = 2
     }
 }
