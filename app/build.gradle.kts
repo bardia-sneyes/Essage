@@ -33,6 +33,20 @@ tasks.matching { it.name.matches(Regex("(assemble|install)(Debug|Preview|Release
     finalizedBy(bumpVersionCode)
 }
 
+composeCompiler {
+    // Marks the immutable models of the non-Compose core modules as stable (see the file).
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
+}
+
+// Opt-in Compose compiler reports: ./gradlew -PcomposeReports :app:compileDebugKotlin
+// writes app/build/compose-reports (skippability of every composable and stability of every class).
+if (providers.gradleProperty("composeReports").isPresent) {
+    composeCompiler {
+        reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
+        metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
+    }
+}
+
 android {
     namespace = "com.essage.app"
     compileSdk = libs.versions.compileSdk.get().toInt()

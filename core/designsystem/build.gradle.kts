@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.compose)
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
+}
+
 android {
     namespace = "com.essage.core.designsystem"
     compileSdk = libs.versions.compileSdk.get().toInt()
