@@ -46,7 +46,10 @@ class EssageData private constructor(context: Context) {
 
     val scheduled: ScheduledMessages = AlarmScheduledMessages(appContext, database, telephony)
 
-    val backup: Backup = ProviderBackup(appContext, prefsImpl, blockingImpl, spamImpl, telephony)
+    val backup: Backup = ProviderBackup(
+        appContext, prefsImpl, blockingImpl, spamImpl, telephony,
+        stores = BackupStores(drafts, scheduled, otpRulesImpl, database),
+    )
 
     companion object {
         @Volatile private var instance: EssageData? = null

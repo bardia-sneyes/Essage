@@ -4,6 +4,7 @@ import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.ExtractionType
 import com.essage.core.intelligence.Intelligence
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
@@ -157,6 +158,50 @@ class ExtractionActionsTest {
         assertTrue(chips.toString(), chips.any { it is ChipAction.WebSearch })
         assertTrue(chips.toString(), chips.any { it is ChipAction.OpenUrl })
         assertTrue(chips.toString(), chips.any { it is ChipAction.AddEvent })
+    }
+
+    @Test
+    fun eventDescriptionIsAShortExcerptWithoutCodesOrLongNumbers() {
+        val body = "Your appointment is tomorrow at 5pm. Your verification code is 482913, do not share it. " +
+            "Card 6037991234567890 and account 1234567 are on file. Reply STOP to opt out of all further reminders from us."
+        val description = ExtractionActions.eventDescription(body)
+        assertTrue(description, description.length <= ExtractionActions.MAX_DESCRIPTION + 1)
+        assertTrue(description, description.startsWith("Your appointment is tomorrow at 5pm."))
+        assertFalse(description, "482913" in description)
+        assertFalse(description, "6037991234567890" in description)
+        assertFalse(description, "1234567" in description)
+        assertTrue(description, description.endsWith("…"))
+    }
+
+    @Test
+    fun shortDescriptionIsKeptAndWhitespaceTidied() {
+        assertEquals("Dinner tomorrow at 5pm?", ExtractionActions.eventDescription("  Dinner\ntomorrow   at 5pm?\n"))
+        assertEquals("کد ورود ••• است", ExtractionActions.eventDescription("کد ورود ۴۸۲۹۱۳ است"))
+        val long = "x ".repeat(200)
+        assertTrue(ExtractionActions.eventDescription(long).length <= ExtractionActions.MAX_DESCRIPTION + 1)
+        // never ends on half an emoji
+        val emoji = "a".repeat(ExtractionActions.MAX_DESCRIPTION - 1) + "😀😀"
+        assertFalse(ExtractionActions.eventDescription(emoji).dropLast(1).last().isHighSurrogate())
+    }
+
+    @Test
+    fun calendarEventCarriesTheExcerptNotTheBody() {
+        val body = "Code 482913. See you tomorrow at 5pm. " + "More text ".repeat(30)
+        val event = actions(e(ExtractionType.DateTime, "tomorrow at 5pm", "tomorrow 17:00"), body = body).single() as ChipAction.AddEvent
+        assertFalse(event.description, "482913" in event.description)
+        assertTrue(event.description.length < body.length)
+    }
+
+    @Test
+    fun vagueRelativeDatesGetNoCalendarChip() {
+        assertTrue(actions(e(ExtractionType.DateTime, "today", "today")).isEmpty())
+        assertTrue(actions(e(ExtractionType.DateTime, "tonight", "tonight")).isEmpty())
+        assertTrue(actions(e(ExtractionType.DateTime, "next week", "next week")).isEmpty())
+        assertTrue(actions(e(ExtractionType.DateTime, "فردا صبح", "فردا صبح")).isEmpty())
+        // a time, a date or a weekday is enough
+        assertTrue(actions(e(ExtractionType.DateTime, "12 oct", "12 oct")).single() is ChipAction.AddEvent)
+        assertTrue(actions(e(ExtractionType.DateTime, "friday", "friday")).single() is ChipAction.AddEvent)
+        assertTrue(actions(e(ExtractionType.DateTime, "tonight 21:00", "tonight 21:00")).single() is ChipAction.AddEvent)
     }
 
     @Test

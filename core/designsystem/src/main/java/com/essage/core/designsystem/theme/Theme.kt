@@ -5,7 +5,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -90,13 +91,12 @@ fun EssageTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val target = if (darkTheme) DarkEssageColors else LightEssageColors
     val outer = LocalDensity.current
     val density = remember(outer.density, outer.fontScale, textScale) {
         Density(outer.density, combinedFontScale(outer.fontScale, textScale))
     }
     val reducedMotion = rememberAnimationsRemoved(context)
-    val colors = target.animated(reducedMotion)
+    val colors = animatedColors(darkTheme, reducedMotion)
     // With the app in Persian most text is Persian: Vazirmatn leads the chain.
     val persianFirst = LocalConfiguration.current.locales[0]?.language == "fa"
     val typography = remember(context, persianFirst) { essageTypography(EssageFonts.withPersianFallback(context, persianFirst)) }
@@ -146,44 +146,64 @@ private fun rememberAnimationsRemoved(context: Context): Boolean {
 private fun animationsRemoved(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-/** Crossfades every role when switching light/dark, instead of a hard cut. */
+/**
+ * The colors for [darkTheme], crossfading between the light and dark sets when it flips instead
+ * of a hard cut. One progress float (0 light, 1 dark) drives every role, so a switch animates one
+ * value, not seventeen; at rest the exact light or dark set is returned. Without animations it
+ * jumps.
+ */
 @Composable
-private fun EssageColors.animated(reducedMotion: Boolean): EssageColors {
-    val spec = EssageMotion.crossfade<Color>().orSnap(reducedMotion)
+private fun animatedColors(darkTheme: Boolean, reducedMotion: Boolean): EssageColors {
+    val progress by animateFloatAsState(
+        targetValue = if (darkTheme) 1f else 0f,
+        animationSpec = EssageMotion.crossfade<Float>().orSnap(reducedMotion),
+        label = "theme",
+    )
+    return lerpEssageColors(LightEssageColors, DarkEssageColors, progress, darkTheme)
+}
 
-    @Composable
-    fun Color.animate(label: String): Color {
-        val value by animateColorAsState(this, spec, label = label)
-        return value
-    }
+/**
+ * [light] to [dark] at [fraction] (0 = light, 1 = dark). Colors blend in Oklab, as animated
+ * colors do. [isDark] and the glow, scrim and shadow colors switch at once; they are not crossfaded.
+ */
+internal fun lerpEssageColors(
+    light: EssageColors,
+    dark: EssageColors,
+    fraction: Float,
+    isDark: Boolean,
+): EssageColors {
+    if (fraction <= 0f) return light
+    if (fraction >= 1f) return dark
+    val target = if (isDark) dark else light
+    fun mix(from: Color, to: Color) = lerp(from, to, fraction)
     return EssageColors(
-        background = background.animate("background"),
-        surface = surface.animate("surface"),
-        surfaceRaised = surfaceRaised.animate("surfaceRaised"),
-        content = content.animate("content"),
-        contentMuted = contentMuted.animate("contentMuted"),
-        line = line.animate("line"),
-        lineSubtle = lineSubtle.animate("lineSubtle"),
-        accent = accent.animate("accent"),
-        onAccent = onAccent.animate("onAccent"),
-        accentText = accentText.animate("accentText"),
-        danger = danger.animate("danger"),
-        onDanger = onDanger.animate("onDanger"),
+        background = mix(light.background, dark.background),
+        surface = mix(light.surface, dark.surface),
+        surfaceRaised = mix(light.surfaceRaised, dark.surfaceRaised),
+        content = mix(light.content, dark.content),
+        contentMuted = mix(light.contentMuted, dark.contentMuted),
+        line = mix(light.line, dark.line),
+        lineSubtle = mix(light.lineSubtle, dark.lineSubtle),
+        accent = mix(light.accent, dark.accent),
+        onAccent = mix(light.onAccent, dark.onAccent),
+        accentText = mix(light.accentText, dark.accentText),
+        danger = mix(light.danger, dark.danger),
+        onDanger = mix(light.onDanger, dark.onDanger),
         isDark = isDark,
-        brandStart = brandStart.animate("brandStart"),
-        brandMid = brandMid.animate("brandMid"),
-        brandEnd = brandEnd.animate("brandEnd"),
-        glowStart = glowStart,
-        glowMid = glowMid,
-        glowEnd = glowEnd,
-        contentSubtle = contentSubtle.animate("contentSubtle"),
-        glass = glass.animate("glass"),
-        glassSolid = glassSolid.animate("glassSolid"),
-        glassBorder = glassBorder.animate("glassBorder"),
-        glassHighlight = glassHighlight.animate("glassHighlight"),
-        incoming = incoming.animate("incoming"),
-        success = success.animate("success"),
-        scrim = scrim,
-        shadow = shadow,
+        brandStart = mix(light.brandStart, dark.brandStart),
+        brandMid = mix(light.brandMid, dark.brandMid),
+        brandEnd = mix(light.brandEnd, dark.brandEnd),
+        glowStart = target.glowStart,
+        glowMid = target.glowMid,
+        glowEnd = target.glowEnd,
+        contentSubtle = mix(light.contentSubtle, dark.contentSubtle),
+        glass = mix(light.glass, dark.glass),
+        glassSolid = mix(light.glassSolid, dark.glassSolid),
+        glassBorder = mix(light.glassBorder, dark.glassBorder),
+        glassHighlight = mix(light.glassHighlight, dark.glassHighlight),
+        incoming = mix(light.incoming, dark.incoming),
+        success = mix(light.success, dark.success),
+        scrim = target.scrim,
+        shadow = target.shadow,
     )
 }

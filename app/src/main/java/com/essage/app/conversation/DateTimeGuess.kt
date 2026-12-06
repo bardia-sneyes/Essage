@@ -33,7 +33,7 @@ object DateTimeGuess {
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
     )
     private const val MONTH_WORD = "(january|february|march|april|may|june|july|august|september|october|" +
-        "november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?"
+        "november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)(?![a-z])\\.?"
     private val DAY_MONTH = Regex("(?<![0-9])(\\d{1,2})(?:st|nd|rd|th)?(?: of)? $MONTH_WORD(?:,? (\\d{4}))?")
     private val MONTH_DAY = Regex("$MONTH_WORD (\\d{1,2})(?:st|nd|rd|th)?(?![0-9])(?:,? (\\d{4}))?")
 
@@ -54,6 +54,16 @@ object DateTimeGuess {
         "شنبه" to DayOfWeek.SATURDAY,
         "جمعه" to DayOfWeek.FRIDAY,
     )
+
+    /**
+     * Whether a `DateTime` value names a clock time or a date (digits, or a weekday), not only a
+     * vague relative word like "today" or "next week", which is not worth a calendar event.
+     */
+    fun namesTimeOrDate(value: String): Boolean {
+        if (value.any { it.isDigit() }) return true
+        val compact = value.lowercase().replace(" ", "").replace("\u200c", "")
+        return WEEKDAYS.any { (name, _) -> compact.contains(name) }
+    }
 
     /**
      * @param dayFirst how to read an ambiguous "05/06": day first (most of the world) or month
@@ -105,7 +115,7 @@ object DateTimeGuess {
             }
         }
         if (date == null) {
-            val relative = relativeDay(rest, today)
+            val relative = relativeDay(rest, today, now.toLocalTime())
             if (relative == Relative.Unplaceable) return null
             if (relative is Relative.Day) {
                 date = relative.date
@@ -141,25 +151,31 @@ object DateTimeGuess {
         data class Day(val date: LocalDate, val defaultTime: LocalTime? = null) : Relative
     }
 
-    private fun relativeDay(text: String, today: LocalDate): Relative {
+    private fun relativeDay(text: String, today: LocalDate, nowTime: LocalTime): Relative {
         val compact = text.replace(" ", "")
         return when {
             "yesterday" in text || "دیروز" in compact -> Relative.Unplaceable
             "پسفردا" in compact -> Relative.Day(today.plusDays(2))
             "tomorrow" in text || "tmrw" in text || Regex("\\btmr\\b").containsMatchIn(text) ||
                 "فردا" in compact || "غدا" in compact || "غدًا" in compact -> Relative.Day(today.plusDays(1), partOfDay(compact))
-            "tonight" in text || "امشب" in compact -> Relative.Day(today, LocalTime.of(20, 0))
+            // Said after 20:00 the evening is already on: the default time would be past, so it is all-day.
+            "tonight" in text || "امشب" in compact ->
+                Relative.Day(today, LocalTime.of(20, 0).takeIf { nowTime.isBefore(it) })
             "this morning" in text -> Relative.Day(today, LocalTime.of(9, 0))
             "this afternoon" in text -> Relative.Day(today, LocalTime.of(15, 0))
             "this evening" in text -> Relative.Day(today, LocalTime.of(19, 0))
-            "this weekend" in text -> Relative.Day(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY)))
-            "next weekend" in text -> Relative.Day(today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY)).plusWeeks(1))
+            "this weekend" in text -> Relative.Day(if (today.dayOfWeek == DayOfWeek.SUNDAY) today else weekendStart(today))
+            "next weekend" in text -> Relative.Day(weekendStart(today).plusWeeks(1))
             "next week" in text -> Relative.Day(today.plusWeeks(1))
             "next month" in text -> Relative.Day(today.plusMonths(1).withDayOfMonth(1))
             "today" in text || "امروز" in compact || "اليوم" in compact -> Relative.Day(today, partOfDay(compact))
             else -> Relative.None
         }
     }
+
+    /** The Saturday of the weekend that [today] is in or ahead of; a Sunday belongs to the Saturday before it. */
+    private fun weekendStart(today: LocalDate): LocalDate =
+        if (today.dayOfWeek == DayOfWeek.SUNDAY) today.minusDays(1) else today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
 
     /** Persian part-of-day words that the extractor leaves without a clock time. */
     private fun partOfDay(compact: String): LocalTime? = when {
@@ -192,11 +208,14 @@ object DateTimeGuess {
         else -> null
     }
 
-    /** That day this year, or next year when it has already passed. */
-    private fun upcoming(day: Int, month: Int, today: LocalDate): LocalDate? {
-        val thisYear = dateOf(today.year, month, day) ?: return null
-        return if (thisYear.isBefore(today)) dateOf(today.year + 1, month, day) else thisYear
-    }
+    /** That day this year, or the next year it exists in when it has already passed (29 February skips ahead). */
+    private fun upcoming(day: Int, month: Int, today: LocalDate): LocalDate? =
+        (today.year..today.year + MAX_LEAP_GAP).firstNotNullOfOrNull { year ->
+            dateOf(year, month, day)?.takeUnless { it.isBefore(today) }
+        }
+
+    /** Leap years can be eight years apart (2096 to 2104). */
+    private const val MAX_LEAP_GAP = 8
 
     private fun dateOf(year: Int, month: Int, day: Int): LocalDate? = try {
         LocalDate.of(year, month, day)

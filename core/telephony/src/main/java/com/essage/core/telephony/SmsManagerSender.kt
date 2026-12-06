@@ -23,12 +23,19 @@ import kotlinx.coroutines.withContext
 internal class SmsManagerSender(
     private val context: Context,
     private val options: TelephonyOptions,
+    private val sims: SubscriptionSimCards,
 ) : SmsSender {
 
     override suspend fun send(address: String, body: String, subscriptionId: Int): Long =
         withContext(Dispatchers.IO) {
             require(address.isNotBlank()) { "Empty address" }
             require(body.isNotEmpty()) { "Empty body" }
+            // Record the SIM the message really goes out on, not "unknown" for the default one.
+            val sim = SmsRules.effectiveSubscriptionId(
+                subscriptionId,
+                sims.defaultSmsSubscriptionId(),
+                if (subscriptionId >= 0) emptyList() else sims.active().map { it.subscriptionId },
+            )
 
             val threadId = Threads.getOrCreateThreadId(context, address)
             val values = ContentValues().apply {
@@ -40,14 +47,14 @@ internal class SmsManagerSender(
                 put(SmsColumns.TYPE, SmsType.OUTBOX)
                 put(SmsColumns.STATUS, SmsStatus.NONE)
                 put(SmsColumns.THREAD_ID, threadId)
-                put(SmsColumns.SUBSCRIPTION_ID, subscriptionId)
+                put(SmsColumns.SUBSCRIPTION_ID, sim)
             }
             val uri = context.contentResolver.insert(Sms.CONTENT_URI, values)
                 ?: error("Could not write message to the outbox")
             val messageId = ContentUris.parseId(uri)
 
             try {
-                dispatch(messageId, address, body, subscriptionId)
+                dispatch(messageId, address, body, sim)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Sending SMS $messageId failed", e)
                 SmsStatusWriter.markSendResult(context, messageId, SendOutcome.Failed)

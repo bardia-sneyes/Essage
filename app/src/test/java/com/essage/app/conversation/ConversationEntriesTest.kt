@@ -196,4 +196,69 @@ class ConversationEntriesTest {
         assertFalse(entries[0].endsRun)
         assertTrue(entries[1].endsRun)
     }
+
+    @Test
+    fun oneToOneRunsIgnoreTheAddressInBothDirections() {
+        // One thread whose messages carry other addresses (a number change, a gateway): one run, with the same ends either way.
+        val bubbles = build(
+            message(1, at(10, 9, 0), Direction.Incoming, address = "+15550100"),
+            message(2, at(10, 9, 1), Direction.Incoming, address = "+15550199"),
+            message(3, at(10, 9, 2), Direction.Incoming, address = "+15550100"),
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertEquals(listOf(true, false, false), bubbles.map { it.startsRun })
+        assertEquals(listOf(false, false, true), bubbles.map { it.endsRun })
+    }
+
+    @Test
+    fun detectCacheRunsTheDetectorOncePerMessageBody() {
+        var calls = 0
+        val counting: (String, String?) -> OtpMatch? = { body, sender -> calls++; detector(body, sender) }
+        val cache = DetectCache(maxSize = 10)
+        val scope = Any()
+        val messages = listOf(
+            message(1, at(10, 9, 0), Direction.Incoming, body = "code 482913"),
+            message(2, at(10, 9, 1), Direction.Incoming, body = "no code here"),
+        )
+        fun run(list: List<Message>) = ConversationEntries.build(
+            list, counting, 0.6f, zone, detectCache = cache, detectScope = scope,
+        ).filterIsInstance<ConversationEntry.Bubble>()
+
+        assertEquals(listOf("482913", null), run(messages).map { it.code?.code })
+        assertEquals(2, calls)
+        // A new message arrives: the two known ones come from the cache.
+        val more = messages + message(3, at(10, 9, 2), Direction.Incoming, body = "again 111222")
+        assertEquals(listOf("482913", null, "111222"), run(more).map { it.code?.code })
+        assertEquals(3, calls)
+        // An edited body is looked at again; so is another sender rule (scope).
+        run(listOf(messages[0].copy(body = "code 999000")))
+        assertEquals(4, calls)
+        ConversationEntries.build(more, counting, 0.6f, zone, detectCache = cache, detectScope = Any())
+        assertEquals(7, calls)
+        // Outgoing messages are never looked at.
+        run(listOf(message(9, at(10, 9, 3), Direction.Outgoing, body = "code 123456")))
+        assertEquals(7, calls)
+    }
+
+    @Test
+    fun detectCacheIsBounded() {
+        val cache = DetectCache(maxSize = 3)
+        val scope = Any()
+        repeat(10) { cache.get(scope, "sms-$it", "body $it", "a") { null } }
+        assertEquals(3, cache.size)
+    }
+
+    @Test
+    fun quotesFindTheirTargetAmongManyMessages() {
+        val list = buildList {
+            add(message(1, at(10, 9, 0), Direction.Outgoing, body = "Dinner at Sara's tomorrow at seven"))
+            repeat(100) { add(message(2L + it, at(10, 9, 1), Direction.Incoming, body = "filler $it")) }
+            add(message(200, at(10, 9, 2), Direction.Incoming, body = "> dinner at  sara's tomorrow…\nSounds good"))
+            add(message(201, at(10, 9, 3), Direction.Incoming, body = "> x\nreply to nothing"))
+        }
+        val bubbles = ConversationEntries.build(list, detector, 0.6f, zone, you = "Me").filterIsInstance<ConversationEntry.Bubble>()
+        val quote = bubbles[101].quote!!
+        assertEquals("sms-1", quote.targetKey)
+        assertEquals("Me", quote.author)
+        assertNull(bubbles[102].quote!!.targetKey)
+    }
 }

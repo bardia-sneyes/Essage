@@ -15,6 +15,7 @@ import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Thrown when an attachment can't be made small enough for the carrier. */
 class AttachmentTooLargeException(message: String) : IOException(message)
@@ -50,6 +51,7 @@ internal object MmsMedia {
 
     /** Room left for headers, SMIL and text inside the carrier limit. */
     private const val OVERHEAD_BYTES = 8 * 1024
+    private const val MIN_IMAGE_BUDGET = 16 * 1024
     private val qualities = intArrayOf(90, 80, 70, 60, 50, 40)
 
     fun displayName(context: Context, uri: Uri): String? = try {
@@ -86,9 +88,15 @@ internal object MmsMedia {
         }
     }
 
-    /** Byte budget for each of [count] attachments. */
-    fun budgetPerAttachment(limits: MmsLimits, textBytes: Int, count: Int): Int =
-        ((limits.maxMessageBytes - OVERHEAD_BYTES - textBytes) / count.coerceAtLeast(1)).coerceAtLeast(16 * 1024)
+    /**
+     * Byte budget for each of [imageCount] pictures that can still be shrunk. [fixedBytes] is what
+     * the other attachments (which go out byte for byte) already take, so it is taken off the
+     * limit before the rest is shared out.
+     */
+    fun budgetPerAttachment(limits: MmsLimits, textBytes: Int, imageCount: Int, fixedBytes: Int = 0): Int {
+        val free = limits.maxMessageBytes.toLong() - OVERHEAD_BYTES - textBytes - fixedBytes
+        return (free / imageCount.coerceAtLeast(1)).coerceAtLeast(MIN_IMAGE_BUDGET.toLong()).toInt()
+    }
 
     /**
      * Returns the picture as-is when it already fits, otherwise re-encoded as a JPEG scaled
@@ -107,23 +115,46 @@ internal object MmsMedia {
             val portable = contentType in setOf("image/jpeg", "image/jpg", "image/png", "image/gif")
             if (portable && (fitsDimensions || contentType == "image/gif")) return original to contentType
         }
+        var bitmap: Bitmap? = null
         try {
-            val bitmap = decodeUpright(context, uri)
-                ?: throw AttachmentTooLargeException("Can't read this picture")
-            var scale = minOf(1f, limits.maxImageWidth / bitmap.width.toFloat(), limits.maxImageHeight / bitmap.height.toFloat())
-            repeat(6) {
-                val scaled = flattenOnWhite(scaleBitmap(bitmap, scale))
-                for (quality in qualities) {
-                    val out = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                    if (out.size() <= budget) return out.toByteArray() to "image/jpeg"
+            val source = decodeUpright(context, uri) ?: throw AttachmentTooLargeException("Can't read this picture")
+            bitmap = source
+            var scale = minOf(1f, limits.maxImageWidth / source.width.toFloat(), limits.maxImageHeight / source.height.toFloat())
+            repeat(MAX_ROUNDS) {
+                val resized = scaleBitmap(source, scale)
+                val scaled = flattenOnWhite(resized)
+                if (resized !== source && resized !== scaled) resized.recycle()
+                var smallest = Int.MAX_VALUE
+                try {
+                    for (quality in qualities) {
+                        val out = ByteArrayOutputStream(budget.coerceIn(1024, 1 shl 20))
+                        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                        if (out.size() <= budget) return out.toByteArray() to "image/jpeg"
+                        smallest = out.size()
+                    }
+                } finally {
+                    if (scaled !== source) scaled.recycle()
                 }
-                scale *= 0.7f
+                scale *= nextScale(smallest, budget)
             }
         } catch (e: OutOfMemoryError) {
             throw AttachmentTooLargeException("This picture is too large to process")
+        } finally {
+            bitmap?.recycle()
         }
         throw AttachmentTooLargeException("This picture is too large to send by MMS")
+    }
+
+    private const val MAX_ROUNDS = 6
+
+    /**
+     * Factor for the next try after the smallest encoding came to [size] bytes instead of [budget].
+     * JPEG size follows the pixel count, so the side length scales with the square root of the
+     * byte ratio; a little margin (and a floor) keeps it from overshooting or crawling.
+     */
+    internal fun nextScale(size: Int, budget: Int): Float {
+        if (size <= 0 || size == Int.MAX_VALUE) return 0.7f
+        return (sqrt(budget.toFloat() / size) * 0.9f).coerceIn(0.3f, 0.9f)
     }
 
     /** JPEG has no alpha, so transparent pixels would turn black; put the picture on white. */

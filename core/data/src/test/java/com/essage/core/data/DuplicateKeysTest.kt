@@ -3,6 +3,7 @@ package com.essage.core.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +84,35 @@ class DuplicateKeysTest {
         assertEquals(listOf("+1555", "+1666"), fallbackThreadAddresses(2, addresses))
         val incoming = listOf(MmsAddressRecord("+1777", 137, 106), MmsAddressRecord("+1555", 151, 106))
         assertEquals(listOf("+1777"), fallbackThreadAddresses(1, incoming))
+    }
+
+    @Test
+    fun `duplicate set grows past its first table and keeps every key`() {
+        val set = DuplicateSet()
+        val keys = (0 until 20_000).map { DuplicateKeys.fnv1a("key-$it") } + listOf(0L, Long.MIN_VALUE, Long.MAX_VALUE, -1L)
+        keys.forEach { assertTrue(set.add(it)) }
+        keys.forEach {
+            assertTrue(it in set)
+            assertFalse(set.add(it))
+        }
+        assertEquals(keys.size, set.size)
+        assertFalse(12345L in set)
+    }
+
+    @Test
+    fun `mms text fingerprint tells same second messages apart`() {
+        val a = DuplicateKeys.text(listOf("hello"))
+        assertEquals(a, DuplicateKeys.text(listOf(null, "hello", "")))
+        assertTrue(a != DuplicateKeys.text(listOf("hello!")))
+        assertTrue(DuplicateKeys.text(listOf("a", "b")) != DuplicateKeys.text(listOf("ab")))
+        assertEquals(DuplicateKeys.text(emptyList()), DuplicateKeys.text(listOf(null)))
+    }
+
+    @Test
+    fun `attachments over the limit are never read in full`() {
+        val bytes = ByteArray(1000) { it.toByte() }
+        assertTrue(bytes.contentEquals(readAtMost(bytes.inputStream(), 1000)))
+        assertNull(readAtMost(bytes.inputStream(), 999))
+        assertEquals(0, readAtMost(ByteArray(0).inputStream(), 10)?.size)
     }
 }

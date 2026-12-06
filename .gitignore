@@ -17,3 +17,6 @@ captures/
 # Signing (the committed app/debug.keystore is intentional; release keys never go in the repo)
 *.jks
 release.keystore
+
+# Message dumps exported from the phone (personal data, never commit)
+essage-*.json

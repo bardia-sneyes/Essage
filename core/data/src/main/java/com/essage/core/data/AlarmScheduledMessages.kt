@@ -105,6 +105,11 @@ internal class AlarmScheduledMessages(
 
     override suspend fun update(id: Long, text: String?, sendAtMillis: Long?): ScheduledMessage? {
         val changed = withContext(Dispatchers.IO) {
+            if (text != null && text.isBlank()) {
+                // Same rule as schedule(): blank text is fine only when attachments carry the message.
+                val existing = load(id) ?: return@withContext false
+                require(existing.attachments.isNotEmpty()) { "Nothing to send" }
+            }
             val values = ContentValues().apply {
                 text?.let { put(DataDatabase.Scheduled.TEXT, it) }
                 sendAtMillis?.let { put(DataDatabase.Scheduled.SEND_AT, it) }
@@ -192,7 +197,11 @@ internal class AlarmScheduledMessages(
             // Once claimed, the send and its bookkeeping must finish even if the caller leaves:
             // a cancel after the text went out would mark it Failed and invite a second send.
             return withContext(NonCancellable) {
-                val message = load(id) ?: return@withContext false
+                val message = load(id) ?: run {
+                    // Claimed but unreadable (corrupt row): never leave it Sending.
+                    setState(id, ScheduledState.Failed, "Unreadable scheduled message")
+                    return@withContext false
+                }
                 refresh()
                 send(message)
                 db.writableDatabase.delete(DataDatabase.Scheduled.TABLE, idClause, arrayOf(id.toString()))
@@ -290,7 +299,18 @@ internal class AlarmScheduledMessages(
         db.readableDatabase.query(
             DataDatabase.Scheduled.TABLE, null, selection, args, null, null,
             "${DataDatabase.Scheduled.SEND_AT}, ${DataDatabase.Scheduled.ID}",
-        ).use { c -> buildList { while (c.moveToNext()) add(c.toMessage()) } }
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    // One corrupt row (bad JSON in a column) must not hide every other message.
+                    try {
+                        add(c.toMessage())
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Skipping unreadable scheduled message row", e)
+                    }
+                }
+            }
+        }
 
     private fun Cursor.toMessage(): ScheduledMessage {
         val addresses = JSONArray(stringOrNull(DataDatabase.Scheduled.ADDRESSES) ?: "[]").let { a ->

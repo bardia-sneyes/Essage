@@ -13,9 +13,41 @@ data class ImportResult(
     val duplicatesSkipped: Int,
     /** Rows the provider refused. */
     val failed: Int,
-    /** Pinned / archived / muted conversations, blocked senders and spam list entries taken from the backup. */
+    /**
+     * Settings taken from the backup: pinned / archived / muted conversations (new or changed),
+     * blocked senders, spam list entries, and drafts, scheduled messages and code rules that were not here yet.
+     */
     val prefsRestored: Int,
 )
+
+/** One message as the [BackupAnnotator] sees it while an export runs. */
+data class BackupMessageInfo(
+    val threadId: Long,
+    /** The sender of an incoming message, the recipient of an outgoing one; for an MMS the first thread address. */
+    val address: String?,
+    /** SMS text, or the text parts of an MMS joined by new lines. */
+    val body: String?,
+    val dateMillis: Long,
+    val isIncoming: Boolean,
+    val isMms: Boolean,
+)
+
+/**
+ * Adds fields to an export without core:data knowing what they mean (the app builds one for the
+ * "export for analysis" file). Values are maps, lists, strings, numbers, booleans and enums; a null
+ * value in a map is left out. Never needed to read a file back: importing ignores all of it.
+ */
+interface BackupAnnotator {
+
+    /** Called before the first message is written, e.g. to load contacts and lists. */
+    suspend fun prepare() {}
+
+    /** Extra fields written as the message's `"analysis"` object; null or empty writes none. */
+    suspend fun message(message: BackupMessageInfo): Map<String, Any?>?
+
+    /** One entry per conversation for the top-level `"threads"` array, called after every message was seen. */
+    suspend fun threads(): List<Map<String, Any?>>
+}
 
 /** Writing a backup needs the provider: the app must be the default SMS app to restore. */
 class NotDefaultSmsAppException : IllegalStateException("Restoring messages needs Essage to be the default SMS app")
@@ -31,13 +63,19 @@ interface Backup {
     /**
      * Writes every SMS, and with [includeMms] every sent/received MMS (text, addresses, subject),
      * plus conversation flags, blocked senders and the spam lists. MMS media is included only with
-     * [includeAttachments] (makes the file much bigger).
+     * [includeAttachments] (makes the file much bigger). Drafts, waiting scheduled messages and per-sender code rules
+     * come along when the data layer is wired to read them. With an [annotator] the file also carries its
+     * per-message `"analysis"` objects and a `"threads"` array; it still restores like any backup.
+     *
+     * The file is written straight to [uri]; when the export fails or is cancelled the half-written
+     * document is deleted.
      * @param progress (messages written, total messages)
      */
     suspend fun export(
         uri: Uri,
         includeMms: Boolean = true,
         includeAttachments: Boolean = false,
+        annotator: BackupAnnotator? = null,
         progress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): ExportResult
 

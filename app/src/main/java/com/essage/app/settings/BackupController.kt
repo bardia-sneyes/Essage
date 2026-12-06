@@ -5,6 +5,7 @@ import android.util.Log
 import com.essage.app.R
 import com.essage.app.util.AppText
 import com.essage.core.data.Backup
+import com.essage.core.data.BackupAnnotator
 import com.essage.core.data.BackupFormatException
 import com.essage.core.data.ExportResult
 import com.essage.core.data.ImportResult
@@ -33,6 +34,9 @@ sealed interface BackupState {
     data class Finished(val kind: BackupKind, val message: String) : BackupState
 
     data class Failed(val kind: BackupKind, val message: String) : BackupState
+
+    /** The user stopped it: not an error, shown neutrally. */
+    data class Cancelled(val kind: BackupKind, val message: String) : BackupState
 }
 
 /** Words for backup outcomes. Pure. */
@@ -41,6 +45,12 @@ object BackupMessages {
 
     /** The name offered in the "save as" picker. */
     fun fileName(date: LocalDate): String = "essage-backup-${FILE_DATE.format(date)}.json"
+
+    /** The name offered for an "export for analysis" file. */
+    fun analysisFileName(date: LocalDate): String = "essage-analysis-${FILE_DATE.format(date)}.json"
+
+    fun cancelled(kind: BackupKind): String =
+        AppText.get(if (kind == BackupKind.Export) R.string.set_backup_cancelled_export else R.string.set_backup_cancelled_import)
 
     fun exported(result: ExportResult): String {
         val texts = AppText.plural(R.plurals.set_backup_texts, result.sms)
@@ -94,6 +104,21 @@ class BackupController(
         BackupMessages.exported(result)
     }
 
+    /**
+     * The normal backup plus per-message and per-thread analysis from the annotator [annotator]
+     * builds (it needs the app's lists and inbox, so it is made here, in the app scope, not by the screen).
+     */
+    fun exportForAnalysis(uri: Uri, annotator: suspend () -> BackupAnnotator) = start(BackupKind.Export) {
+        val result = backup.export(
+            uri,
+            includeMms = true,
+            includeAttachments = false,
+            annotator = annotator(),
+            progress = progress(BackupKind.Export),
+        )
+        BackupMessages.exported(result)
+    }
+
     fun import(uri: Uri) = start(BackupKind.Import) {
         val result = backup.import(uri, progress = progress(BackupKind.Import))
         BackupMessages.imported(result)
@@ -119,7 +144,9 @@ class BackupController(
             _state.value = try {
                 BackupState.Finished(kind, work())
             } catch (e: CancellationException) {
-                BackupState.Failed(kind, AppText.get(R.string.set_backup_cancelled))
+                // Set before rethrowing, so the screen shows a neutral "stopped" instead of an error.
+                _state.value = BackupState.Cancelled(kind, BackupMessages.cancelled(kind))
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "$kind failed", e)
                 BackupState.Failed(kind, BackupMessages.failure(kind, e))

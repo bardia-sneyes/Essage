@@ -105,6 +105,16 @@ class WspTest {
         assertEquals("ok", reader(0x05, 0x02, 0x7F, 0x00, "ok").readEncodedString())
     }
 
+    @Test fun quoteByteIsStrippedOnlyWhereItIsAQuote() {
+        // UTF-16BE text starting with U+7F41: the 0x7F is data (next octet is below 0x80).
+        assertEquals("\u7F41", reader(0x07, 0x02, 0x03, 0xF5, 0x7F, 0x41, 0x00, 0x00).readEncodedString())
+        // UTF-16BE text starting with U+0141 would not need a Quote, but a quoted high octet is stripped.
+        assertEquals("\u8041", reader(0x08, 0x02, 0x03, 0xF5, 0x7F, 0x80, 0x41, 0x00, 0x00).readEncodedString())
+        // Single-byte and UTF-8 charsets always drop the Quote.
+        assertEquals("\u00e9", reader(0x05, 0xEA, 0x7F, 0xC3, 0xA9, 0).readEncodedString())
+        assertEquals("\u00e9", reader(0x04, 0x84, 0x7F, 0xE9, 0).readEncodedString())
+    }
+
     @Test fun encodedStringWriter() {
         assertArrayEquals(bytes("Hi", 0), WspWriter().encodedString("Hi").toByteArray())
         assertArrayEquals(bytes(0x08, 0xEA, "H", 0xC3, 0xA9, "llo", 0), WspWriter().encodedString("Héllo").toByteArray())

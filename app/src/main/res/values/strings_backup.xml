@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Backup: warning, export for analysis, cancelled -->
+    <string name="set_backup_warning">The file isn\'t encrypted and holds every message as plain text. Keep it somewhere safe.</string>
+    <string name="set_backup_analysis_export">Export for analysis</string>
+    <string name="set_backup_analysis_detail">The usual backup, plus what Essage makes of each text and conversation: category, code or not, spam verdict, saved contact. For studying spam offline. Import it like any backup.</string>
+    <string name="set_backup_cancelled_export">Stopped. The unfinished file was removed.</string>
+    <string name="set_backup_cancelled_import">Stopped. What was already restored stays.</string>
+</resources>

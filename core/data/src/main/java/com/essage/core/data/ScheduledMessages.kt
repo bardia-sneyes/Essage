@@ -81,6 +81,9 @@ interface ScheduledMessages {
     /**
      * Changes text and/or time of a message not sent yet. A Failed or Missed one becomes
      * Pending again. Returns null when it no longer exists or is being sent.
+     *
+     * @throws IllegalArgumentException when [text] is blank and the message has no attachments
+     *   (it would have nothing to send); nothing changes then.
      */
     suspend fun update(id: Long, text: String? = null, sendAtMillis: Long? = null): ScheduledMessage?
 

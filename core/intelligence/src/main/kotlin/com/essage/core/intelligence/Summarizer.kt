@@ -95,8 +95,9 @@ class ExtractiveSummarizer(
             ExtractionType.AccountNumber to 0.3f,
         )
 
+        /** One-time codes are left out on purpose: a summary is shown in places a code should not be. */
         private val KEY_FACT_TYPES = setOf(
-            ExtractionType.DateTime, ExtractionType.Amount, ExtractionType.TrackingNumber, ExtractionType.Otp,
+            ExtractionType.DateTime, ExtractionType.Amount, ExtractionType.TrackingNumber,
             ExtractionType.PhoneNumber, ExtractionType.Url,
         )
 

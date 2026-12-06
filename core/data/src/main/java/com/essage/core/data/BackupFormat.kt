@@ -19,7 +19,10 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil", "name" } ],
  *     "blocked": [ "<address>" ],
  *     "spam": { "words": [ "<phrase>" ],
- *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] }
+ *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] },
+ *     "drafts": [ { "addresses": [ ... ], "text", "updatedAt" } ],            (optional, only when present)
+ *     "scheduled": [ { "addresses": [ ... ], "text", "sendAt", "createdAt" } ], (optional; pending, text only)
+ *     "otpRules": [ { "key": "<normalized sender>", "kind": "never" | "pick", "index", "length" } ] (optional)
  *   },
  *   "sms": [ { "address", "body", "date", "dateSent", "type", "read", "seen", "status",
  *              "subject", "serviceCenter", "protocol", "locked" } ],
@@ -28,8 +31,13 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *              "threadAddresses": [ ... ],
  *              "addresses": [ { "address", "type", "charset" } ],
  *              "parts": [ { "contentType", "text", "name", "fileName", "contentId",
- *                           "contentLocation", "charset", "data" (base64, optional) } ] } ]
+ *                           "contentLocation", "charset", "data" (base64, optional) } ] } ],
+ *   "threads": [ { ...analysis... } ]    (optional, only in an "export for analysis" file)
  * }
+ *
+ * An "export for analysis" file is a normal backup plus an optional "analysis" object on each sms and
+ * mms record and the top-level "threads" array; their fields come from a [BackupAnnotator] and are
+ * ignored on import.
  *
  * Readers ignore unknown keys, so later versions may add fields without bumping the version;
  * the version only changes when old readers would restore something wrong.
@@ -64,11 +72,28 @@ internal data class BackupSpam(
     val allowed: List<SpamSenderRecord> = emptyList(),
 )
 
+internal data class DraftRecord(val addresses: List<String>, val text: String, val updatedAtMillis: Long)
+
+/** A scheduled message still waiting to go out; attachments are not kept (their uris belong to this phone). */
+internal data class ScheduledRecord(
+    val addresses: List<String>,
+    val text: String,
+    val sendAtMillis: Long,
+    val createdAtMillis: Long,
+)
+
+/** What the user said about one sender's codes: [never] sends codes, or take number [index] of [length] digits. */
+internal data class OtpRuleRecord(val key: String, val never: Boolean, val index: Int = 0, val length: Int = 0)
+
 internal data class BackupPrefs(
     val conversations: List<PrefRecord> = emptyList(),
     val blocked: List<String> = emptyList(),
     /** Null in backups made before the spam lists existed. */
     val spam: BackupSpam? = null,
+    /** The sections below are absent from older backups. */
+    val drafts: List<DraftRecord> = emptyList(),
+    val scheduled: List<ScheduledRecord> = emptyList(),
+    val otpRules: List<OtpRuleRecord> = emptyList(),
 )
 
 internal data class SmsRecord(
@@ -126,9 +151,10 @@ internal data class MmsRecord(
     val parts: List<MmsPartRecord>,
 )
 
-/** Streams a backup out. Call in order: [begin], [prefs], sms*, [startMms], mms*, [end]. */
+/** Streams a backup out. Call in order: [begin], [prefs], sms*, [startMms], mms*, [threads], [end]. */
 internal class BackupWriter(private val json: JsonWriter) {
     private var inSms = false
+    private var inMms = false
 
     fun begin(header: BackupHeader) {
         json.beginObject()
@@ -169,6 +195,47 @@ internal class BackupWriter(private val json: JsonWriter) {
             senders(spam.allowed)
             json.endObject()
         }
+        if (prefs.drafts.isNotEmpty()) {
+            json.name("drafts").beginArray()
+            prefs.drafts.forEach { d ->
+                json.beginObject()
+                json.name("addresses").beginArray()
+                d.addresses.forEach { json.value(it) }
+                json.endArray()
+                json.name("text").value(d.text)
+                json.name("updatedAt").value(d.updatedAtMillis)
+                json.endObject()
+            }
+            json.endArray()
+        }
+        if (prefs.scheduled.isNotEmpty()) {
+            json.name("scheduled").beginArray()
+            prefs.scheduled.forEach { m ->
+                json.beginObject()
+                json.name("addresses").beginArray()
+                m.addresses.forEach { json.value(it) }
+                json.endArray()
+                json.name("text").value(m.text)
+                json.name("sendAt").value(m.sendAtMillis)
+                json.name("createdAt").value(m.createdAtMillis)
+                json.endObject()
+            }
+            json.endArray()
+        }
+        if (prefs.otpRules.isNotEmpty()) {
+            json.name("otpRules").beginArray()
+            prefs.otpRules.forEach { r ->
+                json.beginObject()
+                json.name("key").value(r.key)
+                json.name("kind").value(if (r.never) "never" else "pick")
+                if (!r.never) {
+                    json.name("index").value(r.index.toLong())
+                    json.name("length").value(r.length.toLong())
+                }
+                json.endObject()
+            }
+            json.endArray()
+        }
         json.endObject()
         json.name("sms").beginArray()
         inSms = true
@@ -185,7 +252,8 @@ internal class BackupWriter(private val json: JsonWriter) {
         json.endArray()
     }
 
-    fun sms(r: SmsRecord) {
+    /** [analysis]: extra fields for an "export for analysis" file; null or empty writes none. */
+    fun sms(r: SmsRecord, analysis: Map<String, Any?>? = null) {
         check(inSms) { "prefs() first" }
         json.beginObject()
         json.optional("address", r.address)
@@ -200,6 +268,7 @@ internal class BackupWriter(private val json: JsonWriter) {
         json.optional("serviceCenter", r.serviceCenter)
         json.optional("protocol", r.protocol?.toLong())
         json.name("locked").value(r.locked)
+        writeAnalysis(analysis)
         json.endObject()
     }
 
@@ -208,9 +277,10 @@ internal class BackupWriter(private val json: JsonWriter) {
         json.endArray()
         inSms = false
         json.name("mms").beginArray()
+        inMms = true
     }
 
-    fun mms(r: MmsRecord) {
+    fun mms(r: MmsRecord, analysis: Map<String, Any?>? = null) {
         json.beginObject()
         json.name("date").value(r.dateSeconds)
         json.name("dateSent").value(r.dateSentSeconds)
@@ -248,15 +318,64 @@ internal class BackupWriter(private val json: JsonWriter) {
             json.endObject()
         }
         json.endArray()
+        writeAnalysis(analysis)
         json.endObject()
+    }
+
+    /** The top-level "threads" array of an "export for analysis" file; call after the last [mms]. */
+    fun threads(threads: List<Map<String, Any?>>) {
+        closeMessages()
+        json.name("threads").beginArray()
+        threads.forEach { tree(it) }
+        json.endArray()
     }
 
     /** Closes the arrays and the root object (also fine when [startMms] was never called). */
     fun end() {
-        if (inSms) startMms()
-        json.endArray()
+        closeMessages()
         json.endObject()
         json.flush()
+    }
+
+    private fun closeMessages() {
+        if (inSms) startMms()
+        if (inMms) {
+            json.endArray()
+            inMms = false
+        }
+    }
+
+    private fun writeAnalysis(fields: Map<String, Any?>?) {
+        if (fields.isNullOrEmpty()) return
+        json.name("analysis")
+        tree(fields)
+    }
+
+    /** Writes a value tree: maps, lists, strings, numbers, booleans, enums; nulls inside maps are left out. */
+    private fun tree(value: Any?) {
+        when (value) {
+            null -> json.nullValue()
+            is Boolean -> json.value(value)
+            is String -> json.value(value)
+            is Enum<*> -> json.value(value.name)
+            is Double -> if (value.isFinite()) json.value(value) else json.nullValue()
+            is Float -> if (value.isFinite()) json.value(value.toDouble()) else json.nullValue()
+            is Number -> json.value(value)
+            is Map<*, *> -> {
+                json.beginObject()
+                for ((k, v) in value) if (v != null) {
+                    json.name(k.toString())
+                    tree(v)
+                }
+                json.endObject()
+            }
+            is Iterable<*> -> {
+                json.beginArray()
+                value.forEach { tree(it) }
+                json.endArray()
+            }
+            else -> json.value(value.toString())
+        }
     }
 
     private fun JsonWriter.optional(name: String, value: String?) {
@@ -357,6 +476,9 @@ internal class BackupReader(private val json: JsonReader) {
         val conversations = ArrayList<PrefRecord>()
         val blocked = ArrayList<String>()
         var spam: BackupSpam? = null
+        var drafts: List<DraftRecord> = emptyList()
+        var scheduled: List<ScheduledRecord> = emptyList()
+        var otpRules: List<OtpRuleRecord> = emptyList()
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
@@ -390,11 +512,69 @@ internal class BackupReader(private val json: JsonReader) {
                     json.endArray()
                 }
                 "spam" -> spam = readSpam()
+                "drafts" -> drafts = readArray(::readDraft)
+                "scheduled" -> scheduled = readArray(::readScheduled)
+                "otpRules" -> otpRules = readArray(::readOtpRule).filterNotNull()
                 else -> json.skipValue()
             }
         }
         json.endObject()
-        return BackupPrefs(conversations, blocked, spam)
+        return BackupPrefs(conversations, blocked, spam, drafts, scheduled, otpRules)
+    }
+
+    private fun readDraft(): DraftRecord {
+        var addresses: List<String> = emptyList()
+        var text = ""
+        var updatedAt = 0L
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "addresses" -> addresses = readStrings()
+                "text" -> text = nullableString().orEmpty()
+                "updatedAt" -> updatedAt = json.nextLong()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return DraftRecord(addresses, text, updatedAt)
+    }
+
+    private fun readScheduled(): ScheduledRecord {
+        var addresses: List<String> = emptyList()
+        var text = ""
+        var sendAt = 0L
+        var createdAt = 0L
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "addresses" -> addresses = readStrings()
+                "text" -> text = nullableString().orEmpty()
+                "sendAt" -> sendAt = json.nextLong()
+                "createdAt" -> createdAt = json.nextLong()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return ScheduledRecord(addresses, text, sendAt, createdAt)
+    }
+
+    private fun readOtpRule(): OtpRuleRecord? {
+        var key: String? = null
+        var never = false
+        var index = 0
+        var length = 0
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "key" -> key = nullableString()
+                "kind" -> never = nullableString() == "never"
+                "index" -> index = json.nextInt()
+                "length" -> length = json.nextInt()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return key?.takeIf { it.isNotEmpty() }?.let { OtpRuleRecord(it, never, index, length) }
     }
 
     private fun readSpam(): BackupSpam {

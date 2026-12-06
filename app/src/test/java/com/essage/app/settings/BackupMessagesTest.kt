@@ -38,6 +38,17 @@ class BackupMessagesTest {
     }
 
     @Test
+    fun analysisFileName() {
+        assertEquals("essage-analysis-20261011.json", BackupMessages.analysisFileName(LocalDate.of(2026, 10, 11)))
+    }
+
+    @Test
+    fun cancelledIsNotAnError() {
+        assertEquals("Stopped. The unfinished file was removed.", BackupMessages.cancelled(BackupKind.Export))
+        assertEquals("Stopped. What was already restored stays.", BackupMessages.cancelled(BackupKind.Import))
+    }
+
+    @Test
     fun exported() {
         assertEquals("Saved 1 text", BackupMessages.exported(ExportResult(sms = 1, mms = 0)))
         assertEquals("Saved 120 texts and 3 MMS", BackupMessages.exported(ExportResult(sms = 120, mms = 3)))

@@ -19,10 +19,18 @@ data class SenderPattern(val value: String, val isPrefix: Boolean = false) {
     /** Normalised identity, for de-duplication: two entries with the same key are the same entry. */
     val key: String = keyOf(value, isPrefix)
 
+    /** [value] reduced for matching, once, instead of on every comparison. */
+    internal val address: Address? = Address.of(value)
+
     fun matches(sender: String?): Boolean {
         if (sender.isNullOrBlank()) return false
-        val p = Address.of(value) ?: return false
-        val s = Address.of(sender) ?: return false
+        return matchesAddress(Address.of(sender))
+    }
+
+    /** [matches] for a sender already reduced with [Address.of]. */
+    internal fun matchesAddress(s: Address?): Boolean {
+        val p = address ?: return false
+        s ?: return false
         if (p.isPhone != s.isPhone) return false
         if (!p.isPhone) return if (isPrefix) s.text.startsWith(p.text) else s.text == p.text
         return if (isPrefix) phonePrefix(p, s) else samePhone(p, s)
@@ -76,10 +84,10 @@ data class SenderPattern(val value: String, val isPrefix: Boolean = false) {
     }
 }
 
-private enum class Form { International, National, Raw }
+internal enum class Form { International, National, Raw }
 
 /** A sender address reduced to what the comparisons need. */
-private class Address(
+internal class Address(
     val isPhone: Boolean,
     /** Alphanumeric ids: lower-case, no whitespace. */
     val text: String,
@@ -140,5 +148,48 @@ internal object CountryCodes {
         digits.length >= 2 && digits.substring(0, 2) in TWO -> digits.substring(0, 2)
         digits.length >= 3 -> digits.substring(0, 3)
         else -> null
+    }
+}
+
+/**
+ * A list of [SenderPattern]s ready for lookups: each pattern is reduced once, and the entries are
+ * split by kind so a sender is only compared with the patterns that can match it. [first] returns the
+ * earliest matching entry in list order, like `firstOrNull { it.matches(sender) }`.
+ */
+internal class SenderIndex(private val entries: List<SenderPattern>) {
+    /** Exact alphanumeric ids: id -> position of the first entry with it. */
+    private val exactIds = HashMap<String, Int>()
+    private val idPrefixes = ArrayList<Int>()
+    private val phones = ArrayList<Int>()
+
+    init {
+        entries.forEachIndexed { i, p ->
+            val a = p.address ?: return@forEachIndexed
+            when {
+                a.isPhone -> phones.add(i)
+                p.isPrefix -> idPrefixes.add(i)
+                else -> exactIds.putIfAbsent(a.text, i)
+            }
+        }
+    }
+
+    fun first(sender: String?): SenderPattern? {
+        if (entries.isEmpty() || sender.isNullOrBlank()) return null
+        return firstFor(Address.of(sender))
+    }
+
+    fun firstFor(sender: Address?): SenderPattern? {
+        sender ?: return null
+        var best = Int.MAX_VALUE
+        if (sender.isPhone) {
+            for (i in phones) if (entries[i].matchesAddress(sender)) { best = i; break }
+        } else {
+            exactIds[sender.text]?.let { best = it }
+            for (i in idPrefixes) {
+                if (i >= best) break
+                if (entries[i].matchesAddress(sender)) { best = i; break }
+            }
+        }
+        return entries.getOrNull(best)
     }
 }

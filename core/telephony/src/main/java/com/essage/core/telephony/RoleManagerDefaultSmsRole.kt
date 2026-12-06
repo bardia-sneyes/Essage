@@ -18,8 +18,19 @@ internal class RoleManagerDefaultSmsRole(private val context: Context) : Default
             manager.isRoleHeld(RoleManager.ROLE_SMS)
     }
 
-    override fun requestIntent(): Intent =
-        roleManager?.createRequestRoleIntent(RoleManager.ROLE_SMS)
-            ?: Intent(Sms.Intents.ACTION_CHANGE_DEFAULT)
-                .putExtra(Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+    override fun requestIntent(): Intent {
+        val manager = roleManager
+        if (manager != null && manager.isRoleAvailable(RoleManager.ROLE_SMS)) {
+            return manager.createRequestRoleIntent(RoleManager.ROLE_SMS)
+        }
+        return Intent(Sms.Intents.ACTION_CHANGE_DEFAULT)
+            .putExtra(Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+    }
+
+    override fun canRequest(): Boolean {
+        val manager = roleManager
+        if (manager != null && manager.isRoleAvailable(RoleManager.ROLE_SMS)) return true
+        // The old overlay lives in the system; launching it blindly throws when a build lacks it.
+        return context.packageManager.queryIntentActivities(requestIntent(), 0).isNotEmpty()
+    }
 }

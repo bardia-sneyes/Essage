@@ -113,9 +113,18 @@ internal object SmsStatusWriter {
             SendOutcome.Sent -> SmsType.SENT
             SendOutcome.Failed -> SmsType.FAILED
         }
-        val values = ContentValues().apply { put(SmsColumns.TYPE, type) }
-        // Never turn a message that already failed (another part) back into "sent".
-        val selection = if (type == SmsType.SENT) "${SmsColumns.TYPE} != ${SmsType.FAILED}" else null
+        val values = ContentValues().apply {
+            put(SmsColumns.TYPE, type)
+            // A genuine result also clears the sweep's marker.
+            put(StuckOutbox.ERROR_CODE_COLUMN, 0)
+        }
+        // Never turn a message that already failed (another part) back into "sent", except one
+        // that only the startup sweep failed: its result was just late.
+        val selection = if (type == SmsType.SENT) {
+            SmsRules.sentUpdateSelection(SmsColumns.TYPE, StuckOutbox.ERROR_CODE_COLUMN)
+        } else {
+            null
+        }
         update(context, messageId, values, selection)
     }
 

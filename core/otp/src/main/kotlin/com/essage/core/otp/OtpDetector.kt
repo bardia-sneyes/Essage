@@ -35,15 +35,16 @@ object OtpDetector {
         val candidates = findCandidates(body, text)
         if (candidates.isEmpty()) return null
         val keywords = findKeywords(text)
+        val numbered = candidates.filter { it.kind != Kind.ALNUM }.sortedBy { it.start }
 
         val dateSpans = DATE.findAll(text).map { it.range }.toList()
         val urlSpans = URL.findAll(text).map { it.range }.toList()
-        val promo = keywords.isNotEmpty() && PROMO.containsMatchIn(text)
+        val promo = keywords.isNotEmpty() && looksPromotional(text)
         val senderBonus = senderBonus(sender)
 
         var best: OtpMatch? = null
         for (c in candidates) {
-            val score = score(c, text, keywords, candidates, dateSpans, urlSpans, promo) ?: continue
+            val score = score(c, text, keywords, numbered, dateSpans, urlSpans, promo) ?: continue
             val total = (score + senderBonus).coerceIn(0f, 1f)
             if (best == null || total > best.confidence) {
                 best = OtpMatch(c.code, total, c.start, c.end)
@@ -74,7 +75,11 @@ object OtpDetector {
 
     // ---------------------------------------------------------------- normalisation
 
-    /** Same-length normalisation: digits -> ASCII, lower case, unified Arabic-script letters. */
+    /**
+     * Same-length normalisation: digits -> ASCII, lower case, unified Arabic-script letters, and
+     * separators (Arabic comma, zero-width and bidi controls) turned into spaces. Tatweel and
+     * harakat are kept here (the length must not change) and skipped by the keyword search instead.
+     */
     internal fun normalize(s: String): String {
         val out = CharArray(s.length)
         for (i in s.indices) {
@@ -86,7 +91,9 @@ object OtpDetector {
                     0x066B -> '.' // Arabic decimal separator
                     0x066C -> ',' // Arabic thousands separator
                     0xFF1A -> ':' // full-width colon
-                    0x00A0, 0x200C, 0x200E, 0x200F, 0x202F, 0x2009 -> ' ' // nbsp, zwnj, bidi marks, thin spaces
+                    // nbsp, zero-width spaces/joiners, Arabic comma, bidi controls and thin spaces
+                    0x00A0, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202F, 0x2009, 0x060C, 0x061C,
+                    0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069 -> ' '
                     0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212 -> '-' // dash variants
                     0x064A, 0x0649 -> Char(0x06CC) // Arabic yeh / alef maksura -> Persian yeh
                     0x0643 -> Char(0x06A9) // Arabic kaf -> Persian keheh
@@ -102,7 +109,7 @@ object OtpDetector {
 
     private enum class Mode { WORD, PREFIX, SUB }
 
-    private class Keyword(val regex: Regex, val weight: Float)
+    private class Keyword(val id: Int, val regex: Regex, val weight: Float)
 
     private class KwHit(val start: Int, val end: Int, val weight: Float)
 
@@ -112,9 +119,12 @@ object OtpDetector {
     private const val SOFT = 0.65f
     private const val WEAK = 0.6f
 
-    private val KEYWORDS: List<Keyword> = buildList {
+    /** Keywords with the first character of each, so the search only tries those that can start at a position. */
+    private class KeywordTable(val all: List<Keyword>, val byFirst: Map<Char, List<Keyword>>)
+
+    private val KEYWORDS: KeywordTable = buildList<Pair<Keyword, Char>> {
         fun k(weight: Float, mode: Mode?, vararg words: String) {
-            for (w in words) add(Keyword(keywordRegex(normalize(w), mode), weight))
+            for (w in words) add(Keyword(size, keywordRegex(normalize(w), mode), weight) to normalize(w).first())
         }
         // English
         k(STRONG, null, "otp", "one-time", "one time password", "one-time password", "one time code",
@@ -191,6 +201,8 @@ object OtpDetector {
             "認証コード", "確認コード", "認証番号", "確認番号", "ワンタイムパスワード",
             "인증번호", "인증 번호", "인증코드", "인증 코드", "확인 코드", "보안코드")
         k(SOFT, null, "密码", "密碼", "口令", "暗証番号", "コード")
+    }.let { entries ->
+        KeywordTable(entries.map { it.first }, entries.groupBy({ it.second }, { it.first }))
     }
 
     private fun keywordRegex(word: String, mode: Mode?): Regex {
@@ -199,7 +211,9 @@ object OtpDetector {
             word.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.ARABIC } -> Mode.PREFIX
             else -> Mode.WORD
         }
-        val body = word.split(' ').joinToString("[\\s\\-]+") { Regex.escape(it) }
+        // Persian and Arabic writers run words together or split them with a ZWNJ (a space once normalised).
+        val arabic = word.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.ARABIC }
+        val body = word.split(' ').joinToString(if (arabic) "[\\s\\-]*" else "[\\s\\-]+") { Regex.escape(it) }
         val left = if (resolved == Mode.SUB) "" else "(?<![\\p{L}\\p{M}])"
         val right = if (resolved == Mode.WORD) "(?![\\p{L}\\p{M}])" else ""
         return Regex(left + body + right)
@@ -225,15 +239,52 @@ object OtpDetector {
             "barcode|postcode|zipcode|kode pos|kod pos|código postal|codigo postal|code postal|posta kodu|почтовый индекс|取件码|取货码|兑换码|优惠码|邀请码|提货码"
     )
 
+    /** Tatweel and the Arabic vowel marks: they do not change the word, so keyword matching skips them. */
+    private fun isIgnorableMark(c: Char) = c == '\u0640' || c in '\u064B'..'\u065F' || c == '\u0670'
+
+    /**
+     * Every keyword occurrence, ordered like running each keyword's regex over the text in turn
+     * (keyword order, then position). Only the keywords whose first character sits at a position are
+     * tried there, and occurrences of one keyword never overlap, exactly as `findAll` would give.
+     */
     private fun findKeywords(text: String): List<KwHit> {
-        val excluded = KEYWORD_EXCLUSIONS.findAll(text).map { it.range }.toList()
-        val hits = ArrayList<KwHit>()
-        for (kw in KEYWORDS) {
-            for (m in kw.regex.findAll(text)) {
-                val r = m.range
-                if (excluded.any { it.first <= r.first && r.last <= it.last }) continue
-                hits.add(KwHit(r.first, r.last + 1, kw.weight))
+        // Tatweel/harakat are cut out for matching and the hits mapped back to the original indices.
+        val marked = text.any(::isIgnorableMark)
+        var index: IntArray? = null
+        val search = if (marked) {
+            val sb = StringBuilder(text.length)
+            val map = IntArray(text.length)
+            for (i in text.indices) {
+                if (isIgnorableMark(text[i])) continue
+                map[sb.length] = i
+                sb.append(text[i])
             }
+            index = map
+            sb.toString()
+        } else {
+            text
+        }
+        val table = KEYWORDS
+        val found = ArrayList<Pair<Keyword, IntRange>>()
+        val lastEnd = IntArray(table.all.size)
+        for (p in search.indices) {
+            val candidates = table.byFirst[search[p]] ?: continue
+            for (kw in candidates) {
+                if (p < lastEnd[kw.id]) continue
+                val m = kw.regex.matchAt(search, p) ?: continue
+                lastEnd[kw.id] = m.range.last + 1
+                found.add(kw to m.range)
+            }
+        }
+        if (found.isEmpty()) return emptyList()
+        val excluded = KEYWORD_EXCLUSIONS.findAll(search).map { it.range }.toList()
+        found.sortWith(compareBy({ it.first.id }, { it.second.first }))
+        val hits = ArrayList<KwHit>(found.size)
+        for ((kw, r) in found) {
+            if (excluded.any { it.first <= r.first && r.last <= it.last }) continue
+            val start = index?.get(r.first) ?: r.first
+            val end = (index?.get(r.last) ?: r.last) + 1
+            hits.add(KwHit(start, end, kw.weight))
         }
         return hits
     }
@@ -307,11 +358,34 @@ object OtpDetector {
             "[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.($TLDS)(?![\\p{L}0-9\\-])(/\\S*)?"
     )
 
-    private val PROMO = Regex(
-        "\\d\\s?%(?![a-z])|(?<![\\p{L}])(off|discount|sale|coupon|promo|promotion|voucher|cashback|offer|deal|save|" +
+    private val PROMO_PERCENT = Regex("\\d\\s?%(?![a-z])")
+
+    /** Marketing words. Several are everyday words ("save", "offer", "deal"), so one of them proves nothing. */
+    private val PROMO_WORD = Regex(
+        "(?<![\\p{L}])(off|discount|sale|coupon|promo|promotion|voucher|cashback|offer|deal|save|" +
             "descuento|oferta|desconto|promoção|réduction|remise|soldes|rabatt|angebot|indirim|kampanya|" +
-            "diskon|potongan|promo|скидк\\p{L}*|акци\\p{L}*|تخفیف|جشنواره|خصم|عرض|تخفيض|优惠|折扣|छूट|ऑफर)(?![\\p{L}])"
+            "diskon|potongan|скидк\\p{L}*|акци\\p{L}*|تخفیف|جشنواره|خصم|عرض|تخفيض|优惠|折扣|छूट|ऑफर)(?![\\p{L}])"
     )
+
+    /** A price in the text: a currency sign or code touching a number. */
+    private val PROMO_MONEY = Regex(
+        "[$€£₹﷼]\\s?\\d|\\d[\\d.,]*\\s?(?:[$€£₹﷼]|(?:usd|eur|gbp|inr|rs|aed|sar|irr|rials?|toman|تومان|ریال|دلار)(?![\\p{L}]))"
+    )
+
+    /**
+     * Whether [text] (normalised) is marketing, which makes a bare "code" in it more likely a promo
+     * code than a one-time code: a percentage, or a price next to a marketing word, or two different
+     * marketing words. One everyday word ("offer", "save") alone is not enough.
+     */
+    internal fun looksPromotional(text: String): Boolean {
+        if (PROMO_PERCENT.containsMatchIn(text)) return true
+        var first: String? = null
+        for (m in PROMO_WORD.findAll(text)) {
+            val word = m.value
+            if (first == null) first = word else if (word != first) return true
+        }
+        return first != null && PROMO_MONEY.containsMatchIn(text)
+    }
 
     private val CURRENCY_BEFORE = Regex(
         "(\\$|€|£|₹|¥|₽|₺|﷼|₦|₩|元|円|(?<![\\p{L}])(rs\\.?|inr|usd|eur|gbp|aed|sar|irr|irt|rial|rials|ریال|تومان|" +
@@ -388,7 +462,23 @@ object OtpDetector {
 
     private val SENTENCE_BREAK = Regex("(?<![\\s.][\\p{L}])[.!?]\\s|[。！？\\n]")
 
-    private fun keywordScore(c: Cand, text: String, keywords: List<KwHit>, all: List<Cand>): Pair<Float, KwHit?> {
+    /** Whether a number-like candidate (not alphanumeric) lies wholly inside [gapStart, gapEnd]; [numbered] is sorted by start. */
+    private fun anyNumberWithin(numbered: List<Cand>, gapStart: Int, gapEnd: Int): Boolean {
+        var lo = 0
+        var hi = numbered.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (numbered[mid].start < gapStart) lo = mid + 1 else hi = mid
+        }
+        // A candidate starting at or after the gap's end cannot end inside it.
+        while (lo < numbered.size && numbered[lo].start < gapEnd) {
+            if (numbered[lo].end <= gapEnd) return true
+            lo++
+        }
+        return false
+    }
+
+    private fun keywordScore(c: Cand, text: String, keywords: List<KwHit>, numbered: List<Cand>): Pair<Float, KwHit?> {
         var best = 0f
         var bestHit: KwHit? = null
         for (k in keywords) {
@@ -398,6 +488,8 @@ object OtpDetector {
             val gapEnd = if (before) c.start else k.start
             val gap = gapEnd - gapStart
             var p = proximity(gap) * if (before) 1f else 0.95f
+            // Later steps only lower p, except the glued case that lifts it to 0.8: skip hits that cannot win.
+            if (k.weight * (if (before && gap > 1) maxOf(p, 0.8f) else p) <= best) continue
             if (gap > 1) {
                 val gapText = text.substring(gapStart, gapEnd)
                 val newSentence = SENTENCE_BREAK.containsMatchIn("$gapText ")
@@ -406,7 +498,7 @@ object OtpDetector {
                     // "Never share your code." followed by an unrelated number in the next sentence
                     if (before && DISCLAIMER.containsMatchIn(text.substring(maxOf(0, k.start - 25), k.start))) p *= 0.7f
                 }
-                if (all.any { it !== c && it.start >= gapStart && it.end <= gapEnd && it.kind != Kind.ALNUM }) p *= 0.8f
+                if (anyNumberWithin(numbered, gapStart, gapEnd)) p *= 0.8f
                 // "OTP for txn of INR 2,499.00 at SHOP on card ending 4402 is 739018": same sentence, glued
                 if (before && !newSentence && GLUE_BEFORE.containsMatchIn(gapText)) p = maxOf(p, 0.8f)
             }
@@ -420,7 +512,7 @@ object OtpDetector {
         c: Cand,
         text: String,
         keywords: List<KwHit>,
-        all: List<Cand>,
+        numbered: List<Cand>,
         dateSpans: List<IntRange>,
         urlSpans: List<IntRange>,
         promo: Boolean,
@@ -429,7 +521,7 @@ object OtpDetector {
         if (urlSpans.any { it.first <= last && c.start <= it.last }) return null
         if (dateSpans.any { it.first <= last && c.start <= it.last }) return null
 
-        val (kw, hit) = keywordScore(c, text, keywords, all)
+        val (kw, hit) = keywordScore(c, text, keywords, numbered)
         if (c.kind == Kind.ALNUM && (kw < 0.75f || hit == null || hit.weight < MEDIUM)) return null
         if (c.kind == Kind.ALNUM && c.code.count { it.isDigit() } < 2 && kw < 0.9f) return null
 

@@ -17,7 +17,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
-/** [SpamLists] over the module database; the whole state is kept in memory (the lists are small). */
+/**
+ * [SpamLists] over the module database. The lists are small, so the rows are kept in memory too:
+ * a write changes the database and the in-memory rows together, and the published state is built
+ * from those rows instead of reading the tables again.
+ */
 internal class SqlSpamLists(
     private val db: DataDatabase,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -25,7 +29,17 @@ internal class SqlSpamLists(
 
     private val state = MutableStateFlow<SpamListsState?>(null)
 
-    @Volatile private var options = SpamOptions()
+    /** Guards [rows], [sequence] and the database writes. */
+    private val dataLock = Any()
+
+    /** Guards [options], [published] and the writes of [state]; never held while touching the database. */
+    private val publishLock = Any()
+
+    /** Null until first loaded. Replaced, never mutated, so a snapshot taken under [dataLock] stays valid. */
+    private var rows: Rows? = null
+    private var sequence = 0L
+    private var published = -1L
+    private var options = SpamOptions()
 
     override fun changes(): Flow<SpamListsState> = flow {
         current()
@@ -34,26 +48,25 @@ internal class SqlSpamLists(
 
     override fun current(): SpamListsState {
         state.value?.let { return it }
-        synchronized(this) {
-            state.value?.let { return it }
-            return read().also { state.value = it }
-        }
+        val (snapshot, seq) = synchronized(dataLock) { loaded().toState() to sequence }
+        publish(snapshot, seq)
+        return state.value ?: snapshot
     }
 
     override suspend fun addWord(phrase: String): Boolean = write {
         val tidy = SpamFilter.tidyPhrase(phrase)
         val key = SpamFilter.normalizeWord(tidy)
         if (key.isEmpty()) return@write false
-        insertWord(this, tidy, key)
+        insertWord(tidy, key)
         true
     }
 
     override suspend fun removeWord(phrase: String) {
-        write { delete(SpamWords.TABLE, "${SpamWords.KEY} = ?", arrayOf(SpamFilter.normalizeWord(phrase))) }
+        write { deleteWord(SpamFilter.normalizeWord(phrase)) }
     }
 
     override fun setOptions(options: SpamOptions) {
-        synchronized(this) {
+        synchronized(publishLock) {
             if (options == this.options) return
             this.options = options
             state.value?.let { state.value = it.copy(options = options) }
@@ -62,24 +75,24 @@ internal class SqlSpamLists(
 
     override suspend fun addSender(pattern: SenderPattern): Boolean = write {
         if (pattern.key.isEmpty()) return@write false
-        if (!pattern.isPrefix) deleteMatching(this, SpamAllowed.TABLE, SpamAllowed.KEY, readAllowed(this), pattern.value)
-        insertPattern(this, SpamSenders.TABLE, pattern, prefixColumn = true)
+        if (!pattern.isPrefix) deleteMatchingAllowed(pattern.value)
+        insertSender(pattern)
         true
     }
 
     override suspend fun removeSender(pattern: SenderPattern) {
-        write { delete(SpamSenders.TABLE, "${SpamSenders.KEY} = ?", arrayOf(pattern.key)) }
+        write { deleteSender(pattern.key) }
     }
 
     override suspend fun addAllowed(pattern: SenderPattern): Boolean = write {
         if (pattern.key.isEmpty()) return@write false
-        if (!pattern.isPrefix) deleteMatching(this, SpamSenders.TABLE, SpamSenders.KEY, readSenders(this), pattern.value)
-        insertPattern(this, SpamAllowed.TABLE, pattern, prefixColumn = false)
+        if (!pattern.isPrefix) deleteMatchingSenders(pattern.value)
+        insertAllowed(pattern)
         true
     }
 
     override suspend fun removeAllowed(pattern: SenderPattern) {
-        write { delete(SpamAllowed.TABLE, "${SpamAllowed.KEY} = ?", arrayOf(pattern.key)) }
+        write { deleteAllowed(pattern.key) }
     }
 
     // region Backup support
@@ -103,99 +116,178 @@ internal class SqlSpamLists(
         for (phrase in backup.words) {
             val tidy = SpamFilter.tidyPhrase(phrase)
             val key = SpamFilter.normalizeWord(tidy)
-            if (key.isNotEmpty() && insertWord(this, tidy, key)) changed++
+            if (key.isNotEmpty() && insertWord(tidy, key)) changed++
         }
         for (r in backup.senders) {
             val p = SenderPattern(r.pattern, r.isPrefix)
-            if (p.key.isNotEmpty() && insertPattern(this, SpamSenders.TABLE, p, prefixColumn = true)) changed++
+            if (p.key.isNotEmpty() && insertSender(p)) changed++
         }
         for (r in backup.allowed) {
             val p = SenderPattern(r.pattern, r.isPrefix)
-            if (p.key.isNotEmpty() && insertPattern(this, SpamAllowed.TABLE, p, prefixColumn = false)) changed++
+            if (p.key.isNotEmpty() && insertAllowed(p)) changed++
         }
         changed
     }
 
     // endregion
 
-    /** Runs [block] in a transaction on the IO dispatcher and publishes the new state. */
-    private suspend fun <T> write(block: SQLiteDatabase.() -> T): T = withContext(Dispatchers.IO) {
-        synchronized(this@SqlSpamLists) {
+    /**
+     * Runs [block] in a transaction on the IO dispatcher. The block changes the database and the
+     * in-memory rows together; the new state is published after the data lock is released.
+     */
+    private suspend fun <T> write(block: Edit.() -> T): T = withContext(Dispatchers.IO) {
+        val outcome = synchronized(dataLock) {
             val database = db.writableDatabase
+            val edit = Edit(loaded(), database)
             var result: T? = null
-            database.transaction { result = block() }
-            state.value = read()
-            @Suppress("UNCHECKED_CAST")
-            result as T
+            database.transaction { result = edit.block() }
+            // Only reached when the transaction committed; a throw above leaves `rows` untouched.
+            val after = edit.rows()
+            rows = after
+            Triple(result, after.toState(), ++sequence)
+        }
+        publish(outcome.second, outcome.third)
+        @Suppress("UNCHECKED_CAST")
+        outcome.first as T
+    }
+
+    /** Publishes [snapshot] unless a newer write already did (writers publish outside [dataLock]). */
+    private fun publish(snapshot: SpamListsState, seq: Long) {
+        synchronized(publishLock) {
+            if (seq <= published) return
+            published = seq
+            state.value = snapshot.copy(options = options)
         }
     }
 
-    private fun insertWord(db: SQLiteDatabase, phrase: String, key: String): Boolean {
-        val values = ContentValues().apply {
-            put(SpamWords.KEY, key)
-            put(SpamWords.PHRASE, phrase)
-            put(SpamWords.IS_DEFAULT, 0)
-            put(SpamWords.CREATED_AT, clock())
-        }
-        return db.insertWithOnConflict(SpamWords.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
-    }
+    /** The rows, read from the database on first use. Call with [dataLock] held. */
+    private fun loaded(): Rows = rows ?: read().also { rows = it }
 
-    private fun insertPattern(db: SQLiteDatabase, table: String, pattern: SenderPattern, prefixColumn: Boolean): Boolean {
-        val values = ContentValues().apply {
-            if (prefixColumn) {
+    /** One write: SQL and the matching change of the in-memory rows. */
+    private inner class Edit(start: Rows, private val database: SQLiteDatabase) {
+        private val words = LinkedHashMap(start.words)
+        private val senders = LinkedHashMap(start.senders)
+        private val allowed = LinkedHashMap(start.allowed)
+
+        fun rows() = Rows(words, senders, allowed)
+
+        fun insertWord(phrase: String, key: String): Boolean {
+            val at = clock()
+            val values = ContentValues().apply {
+                put(SpamWords.KEY, key)
+                put(SpamWords.PHRASE, phrase)
+                put(SpamWords.IS_DEFAULT, 0)
+                put(SpamWords.CREATED_AT, at)
+            }
+            val inserted = database.insertWithOnConflict(SpamWords.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+            if (inserted) words[key] = Stamped(phrase, at)
+            return inserted
+        }
+
+        fun deleteWord(key: String) {
+            database.delete(SpamWords.TABLE, "${SpamWords.KEY} = ?", arrayOf(key))
+            words.remove(key)
+        }
+
+        fun insertSender(pattern: SenderPattern): Boolean {
+            val at = clock()
+            val values = ContentValues().apply {
                 put(SpamSenders.KEY, pattern.key)
                 put(SpamSenders.PATTERN, pattern.value)
                 put(SpamSenders.IS_PREFIX, if (pattern.isPrefix) 1 else 0)
-                put(SpamSenders.CREATED_AT, clock())
-            } else {
-                // The allow list stores prefixes with their trailing star.
+                put(SpamSenders.CREATED_AT, at)
+            }
+            val inserted = database.insertWithOnConflict(SpamSenders.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+            if (inserted) senders[pattern.key] = Stamped(pattern, at)
+            return inserted
+        }
+
+        fun deleteSender(key: String) {
+            database.delete(SpamSenders.TABLE, "${SpamSenders.KEY} = ?", arrayOf(key))
+            senders.remove(key)
+        }
+
+        fun insertAllowed(pattern: SenderPattern): Boolean {
+            val at = clock()
+            val values = ContentValues().apply {
                 put(SpamAllowed.KEY, pattern.key)
-                put(SpamAllowed.ADDRESS, if (pattern.isPrefix) "${pattern.value}*" else pattern.value)
-                put(SpamAllowed.CREATED_AT, clock())
+                put(SpamAllowed.ADDRESS, storedAllowed(pattern))
+                put(SpamAllowed.CREATED_AT, at)
             }
+            val inserted = database.insertWithOnConflict(SpamAllowed.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+            if (inserted) allowed[pattern.key] = Stamped(pattern, at)
+            return inserted
         }
-        return db.insertWithOnConflict(table, null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+
+        fun deleteAllowed(key: String) {
+            database.delete(SpamAllowed.TABLE, "${SpamAllowed.KEY} = ?", arrayOf(key))
+            allowed.remove(key)
+        }
+
+        /** Takes the exact (non-prefix) allow entries that match [address] off the allow list. */
+        fun deleteMatchingAllowed(address: String) {
+            allowed.values.map { it.value }.filter { !it.isPrefix && it.matches(address) }.forEach { deleteAllowed(it.key) }
+        }
+
+        /** Takes the exact (non-prefix) spam entries that match [address] off the spam list. */
+        fun deleteMatchingSenders(address: String) {
+            senders.values.map { it.value }.filter { !it.isPrefix && it.matches(address) }.forEach { deleteSender(it.key) }
+        }
     }
 
-    /** Deletes the exact entries of [table] that match [address]. */
-    private fun deleteMatching(db: SQLiteDatabase, table: String, keyColumn: String, entries: List<SenderPattern>, address: String) {
-        entries.filter { !it.isPrefix && it.matches(address) }
-            .forEach { db.delete(table, "$keyColumn = ?", arrayOf(it.key)) }
+    private class Stamped<T>(val value: T, val createdAt: Long)
+
+    /** The three tables as they are stored, keyed by their key column. */
+    private class Rows(
+        val words: Map<String, Stamped<String>>,
+        val senders: Map<String, Stamped<SenderPattern>>,
+        val allowed: Map<String, Stamped<SenderPattern>>,
+    ) {
+        /** Newest first, ties by name: the order the tables used to be read in. */
+        fun toState() = SpamListsState(
+            words = words.values.sortedWith(compareByDescending<Stamped<String>> { it.createdAt }.thenBy { it.value })
+                .map { SpamWord(it.value) },
+            senders = sortedPatterns(senders.values) { it.value },
+            allowed = sortedPatterns(allowed.values) { storedAllowed(it) },
+        )
+
+        private fun sortedPatterns(
+            list: Collection<Stamped<SenderPattern>>,
+            name: (SenderPattern) -> String,
+        ): List<SenderPattern> =
+            list.sortedWith(compareByDescending<Stamped<SenderPattern>> { it.createdAt }.thenBy { name(it.value) })
+                .map { it.value }
     }
 
-    private fun read(): SpamListsState {
+    private fun read(): Rows {
         val database = db.readableDatabase
-        val words = database.query(
-            SpamWords.TABLE,
-            arrayOf(SpamWords.PHRASE),
-            null, null, null, null,
-            "${SpamWords.CREATED_AT} DESC, ${SpamWords.PHRASE} ASC",
+        val words = LinkedHashMap<String, Stamped<String>>()
+        database.query(
+            SpamWords.TABLE, arrayOf(SpamWords.KEY, SpamWords.PHRASE, SpamWords.CREATED_AT), null, null, null, null, null,
         ).use { c ->
-            buildList { while (c.moveToNext()) add(SpamWord(c.getString(0))) }
+            while (c.moveToNext()) words[c.getString(0)] = Stamped(c.getString(1), c.getLong(2))
         }
-        return SpamListsState(words, readSenders(database), readAllowed(database), options)
-    }
-
-    private fun readSenders(database: SQLiteDatabase): List<SenderPattern> = database.query(
-        SpamSenders.TABLE,
-        arrayOf(SpamSenders.PATTERN, SpamSenders.IS_PREFIX),
-        null, null, null, null,
-        "${SpamSenders.CREATED_AT} DESC, ${SpamSenders.PATTERN} ASC",
-    ).use { c ->
-        buildList { while (c.moveToNext()) add(SenderPattern(c.getString(0), c.getInt(1) != 0)) }
-    }
-
-    private fun readAllowed(database: SQLiteDatabase): List<SenderPattern> = database.query(
-        SpamAllowed.TABLE,
-        arrayOf(SpamAllowed.ADDRESS),
-        null, null, null, null,
-        "${SpamAllowed.CREATED_AT} DESC, ${SpamAllowed.ADDRESS} ASC",
-    ).use { c ->
-        buildList {
+        val senders = LinkedHashMap<String, Stamped<SenderPattern>>()
+        database.query(
+            SpamSenders.TABLE, arrayOf(SpamSenders.KEY, SpamSenders.PATTERN, SpamSenders.IS_PREFIX, SpamSenders.CREATED_AT),
+            null, null, null, null, null,
+        ).use { c ->
+            while (c.moveToNext()) senders[c.getString(0)] = Stamped(SenderPattern(c.getString(1), c.getInt(2) != 0), c.getLong(3))
+        }
+        val allowed = LinkedHashMap<String, Stamped<SenderPattern>>()
+        database.query(
+            SpamAllowed.TABLE, arrayOf(SpamAllowed.KEY, SpamAllowed.ADDRESS, SpamAllowed.CREATED_AT), null, null, null, null, null,
+        ).use { c ->
             while (c.moveToNext()) {
-                val raw = c.getString(0)
-                add(if (raw.endsWith("*")) SenderPattern(raw.dropLast(1), true) else SenderPattern(raw))
+                val raw = c.getString(1)
+                val pattern = if (raw.endsWith("*")) SenderPattern(raw.dropLast(1), true) else SenderPattern(raw)
+                allowed[c.getString(0)] = Stamped(pattern, c.getLong(2))
             }
         }
+        return Rows(words, senders, allowed)
     }
+
 }
+
+/** The allow list's stored text for [pattern]: prefixes keep their trailing star. */
+private fun storedAllowed(pattern: SenderPattern) = if (pattern.isPrefix) "${pattern.value}*" else pattern.value

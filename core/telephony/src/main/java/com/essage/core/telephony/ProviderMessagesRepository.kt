@@ -10,12 +10,17 @@ import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import android.provider.Telephony.Threads
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.drop
@@ -31,21 +36,37 @@ internal class ProviderMessagesRepository(
 
     private val resolver: ContentResolver get() = context.contentResolver
 
+    /** Fires when the contacts permission changed, so lists that show names read them again. */
+    private val contactsRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    override fun onContactsPermissionChanged() {
+        contacts.permissionChanged()
+        contactsRefresh.tryEmit(Unit)
+    }
+
     override fun conversations(): Flow<List<Conversation>> =
         // Contacts too: a number saved as a contact shows its new name on the row at once.
-        providerFlow(resolver, messageStoreUris + ContactsContract.Contacts.CONTENT_URI) {
+        providerFlow(resolver, messageStoreUris + ContactsContract.Contacts.CONTENT_URI, contactsRefresh) {
             queryConversations(threadId = null)
         }
 
     override fun contactsChanges(): Flow<Unit> =
-        providerFlow(resolver, listOf(ContactsContract.Contacts.CONTENT_URI)) {
+        providerFlow(resolver, listOf(ContactsContract.Contacts.CONTENT_URI), contactsRefresh) {
             contacts.invalidate()
             System.nanoTime()
         }.drop(1).map { }
 
     override fun messages(threadId: Long): Flow<List<Message>> = flow {
         // A long thread shows its newest screenfuls at once; the full history follows.
-        val recent = queryMessages(threadId, newest = FIRST_WINDOW)
+        val recent = try {
+            queryMessages(threadId, newest = FIRST_WINDOW)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Only the quick first look failed; the full load below retries on its own.
+            Log.w(TAG, "Quick load of thread $threadId failed", e)
+            emptyList()
+        }
         if (recent.size >= FIRST_WINDOW) emit(recent)
         emitAll(providerFlow(resolver, messageStoreUris) { queryMessages(threadId) })
     }.flowOn(Dispatchers.IO)
@@ -157,19 +178,13 @@ internal class ProviderMessagesRepository(
         deleted
     }
 
-    override suspend fun deleteThread(threadId: Long) {
-        withContext(Dispatchers.IO) {
-            safeWrite {
-                resolver.delete(ContentUris.withAppendedId(Threads.CONTENT_URI, threadId), null, null)
-            }
-        }
+    override suspend fun deleteThread(threadId: Long): Boolean = withContext(Dispatchers.IO) {
+        safeDelete { resolver.delete(ContentUris.withAppendedId(Threads.CONTENT_URI, threadId), null, null) }
     }
 
-    override suspend fun deleteMessage(id: Long, isMms: Boolean) {
-        withContext(Dispatchers.IO) {
-            val base = if (isMms) Mms.CONTENT_URI else Sms.CONTENT_URI
-            safeWrite { resolver.delete(ContentUris.withAppendedId(base, id), null, null) }
-        }
+    override suspend fun deleteMessage(id: Long, isMms: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val base = if (isMms) Mms.CONTENT_URI else Sms.CONTENT_URI
+        safeDelete { resolver.delete(ContentUris.withAppendedId(base, id), null, null) }
     }
 
     override suspend fun recipient(address: String): Recipient = withContext(Dispatchers.IO) {
@@ -180,7 +195,7 @@ internal class ProviderMessagesRepository(
         if (query.isBlank() || limit <= 0) return@withContext emptyList()
         val messages = ProviderSearch(resolver).search(query, limit)
         if (messages.isEmpty()) return@withContext emptyList()
-        val titles = queryConversations(threadId = null).associate { it.threadId to it.title }
+        val titles = threadTitles(messages.mapTo(HashSet()) { it.threadId })
         messages.map { SearchHit(it.threadId, it, titles[it.threadId] ?: it.address) }
     }
 
@@ -249,11 +264,11 @@ internal class ProviderMessagesRepository(
         val snippet: String,
     )
 
-    private fun queryConversations(threadId: Long?): List<Conversation> {
+    private fun queryThreadRows(selection: String?, selectionArgs: Array<String>?): List<ThreadRow> {
         val uri = Threads.CONTENT_URI.buildUpon()
             .appendQueryParameter("simple", "true")
             .build()
-        val rows = resolver.queryList(
+        return resolver.queryList(
             uri = uri,
             projection = arrayOf(
                 ThreadColumns.ID,
@@ -262,8 +277,8 @@ internal class ProviderMessagesRepository(
                 ThreadColumns.RECIPIENT_IDS,
                 ThreadColumns.SNIPPET,
             ),
-            selection = threadId?.let { "${ThreadColumns.ID} = ?" },
-            selectionArgs = threadId?.let { arrayOf(it.toString()) },
+            selection = selection,
+            selectionArgs = selectionArgs,
             sortOrder = "${ThreadColumns.DATE} DESC",
         ) { c ->
             ThreadRow(
@@ -274,6 +289,28 @@ internal class ProviderMessagesRepository(
                 snippet = c.string(ThreadColumns.SNIPPET).orEmpty(),
             )
         }
+    }
+
+    /** Display titles of just these threads (no unread counts, no other threads), by thread id. */
+    private fun threadTitles(threadIds: Set<Long>): Map<Long, String> {
+        val rows = threadIds.chunked(MAX_SQL_ARGS).flatMap { chunk ->
+            queryThreadRows(
+                "${ThreadColumns.ID} IN (${sqlPlaceholders(chunk.size)})",
+                chunk.map { it.toString() }.toTypedArray(),
+            )
+        }
+        if (rows.isEmpty()) return emptyMap()
+        val addresses = canonicalAddresses()
+        return rows.associate { row ->
+            row.id to row.recipientIds.mapNotNull { addresses[it] }.joinToString(", ") { contacts.lookup(it).label }
+        }
+    }
+
+    private fun queryConversations(threadId: Long?): List<Conversation> {
+        val rows = queryThreadRows(
+            selection = threadId?.let { "${ThreadColumns.ID} = ?" },
+            selectionArgs = threadId?.let { arrayOf(it.toString()) },
+        )
         // Empty threads are left behind by getOrCreateThreadId; hide them from the list.
         val visible = if (threadId == null) rows.filter { it.messageCount > 0 } else rows
         if (visible.isEmpty()) return emptyList()
@@ -348,7 +385,8 @@ internal class ProviderMessagesRepository(
                     afterMillis.toString(),
                     afterId.toString(),
                 ),
-                sortOrder = "${SmsColumns.DATE} ASC, ${SmsColumns.ID} ASC LIMIT $limit",
+                sortOrder = "${SmsColumns.DATE} ASC, ${SmsColumns.ID} ASC",
+                limit = limit,
             ) { c ->
                 Message(
                     id = c.long(SmsColumns.ID),
@@ -371,24 +409,44 @@ internal class ProviderMessagesRepository(
             projection = arrayOf(SmsColumns.BODY),
             selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} = ?",
             selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
-            sortOrder = "${SmsColumns.DATE} DESC LIMIT $limit",
+            sortOrder = "${SmsColumns.DATE} DESC",
+            limit = limit,
         ) { c -> c.string(SmsColumns.BODY).orEmpty() }
-        // Anything that is neither received (1) nor a draft (3) is something the user sent.
-        val sent = resolver.queryList(
+        ThreadSample(incoming, hasOutgoing(threadId))
+    }
+
+    /** True when the user sent an SMS or MMS in the thread (anything that is neither received nor a draft). */
+    private fun hasOutgoing(threadId: Long): Boolean {
+        val args = arrayOf(threadId.toString())
+        val sms = resolver.queryList(
             uri = Sms.CONTENT_URI,
             projection = arrayOf(SmsColumns.ID),
-            selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} NOT IN (?, 3)",
-            selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
-            sortOrder = "${SmsColumns.DATE} DESC LIMIT 1",
+            selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT})",
+            selectionArgs = args,
+            limit = 1,
         ) { c -> c.long(SmsColumns.ID) }
-        ThreadSample(incoming, sent.isNotEmpty())
+        if (sms.isNotEmpty()) return true
+        return resolver.queryList(
+            uri = Mms.CONTENT_URI,
+            projection = arrayOf(MmsColumns.ID),
+            selection = "${MmsColumns.THREAD_ID} = ? AND ${MmsColumns.MESSAGE_BOX} NOT IN (${MmsBox.INBOX}, ${MmsBox.DRAFTS})",
+            selectionArgs = args,
+            limit = 1,
+        ) { c -> c.long(MmsColumns.ID) }.isNotEmpty()
     }
 
     override suspend fun threadSamples(threadIds: Collection<Long>, limit: Int): Map<Long, ThreadSample> =
+        threadSamples(threadIds, limit, sentThreads = null)
+
+    override suspend fun threadSamples(
+        threadIds: Collection<Long>,
+        limit: Int,
+        sentThreads: Set<Long>?,
+    ): Map<Long, ThreadSample> =
         withContext(Dispatchers.IO) {
             if (threadIds.isEmpty()) return@withContext emptyMap()
             // One pass over what the user sent (ids only) instead of a query per thread.
-            val wrote = sentThreadIds()
+            val wrote = sentThreads ?: findSentThreads(threadIds)
             coroutineScope {
                 threadIds.chunked((threadIds.size + SAMPLE_PARALLELISM - 1) / SAMPLE_PARALLELISM)
                     .map { chunk ->
@@ -401,20 +459,42 @@ internal class ProviderMessagesRepository(
             }
         }
 
-    /** Threads with at least one SMS that is neither received (1) nor a draft (3). */
-    private fun sentThreadIds(): Set<Long> = resolver.queryList(
-        uri = Sms.CONTENT_URI,
-        projection = arrayOf(SmsColumns.THREAD_ID),
-        selection = "${SmsColumns.TYPE} NOT IN (?, 3)",
-        selectionArgs = arrayOf(SmsType.INBOX.toString()),
-    ) { c -> c.long(SmsColumns.THREAD_ID) }.toHashSet()
+    override suspend fun sentThreadIds(): Set<Long> = withContext(Dispatchers.IO) { findSentThreads(null) }
+
+    /**
+     * Threads with at least one SMS or MMS that is neither received nor a draft; only among [only]
+     * when given and small enough to list in the query.
+     */
+    private fun findSentThreads(only: Collection<Long>?): Set<Long> {
+        val found = HashSet<Long>()
+        val restrict = only != null && only.size <= MAX_SQL_ARGS
+        val smsBase = "${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT})"
+        val mmsBase = "${MmsColumns.MESSAGE_BOX} NOT IN (${MmsBox.INBOX}, ${MmsBox.DRAFTS})"
+        val args = if (restrict) only!!.map { it.toString() }.toTypedArray() else null
+        val inList = { column: String -> if (restrict) " AND $column IN (${sqlPlaceholders(only!!.size)})" else "" }
+        // Rows go straight into the set; no list of every sent message is built.
+        resolver.queryList(
+            uri = Sms.CONTENT_URI,
+            projection = arrayOf(SmsColumns.THREAD_ID),
+            selection = smsBase + inList(SmsColumns.THREAD_ID),
+            selectionArgs = args,
+        ) { c -> found.add(c.long(SmsColumns.THREAD_ID)); null }
+        resolver.queryList(
+            uri = Mms.CONTENT_URI,
+            projection = arrayOf(MmsColumns.THREAD_ID),
+            selection = mmsBase + inList(MmsColumns.THREAD_ID),
+            selectionArgs = args,
+        ) { c -> found.add(c.long(MmsColumns.THREAD_ID)); null }
+        return found
+    }
 
     private fun incomingBodies(threadId: Long, limit: Int): List<String> = resolver.queryList(
         uri = Sms.CONTENT_URI,
         projection = arrayOf(SmsColumns.BODY),
         selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} = ?",
         selectionArgs = arrayOf(threadId.toString(), SmsType.INBOX.toString()),
-        sortOrder = "${SmsColumns.DATE} DESC LIMIT $limit",
+        sortOrder = "${SmsColumns.DATE} DESC",
+        limit = limit,
     ) { c -> c.string(SmsColumns.BODY).orEmpty() }
 
     /** The thread oldest first; with [newest], only that many of its latest messages. */
@@ -439,7 +519,8 @@ internal class ProviderMessagesRepository(
         // Another app's drafts map to Sending and never finish; they are not part of the thread.
         selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} != ${SmsType.DRAFT}",
         selectionArgs = arrayOf(threadId.toString()),
-        sortOrder = if (newest != null) "${SmsColumns.DATE} DESC LIMIT $newest" else "${SmsColumns.DATE} ASC",
+        sortOrder = if (newest != null) "${SmsColumns.DATE} DESC" else "${SmsColumns.DATE} ASC",
+        limit = newest,
     ) { c ->
         val type = c.int(SmsColumns.TYPE)
         Message(
@@ -487,7 +568,8 @@ internal class ProviderMessagesRepository(
             ),
             selection = "${MmsColumns.THREAD_ID} = ? AND ${MmsColumns.MESSAGE_BOX} != ${Mms.MESSAGE_BOX_DRAFTS}",
             selectionArgs = arrayOf(threadId.toString()),
-            sortOrder = newest?.let { "${MmsColumns.DATE} DESC LIMIT $it" },
+            sortOrder = newest?.let { "${MmsColumns.DATE} DESC" },
+            limit = newest,
         ) { c ->
             MmsRow(
                 id = c.long(MmsColumns.ID),
@@ -504,6 +586,7 @@ internal class ProviderMessagesRepository(
         }
         if (rows.isEmpty()) return emptyList()
         val parts = mmsParts(rows.map { it.id })
+        val addresses = mmsAddresses(rows.associate { it.id to mmsDirection(it.box) })
         return rows.map { row ->
             val direction = mmsDirection(row.box)
             val content = parts[row.id]
@@ -512,7 +595,7 @@ internal class ProviderMessagesRepository(
             Message(
                 id = row.id,
                 threadId = threadId,
-                address = mmsAddress(row.id, direction),
+                address = addresses[row.id].orEmpty(),
                 body = text.ifEmpty { if (pending) "" else row.subject.orEmpty() },
                 dateMillis = row.date,
                 direction = direction,
@@ -550,6 +633,7 @@ internal class ProviderMessagesRepository(
                     MmsPartColumns.CONTENT_TYPE,
                     MmsPartColumns.TEXT,
                     MmsPartColumns.DATA,
+                    MmsPartColumns.CHARSET,
                     MmsPartColumns.NAME,
                     MmsPartColumns.FILE_NAME,
                     MmsPartColumns.CONTENT_LOCATION,
@@ -560,16 +644,20 @@ internal class ProviderMessagesRepository(
             ) { c ->
                 val partId = c.long(MmsPartColumns.ID)
                 val messageId = c.long(MmsPartColumns.MESSAGE_ID)
-                val type = c.string(MmsPartColumns.CONTENT_TYPE).orEmpty().lowercase()
+                val rawType = c.string(MmsPartColumns.CONTENT_TYPE)
+                // Parameters (`; charset=...`) are not part of the type.
+                val type = mimeTypeOf(rawType)
                 val content = result.getOrPut(messageId) { MmsContent() }
                 when {
                     type == MmsPartColumns.SMIL -> Unit
                     type == MmsPartColumns.TEXT_PLAIN -> {
-                        val text = if (c.string(MmsPartColumns.DATA) != null) {
-                            readPartText(partId)
-                        } else {
-                            c.string(MmsPartColumns.TEXT)
-                        }
+                        // The text column is the cheap way; the stored file only when it is empty.
+                        val text = c.string(MmsPartColumns.TEXT)?.takeIf { it.isNotEmpty() }
+                            ?: if (c.string(MmsPartColumns.DATA) != null) {
+                                readPartText(partId, c.int(MmsPartColumns.CHARSET), contentTypeParameter(rawType, "charset"))
+                            } else {
+                                null
+                            }
                         text?.takeIf { it.isNotEmpty() }?.let(content.texts::add)
                     }
                     else -> content.attachments += Attachment(
@@ -586,10 +674,11 @@ internal class ProviderMessagesRepository(
         return result
     }
 
-    private fun readPartText(partId: Long): String? = try {
-        resolver.openInputStream(Uri.parse(ProviderUris.mmsPart(partId)))
-            ?.bufferedReader(Charsets.UTF_8)
-            ?.use { it.readText() }
+    /** Text of a part stored as a file, decoded in the part's charset; at most [MAX_TEXT_PART_BYTES] are read. */
+    private fun readPartText(partId: Long, charsetId: Int, headerCharset: String?): String? = try {
+        resolver.openInputStream(Uri.parse(ProviderUris.mmsPart(partId)))?.use { input ->
+            decodePartText(input.readCapped(MAX_TEXT_PART_BYTES), charsetId, headerCharset)
+        }
     } catch (e: IOException) {
         Log.w(TAG, "Cannot read MMS part $partId", e)
         null
@@ -597,7 +686,53 @@ internal class ProviderMessagesRepository(
         null
     }
 
-    /** Sender of incoming MMS, first recipient of outgoing ones. */
+    private fun InputStream.readCapped(max: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (out.size() < max) {
+            val n = read(buffer, 0, minOf(buffer.size, max - out.size()))
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * Sender of each incoming MMS, first recipient of each outgoing one: one query per
+     * [MAX_SQL_ARGS] messages instead of one per message. Falls back to a query per message when
+     * the provider does not serve the table of all addresses.
+     */
+    private fun mmsAddresses(directions: Map<Long, Direction>): Map<Long, String> {
+        val ids = directions.keys.toList()
+        val found = HashMap<Long, String>()
+        if (!addrBatchBroken) {
+            ids.chunked(MAX_SQL_ARGS).forEach { chunk ->
+                val rows = resolver.queryList(
+                    uri = Uri.parse(ProviderUris.MMS_ADDR),
+                    projection = arrayOf(MmsAddrColumns.MESSAGE_ID, MmsAddrColumns.ADDRESS, MmsAddrColumns.TYPE),
+                    selection = "${MmsAddrColumns.MESSAGE_ID} IN (${sqlPlaceholders(chunk.size)}) AND " +
+                        "${MmsAddrColumns.TYPE} IN (${MmsAddrColumns.TYPE_FROM}, ${MmsAddrColumns.TYPE_TO})",
+                    selectionArgs = chunk.map { it.toString() }.toTypedArray(),
+                ) { c ->
+                    MmsAddrRow(c.long(MmsAddrColumns.MESSAGE_ID), c.int(MmsAddrColumns.TYPE), c.string(MmsAddrColumns.ADDRESS))
+                }
+                found += mmsAddressesByMessage(rows, directions)
+            }
+        }
+        val batchHits = found.size
+        for (id in ids) {
+            if (id in found) continue
+            val address = mmsAddress(id, directions.getValue(id))
+            if (address.isNotEmpty()) found[id] = address
+        }
+        // Per-message queries found what the batch query could not: it is unsupported here.
+        if (batchHits == 0 && found.isNotEmpty()) addrBatchBroken = true
+        return found
+    }
+
+    @Volatile private var addrBatchBroken = false
+
+    /** Sender of an incoming MMS, first recipient of an outgoing one, by a query of its own. */
     private fun mmsAddress(messageId: Long, direction: Direction): String {
         val wanted = if (direction == Direction.Incoming) MmsAddrColumns.TYPE_FROM else MmsAddrColumns.TYPE_TO
         return resolver.queryList(
@@ -611,6 +746,17 @@ internal class ProviderMessagesRepository(
     }
 
     // endregion
+
+    /** Runs a provider delete; true when it removed at least one row, false when it failed or removed none. */
+    private inline fun safeDelete(block: () -> Int): Boolean = try {
+        block() > 0
+    } catch (e: SecurityException) {
+        Log.w(TAG, "No permission to write to the message store", e)
+        false
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "Message store write failed", e)
+        false
+    }
 
     private inline fun safeWrite(block: () -> Unit) {
         try {
@@ -628,6 +774,9 @@ internal class ProviderMessagesRepository(
 
         /** Threads sampled side by side; the provider serves a few binder calls at once well. */
         const val SAMPLE_PARALLELISM = 4
+
+        /** The most a text part stored as a file is read for: far more than any real message. */
+        const val MAX_TEXT_PART_BYTES = 1 shl 20
 
         /** Messages in the first, quick load of a long thread: a few screens' worth. */
         const val FIRST_WINDOW = 60

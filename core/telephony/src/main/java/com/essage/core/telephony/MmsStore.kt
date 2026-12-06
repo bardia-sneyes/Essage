@@ -1,5 +1,6 @@
 package com.essage.core.telephony
 
+import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -23,6 +24,8 @@ internal data class StoredNotification(
     val transactionId: String,
     val subscriptionId: Int,
     val from: String,
+    /** Absolute time (seconds) after which the carrier drops the message; 0 when unknown. */
+    val expirySeconds: Long = 0L,
 )
 
 /**
@@ -74,7 +77,8 @@ internal class MmsStore(
         val uri = resolver.insert(Mms.Inbox.CONTENT_URI, values) ?: return null
         val rowId = ContentUris.parseId(uri)
         insertAddresses(rowId, listOf(from to MmsAddrColumns.TYPE_FROM))
-        return StoredNotification(rowId, threadId, ind.contentLocation, ind.transactionId, subscriptionId, from)
+        val expiry = (values.getAsLong(MmsColumns.EXPIRY) ?: 0L)
+        return StoredNotification(rowId, threadId, ind.contentLocation, ind.transactionId, subscriptionId, from, expiry)
     }
 
     fun notification(rowId: Long): StoredNotification? = resolver.queryList(
@@ -85,6 +89,7 @@ internal class MmsStore(
             MmsColumns.TRANSACTION_ID,
             MmsColumns.SUBSCRIPTION_ID,
             MmsColumns.MESSAGE_TYPE,
+            MmsColumns.EXPIRY,
         ),
     ) { c ->
         val location = c.string(MmsColumns.CONTENT_LOCATION)
@@ -96,6 +101,7 @@ internal class MmsStore(
             transactionId = c.string(MmsColumns.TRANSACTION_ID).orEmpty(),
             subscriptionId = c.int(MmsColumns.SUBSCRIPTION_ID, -1),
             from = firstAddress(rowId, MmsAddrColumns.TYPE_FROM).orEmpty(),
+            expirySeconds = c.long(MmsColumns.EXPIRY),
         )
     }.firstOrNull()
 
@@ -267,29 +273,43 @@ internal class MmsStore(
         }
     }
 
+    /**
+     * Writes the part rows in one batch (one provider round trip instead of one per part),
+     * then streams the data of the non-text parts into the URIs the batch returned. A provider
+     * that rejects batches gets the parts one by one.
+     */
     private fun insertParts(rowId: Long, parts: List<MmsPart>) {
         val uri = Uri.parse(ProviderUris.mmsParts(rowId))
-        parts.forEach { part ->
-            val values = ContentValues().apply {
-                put(MmsPartColumns.MESSAGE_ID, rowId)
-                put(MmsPartColumns.CONTENT_TYPE, part.contentType)
-                part.contentId?.let { put(MmsPartColumns.CONTENT_ID, "<$it>") }
-                part.contentLocation?.let { put(MmsPartColumns.CONTENT_LOCATION, it) }
-                part.name?.let { put(MmsPartColumns.NAME, it) }
-                part.fileName?.let { put(MmsPartColumns.FILE_NAME, it) }
-                if (part.isTextOrSmil()) {
-                    put(MmsPartColumns.CHARSET, MmsTokens.UTF_8)
-                    put(MmsPartColumns.TEXT, part.text() ?: part.data.toString(Charsets.UTF_8))
-                } else {
-                    part.charset?.let { put(MmsPartColumns.CHARSET, it) }
-                }
-            }
+        val rows = parts.map { partValues(rowId, it) }
+        val inserted: List<Uri> = try {
+            val ops = ArrayList(rows.map { ContentProviderOperation.newInsert(uri).withValues(it).build() })
+            resolver.applyBatch(MMS_AUTHORITY, ops).map { it.uri ?: error("Could not store an MMS part") }
+        } catch (e: Exception) {
+            Log.w(TAG, "Batch insert of MMS parts failed, inserting one by one", e)
+            // A batch can stop half way; start the parts over so none is stored twice.
+            resolver.delete(uri, null, null)
             // Fail rather than skip: a message missing a part looks complete but isn't.
-            val partUri = resolver.insert(uri, values) ?: error("Could not store an MMS part")
-            if (!part.isTextOrSmil()) {
-                val out = resolver.openOutputStream(partUri) ?: error("Could not open an MMS part for writing")
-                out.use { it.write(part.data) }
-            }
+            rows.map { resolver.insert(uri, it) ?: error("Could not store an MMS part") }
+        }
+        parts.forEachIndexed { i, part ->
+            if (part.isTextOrSmil()) return@forEachIndexed
+            val out = resolver.openOutputStream(inserted[i]) ?: error("Could not open an MMS part for writing")
+            out.use { it.write(part.data) }
+        }
+    }
+
+    private fun partValues(rowId: Long, part: MmsPart) = ContentValues().apply {
+        put(MmsPartColumns.MESSAGE_ID, rowId)
+        put(MmsPartColumns.CONTENT_TYPE, part.contentType)
+        part.contentId?.let { put(MmsPartColumns.CONTENT_ID, "<$it>") }
+        part.contentLocation?.let { put(MmsPartColumns.CONTENT_LOCATION, it) }
+        part.name?.let { put(MmsPartColumns.NAME, it) }
+        part.fileName?.let { put(MmsPartColumns.FILE_NAME, it) }
+        if (part.isTextOrSmil()) {
+            put(MmsPartColumns.CHARSET, MmsTokens.UTF_8)
+            put(MmsPartColumns.TEXT, part.text() ?: part.data.toString(Charsets.UTF_8))
+        } else {
+            part.charset?.let { put(MmsPartColumns.CHARSET, it) }
         }
     }
 
@@ -323,6 +343,7 @@ internal class MmsStore(
     companion object {
         private val notificationLock = Any()
         const val MULTIPART_RELATED = "application/vnd.wap.multipart.related"
+        private const val MMS_AUTHORITY = "mms"
         private const val UNKNOWN_SENDER = "Unknown"
     }
 }

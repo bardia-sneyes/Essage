@@ -15,7 +15,7 @@ object TextNormalizer {
      * - Arabic thousands/decimal separators become `,` / `.`, Persian `؟` becomes `?`,
      * - Arabic yeh/kaf/alef variants become their Persian/bare forms,
      * - curly apostrophes become `'`,
-     * - ZWNJ, bidi marks and odd spaces become a plain space, dash variants become `-`,
+     * - ZWNJ, bidi controls and odd spaces become a plain space, dash variants become `-`,
      * - everything else is lower-cased.
      */
     fun normalize(s: String): String {
@@ -35,7 +35,8 @@ object TextNormalizer {
             0x061B -> ';' // Arabic semicolon
             0xFF1A -> ':'
             0x2018, 0x2019, 0x02BC -> '\'' // curly apostrophes -> straight, so "what's" keywords match
-            0x00A0, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202F, 0x2009, 0x2007, 0x2066, 0x2067, 0x2068, 0x2069 -> ' '
+            0x00A0, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202F, 0x2009, 0x2007, 0x061C,
+            0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069 -> ' '
             0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212 -> '-'
             0x064A, 0x0649 -> 'ی' // Arabic yeh / alef maksura -> Persian yeh
             0x0643 -> 'ک' // Arabic kaf -> Persian keheh
@@ -76,13 +77,32 @@ object TextNormalizer {
     /**
      * Builds a matcher for keyword alternatives written as small regex fragments. Fragments are
      * normalised like message text, and a space inside a fragment matches any run of whitespace.
+     * In an Arabic-script fragment each letter also takes tatweel and vowel marks after it, and a
+     * space may be missing or be a ZWNJ (a space once normalised): "کدتایید" and "کد‌تایید" match "کد تایید".
      *
      * [suffixes] lets the last word take a suffix (Persian `حسابتان`, English plurals); when false
      * the match must end at a word boundary.
      */
     internal fun keywords(vararg fragments: String, suffixes: Boolean = false): Regex {
-        val body = fragments.joinToString("|") { f -> normalize(f).replace(" ", "\\s+") }
+        val body = fragments.joinToString("|") { f -> tolerant(normalize(f)) }
         val right = if (suffixes) "" else "(?![\\p{L}\\p{M}\\p{N}])"
         return Regex("(?<![\\p{L}\\p{M}\\p{N}])(?:$body)$right")
     }
+}
+
+/** Tatweel and the Arabic vowel marks, which do not change a word. */
+private const val ARABIC_MARKS = "[\\u0640\\u064B-\\u065F\\u0670]*"
+
+private fun tolerant(fragment: String): String {
+    val arabic = fragment.any { it.isLetter() && TextNormalizer.isArabicScript(it) }
+    if (!arabic) return fragment.replace(" ", "\\s+")
+    val sb = StringBuilder(fragment.length * 3)
+    for (c in fragment) {
+        when {
+            c == ' ' -> sb.append("\\s*")
+            c.isLetter() && TextNormalizer.isArabicScript(c) -> sb.append(c).append(ARABIC_MARKS)
+            else -> sb.append(c)
+        }
+    }
+    return sb.toString()
 }

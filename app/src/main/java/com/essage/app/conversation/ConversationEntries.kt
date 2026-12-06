@@ -47,6 +47,45 @@ sealed interface ConversationEntry {
 /** The message a reply answers: its quoted words, who wrote it, and its key when it is still here. */
 data class Quote(val text: String, val author: String?, val targetKey: String?)
 
+/**
+ * What the one-time code detector found per message, kept between [ConversationEntries.build]
+ * calls: a new message re-builds the whole thread, and the other messages' bodies have not changed.
+ * Bounded (least recently used goes first). Results are only valid for one detector setup, so
+ * hand every build the same [scope] while it holds (for example the sender rules) and a new one
+ * when it changes: a different scope empties the cache.
+ */
+class DetectCache(private val maxSize: Int = DEFAULT_SIZE) {
+    private data class Key(val message: String, val body: String, val address: String?)
+
+    /** A remembered result; the code itself can be none. */
+    private class Found(val match: OtpMatch?)
+
+    private val entries = object : LinkedHashMap<Key, Found>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Found>?) = size > maxSize
+    }
+    private var scope: Any? = null
+
+    /** The detector's result for this message, from memory or from [detect]. */
+    @Synchronized
+    fun get(scope: Any?, messageKey: String, body: String, address: String?, detect: () -> OtpMatch?): OtpMatch? {
+        if (scope !== this.scope) {
+            entries.clear()
+            this.scope = scope
+        }
+        val key = Key(messageKey, body, address)
+        entries[key]?.let { return it.match }
+        return detect().also { entries[key] = Found(it) }
+    }
+
+    @get:Synchronized
+    val size: Int get() = entries.size
+
+    companion object {
+        /** A long thread plus some headroom; enough that scrolling one thread never evicts itself. */
+        const val DEFAULT_SIZE = 3000
+    }
+}
+
 object ConversationEntries {
     /** How far back a quote looks for the message it came from. */
     private const val QUOTE_LOOKBACK = 300
@@ -76,6 +115,10 @@ object ConversationEntries {
         chips: ((Message, List<Extraction>) -> List<ChipAction>)? = null,
         /** Names the user as the author of a quoted message, in the app language. */
         you: String = "You",
+        /** Remembers [detect] results between builds; null runs it for every message every time. */
+        detectCache: DetectCache? = null,
+        /** What [detect] depends on besides the text (the sender rules): see [DetectCache]. */
+        detectScope: Any? = null,
     ): List<ConversationEntry> {
         // Tapback texts that found their target fold into it and leave the list.
         val resolved = ReactionParser.resolve(
@@ -85,6 +128,8 @@ object ConversationEntries {
         val byMessage = java.util.IdentityHashMap<Message, List<ReactionParser.Chip>>()
         resolved.chips.forEach { (index, list) -> byMessage[messages[index]] = list }
         val reactionsOf = { message: Message -> byMessage[message].orEmpty() }
+        // Bodies as quotes compare them, worked out when a reply first needs them.
+        val comparable = arrayOfNulls<String>(shown.size)
         val out = ArrayList<ConversationEntry>(shown.size + 8)
         var lastDay = Long.MIN_VALUE
         shown.forEachIndexed { index, rawMessage ->
@@ -92,9 +137,14 @@ object ConversationEntries {
             // The quote line is folded away: codes and links are looked for in the reply alone.
             val message = if (parsed == null) rawMessage else rawMessage.copy(body = parsed.reply)
             val quote = parsed?.let { p ->
-                val target = (index - 1 downTo maxOf(0, index - QUOTE_LOOKBACK)).asSequence()
-                    .map { shown[it] }
-                    .firstOrNull { Quotes.quotes(p.quote, it.body) }
+                val wanted = Quotes.wanted(p.quote)
+                val target = if (wanted == null) {
+                    null
+                } else {
+                    (index - 1 downTo maxOf(0, index - QUOTE_LOOKBACK)).firstOrNull { j ->
+                        (comparable[j] ?: Quotes.comparable(shown[j].body).also { comparable[j] = it }).startsWith(wanted)
+                    }?.let { shown[it] }
+                }
                 Quote(
                     text = p.quote,
                     author = target?.let { t ->
@@ -120,18 +170,26 @@ object ConversationEntries {
                 TimeFormat.epochDay(next.dateMillis, zone) != day ||
                 (group && !sameSender(next, message))
             val previous = shown.getOrNull(index - 1)
+            // The same test as endsRun: in a 1:1 thread the address does not split runs.
             val startsRun = previous == null ||
                 previous.direction != message.direction ||
                 message.dateMillis - previous.dateMillis > GROUP_GAP_MS ||
                 TimeFormat.epochDay(previous.dateMillis, zone) != day ||
-                !sameSender(previous, message)
+                (group && !sameSender(previous, message))
             val sender = if (senderLabel != null && message.direction == Direction.Incoming && startsRun) {
                 senderLabel(message.address)
             } else {
                 null
             }
             val code = if (message.direction == Direction.Incoming) {
-                detect(message.body, message.address)?.takeIf { it.confidence >= threshold }
+                val detected = if (detectCache == null) {
+                    detect(message.body, message.address)
+                } else {
+                    detectCache.get(detectScope, keyOf(rawMessage), message.body, message.address) {
+                        detect(message.body, message.address)
+                    }
+                }
+                detected?.takeIf { it.confidence >= threshold }
             } else {
                 null
             }

@@ -26,6 +26,9 @@ internal data class ThreadInfo(val threadId: Long, val participantKey: String, v
 internal fun Conversation.toThreadInfo() =
     ThreadInfo(threadId, ParticipantKey.of(recipients.map { it.address }), dateMillis)
 
+/** What [ConversationPrefsLogic.restore] made of the stored entries and a backup's. */
+internal class RestoreOutcome(val entries: List<PrefEntry>, val changed: Int)
+
 /** Pure state transitions behind [ConversationPrefs]; JVM-testable. */
 internal object ConversationPrefsLogic {
 
@@ -165,6 +168,33 @@ internal object ConversationPrefsLogic {
         }
         if (key.isEmpty()) return false
         return entries.any { it.participantKey == key && it.isMutedAt(now) }
+    }
+
+    /**
+     * Folds the entries of a backup into [current]: an unknown participant key is added (as an
+     * orphan until [reconcile] finds its thread), a known one is merged with [mergeEntries] so
+     * neither side's pin, archive, mute or name is lost. Mutes that already ended are not restored.
+     * [RestoreOutcome.changed] counts the entries that were added or actually changed.
+     */
+    fun restore(current: List<PrefEntry>, restored: List<PrefEntry>, now: Long): RestoreOutcome {
+        val result = current.toMutableList()
+        var changed = 0
+        for (raw in restored) {
+            val entry = raw.copy(mutedUntilMillis = raw.mutedUntilMillis?.takeIf { it > now })
+            if (entry.participantKey.isEmpty() || entry.isEmpty) continue
+            val index = result.indexOfFirst { it.participantKey == entry.participantKey }
+            if (index < 0) {
+                result += entry.copy(threadId = -1, orphanedAtMillis = now)
+                changed++
+            } else {
+                val merged = mergeEntries(result[index], entry)
+                if (merged != result[index]) {
+                    result[index] = merged
+                    changed++
+                }
+            }
+        }
+        return RestoreOutcome(result, changed)
     }
 
     /** Two entries landed on one thread (e.g. a restored one and a local one): keep the union. */

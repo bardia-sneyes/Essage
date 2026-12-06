@@ -59,7 +59,7 @@ class RuleExtractor : Extractor {
         urls(body, t, out)
         tracking(t, out)
         accounts(t, out)
-        amounts(body, t, out)
+        amounts(body, sender, t, out)
         phones(t, out)
         dates(t, out)
 
@@ -150,12 +150,13 @@ class RuleExtractor : Extractor {
 
     // ------------------------------------------------------------------ amounts
 
-    private fun amounts(body: String, t: String, out: MutableList<Candidate>) {
+    private fun amounts(body: String, sender: String?, t: String, out: MutableList<Candidate>) {
+        val iranian = iranianContext(body, sender)
         for (m in AMOUNT_CUR_FIRST.findAll(t)) {
             val g = m.groups["c1"]!!
             val original = body.substring(g.range.first, g.range.last + 1)
             if (ambiguousWord(g.value, original, numberFirst = false)) continue
-            val cur = currencyCode(g.value, original)
+            val cur = currencyCode(g.value, original, iranian)
             val v = amountValue(m.groups["s1"]?.value, m.groups["n1"]!!.value, m.groups["m1"]?.value, cur) ?: continue
             out.add(Candidate(ExtractionType.Amount, m.range.first, m.range.last + 1, v))
         }
@@ -163,7 +164,7 @@ class RuleExtractor : Extractor {
             val g = m.groups["c2"]!!
             val original = body.substring(g.range.first, g.range.last + 1)
             if (ambiguousWord(g.value, original, numberFirst = true)) continue
-            val cur = currencyCode(g.value, original)
+            val cur = currencyCode(g.value, original, iranian)
             val v = amountValue(m.groups["s2"]?.value, m.groups["n2"]!!.value, m.groups["m2"]?.value, cur) ?: continue
             out.add(Candidate(ExtractionType.Amount, m.range.first, m.range.last + 1, v))
         }
@@ -184,7 +185,9 @@ class RuleExtractor : Extractor {
     }
 
     private fun amountValue(sign: String?, number: String, multiplier: String?, currency: String?): String? {
-        var n = parseNumber(number) ?: return null
+        // "1 250 000" read from its last group gives "000": that is never an amount.
+        if (number.startsWith("000")) return null
+        var n = parseNumber(number.replace(" ", "")) ?: return null
         if (multiplier != null) n = n.multiply(multiplierOf(multiplier))
         val s = if (sign == "-") "-" else ""
         val plain = n.stripTrailingZeros().toPlainString()
@@ -303,8 +306,10 @@ class RuleExtractor : Extractor {
         private val AMOUNT_CUR_FIRST = Regex(
             "(?<c1>$CURRENCY)\\s?(?<s1>[-+])?\\s?(?<n1>$NUM)(?![0-9])(?:\\s?(?<m1>${MULT})(?![\\p{L}]))?",
         )
+        /** "1 250 000": three-digit groups split by spaces (NBSP is a space once normalised); only before a currency. */
+        private const val NUM_SPACED = "\\d{1,3}(?: \\d{3})+(?:[.,]\\d{1,2})?(?![0-9])"
         private val AMOUNT_NUM_FIRST = Regex(
-            "(?<![0-9.,])(?<s2>[-+])?(?<n2>$NUM)(?:\\s?(?<m2>${MULT})(?![\\p{L}]))?\\s?(?<c2>$CURRENCY)",
+            "(?<![0-9.,])(?<s2>[-+])?(?<n2>$NUM_SPACED|$NUM)(?:\\s?(?<m2>${MULT})(?![\\p{L}]))?\\s?(?<c2>$CURRENCY)",
         )
         private val AMOUNT_KEYWORD = Regex(
             "(?<k>" + TextNormalizer.keywords(
@@ -337,10 +342,21 @@ class RuleExtractor : Extractor {
             return tld != tld.lowercase() && tld != tld.uppercase()
         }
 
-        /** Arabic spelling ريال (Arabic yeh) is a Gulf riyal; Persian ریال (Farsi yeh) is the Iranian rial. */
-        private fun currencyCode(raw: String, original: String): String {
+        /**
+         * Arabic spelling ريال (Arabic yeh) is a Gulf riyal; Persian ریال (Farsi yeh) is the Iranian rial.
+         * Persian writers often type the Arabic yeh from an Arabic keyboard layout, so it only means
+         * SAR when nothing says the message is Iranian ([iranianContext]).
+         */
+        private fun currencyCode(raw: String, original: String, iranian: Boolean): String {
             val code = currencyCode(raw)
-            return if (code == "IRR" && '\u064A' in original) "SAR" else code
+            return if (code == "IRR" && '\u064A' in original && !iranian) "SAR" else code
+        }
+
+        /** Letters only Persian has (پ چ ژ گ), or an Iranian +98 sender. */
+        private fun iranianContext(body: String, sender: String?): Boolean {
+            if (body.any { it == '\u067E' || it == '\u0686' || it == '\u0698' || it == '\u06AF' }) return true
+            val s = sender?.let { TextNormalizer.toAsciiDigits(it.trim()) } ?: return false
+            return s.startsWith("+98") || s.startsWith("0098")
         }
 
         private fun currencyCode(raw: String): String = when (val c = raw.trim().trimEnd('.')) {

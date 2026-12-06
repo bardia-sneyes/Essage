@@ -148,10 +148,21 @@ internal class WspReader(
         if (!r.hasMore()) return ""
         val mib = r.readCharset()
         var bytes = r.readRest()
-        if (bytes.isNotEmpty() && (bytes[0].toInt() and 0xFF) == QUOTE) bytes = bytes.copyOfRange(1, bytes.size)
+        if (hasQuotePrefix(bytes, mib)) bytes = bytes.copyOfRange(1, bytes.size)
         bytes = stripTerminator(bytes, mib)
         val cs = mib?.let { MibCharsets.forMib(it) }
         return if (cs == null) decodeText(bytes) else String(bytes, cs)
+    }
+
+    /**
+     * A leading 0x7F is the Quote octet only when the text really started with a high octet. In a
+     * single-byte or UTF-8 charset 0x7F (DEL) never begins text, so it is always a Quote; in 16/32-bit
+     * charsets it can be the high byte of a character (U+7Fxx), so it counts only when followed by an octet >= 0x80.
+     */
+    private fun hasQuotePrefix(bytes: ByteArray, mib: Int?): Boolean {
+        if (bytes.isEmpty() || (bytes[0].toInt() and 0xFF) != QUOTE) return false
+        val wide = mib != null && (MibCharsets.isWide(mib) || MibCharsets.isUtf32(mib))
+        return !wide || (bytes.size > 1 && (bytes[1].toInt() and 0xFF) >= 0x80)
     }
 
     /** Well-known-charset (Any-charset or Integer-value), tolerating a textual charset name. Null = any/unknown. */
@@ -221,9 +232,18 @@ internal class WspReader(
     }
 }
 
-/** Builder for WSP-encoded values. */
-internal class WspWriter {
-    private val out = ByteArrayOutputStream()
+/** Hands back its own buffer instead of a copy when the capacity it was given was exact. */
+private class ExactStream(capacity: Int) : ByteArrayOutputStream(capacity) {
+    @Synchronized
+    override fun toByteArray(): ByteArray = if (count == buf.size) buf else super.toByteArray()
+}
+
+/**
+ * Builder for WSP-encoded values. [initialCapacity] pre-sizes the buffer; when it equals the final
+ * size, [toByteArray] returns the buffer itself, so a large body is copied only once.
+ */
+internal class WspWriter(initialCapacity: Int = 32) {
+    private val out = ExactStream(initialCapacity)
 
     val size: Int get() = out.size()
 

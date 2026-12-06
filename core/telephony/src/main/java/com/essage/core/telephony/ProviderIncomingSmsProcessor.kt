@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Telephony.Sms
 import android.provider.Telephony.Threads
 import android.telephony.SmsMessage
@@ -39,7 +40,12 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
 
     private fun store(sms: JoinedSms, first: SmsMessage, subscriptionId: Int): IncomingSms? {
         val received = System.currentTimeMillis()
+        // Class 0 is shown at once by the app; it is still kept in the inbox.
+        val flash = first.messageClass == SmsMessage.MessageClass.CLASS_0
         return try {
+            if (SmsRules.isReplaceType(first.protocolIdentifier)) {
+                replaceEarlier(sms, first.protocolIdentifier, subscriptionId, received, flash)?.let { return it }
+            }
             val threadId = Threads.getOrCreateThreadId(context, sms.address)
             val values = ContentValues().apply {
                 put(SmsColumns.ADDRESS, sms.address)
@@ -63,11 +69,47 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
                 body = sms.body,
                 dateMillis = received,
                 subscriptionId = subscriptionId,
+                isFlash = flash,
             )
         } catch (e: RuntimeException) {
             Log.e(TAG, "Storing incoming SMS failed", e)
             null
         }
+    }
+
+    /**
+     * A replace-type message (TP-PID 0x41..0x47) takes the place of the latest earlier one from
+     * the same sender with the same PID. Null when there is none, so the caller inserts it.
+     */
+    private fun replaceEarlier(sms: JoinedSms, pid: Int, subscriptionId: Int, received: Long, flash: Boolean): IncomingSms? {
+        val resolver = context.contentResolver
+        val earlier = resolver.queryList(
+            uri = Sms.Inbox.CONTENT_URI,
+            projection = arrayOf(SmsColumns.ID, SmsColumns.THREAD_ID),
+            selection = "${SmsColumns.ADDRESS} = ? AND ${SmsColumns.PROTOCOL} = ? AND ${SmsColumns.TYPE} = ${SmsType.INBOX}",
+            selectionArgs = arrayOf(sms.address, pid.toString()),
+            sortOrder = "${SmsColumns.DATE} DESC LIMIT 1",
+        ) { it.long(SmsColumns.ID) to it.long(SmsColumns.THREAD_ID) }.firstOrNull() ?: return null
+        val (id, threadId) = earlier
+        val values = ContentValues().apply {
+            put(SmsColumns.BODY, sms.body)
+            put(SmsColumns.DATE, received)
+            put(SmsColumns.DATE_SENT, sms.timestampMillis)
+            put(SmsColumns.READ, 0)
+            put(SmsColumns.SEEN, 0)
+            put(SmsColumns.SUBSCRIPTION_ID, subscriptionId)
+        }
+        val updated = resolver.update(Uri.withAppendedPath(Sms.CONTENT_URI, id.toString()), values, null, null)
+        if (updated <= 0) return null
+        return IncomingSms(
+            messageId = id,
+            threadId = threadId,
+            address = sms.address,
+            body = sms.body,
+            dateMillis = received,
+            subscriptionId = subscriptionId,
+            isFlash = flash,
+        )
     }
 
     private fun subscriptionId(intent: Intent): Int =

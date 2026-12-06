@@ -39,8 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -146,7 +148,10 @@ fun LoadingBar(modifier: Modifier = Modifier, delayMillis: Long = PLACEHOLDER_DE
         .height(2.dp)
         // The sweep starts and ends outside the track: keep it inside, off the container's edge.
         .clip(RoundedCornerShape(50))
-        .semantics { contentDescription = loadingLabel }
+        .semantics {
+            contentDescription = loadingLabel
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        }
     val position = if (reduced) {
         remember { mutableFloatStateOf(0.5f) }
     } else {

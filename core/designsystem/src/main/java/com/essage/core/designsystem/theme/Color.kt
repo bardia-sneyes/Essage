@@ -25,7 +25,8 @@ object EssagePalette {
     // Dark-canvas text.
     val Snow = Color(0xFFF7F8F8)
     val Mist = Color(0xFF8A8F98)
-    val Smoke = Color(0xFF62666D)
+    // Quietest text on the dark canvas; 4.5:1 or better even on the lightest surface (Night700).
+    val Smoke = Color(0xFF82878F)
 
     // Light canvas.
     val Paper = Color(0xFFFBFBFC)
@@ -36,7 +37,8 @@ object EssagePalette {
     // Light-canvas text.
     val Ink = Color(0xFF0E0F11)
     val Slate = Color(0xFF62666D)
-    val Ash = Color(0xFF8A8F98)
+    // Quietest text on the light canvas; 4.5:1 or better even on the darkest surface (Paper200).
+    val Ash = Color(0xFF696D74)
 
     // Sheens: the primary fill in dark (white to soft gray) and in light (graphite to black).
     val SheenLight = Color(0xFFFFFFFF)

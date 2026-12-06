@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * [ConversationPrefs] kept in memory and written through to [DataDatabase]. The table is tiny
- * (one row per conversation the user touched), so every change rewrites it in one transaction.
+ * (one row per conversation the user touched); a change deletes and inserts only the rows that
+ * differ, in one transaction.
  */
 internal class SqlConversationPrefs(
     private val db: DataDatabase,
@@ -29,6 +30,9 @@ internal class SqlConversationPrefs(
 
     private val state = MutableStateFlow<List<PrefEntry>>(emptyList())
     private val writeLock = Mutex()
+
+    /** Row ids of each stored entry (equal entries have several); what the table holds right now. */
+    private val rowIds = HashMap<PrefEntry, ArrayList<Long>>()
 
     @Volatile private var loaded = false
 
@@ -120,15 +124,18 @@ internal class SqlConversationPrefs(
     }
 
     /**
-     * Adds entries from a backup. They are matched to threads by participant key on the next
-     * [reconcile]; until then they are orphans (kept for the grace period).
+     * Folds entries from a backup into the stored ones (see [ConversationPrefsLogic.restore]).
+     * New ones are matched to threads by participant key on the next [reconcile]; until then they
+     * are orphans (kept for the grace period). Returns how many entries were added or changed.
      */
-    internal suspend fun restore(restored: List<PrefEntry>) = modify { current ->
-        val now = clock()
-        current + restored
-            .filter { it.participantKey.isNotEmpty() && !it.isEmpty }
-            .filter { r -> current.none { it.participantKey == r.participantKey } }
-            .map { it.copy(threadId = -1, orphanedAtMillis = now) }
+    internal suspend fun restore(restored: List<PrefEntry>): Int {
+        var changed = 0
+        modify { current ->
+            val outcome = ConversationPrefsLogic.restore(current, restored, clock())
+            changed = outcome.changed
+            outcome.entries
+        }
+        return changed
     }
 
     private suspend fun modify(change: (List<PrefEntry>) -> List<PrefEntry>) {
@@ -148,38 +155,53 @@ internal class SqlConversationPrefs(
     private fun readAll(): List<PrefEntry> = db.readableDatabase.query(
         DataDatabase.Prefs.TABLE, null, null, null, null, null, DataDatabase.Prefs.ID,
     ).use { c ->
+        rowIds.clear()
         buildList {
             while (c.moveToNext()) {
-                add(
-                    PrefEntry(
-                        threadId = c.longOf(DataDatabase.Prefs.THREAD_ID),
-                        participantKey = c.stringOrNull(DataDatabase.Prefs.KEY).orEmpty(),
-                        pinnedAtMillis = c.longOrNull(DataDatabase.Prefs.PINNED_AT),
-                        archivedAtMillis = c.longOrNull(DataDatabase.Prefs.ARCHIVED_AT),
-                        mutedUntilMillis = c.longOrNull(DataDatabase.Prefs.MUTED_UNTIL),
-                        orphanedAtMillis = c.longOrNull(DataDatabase.Prefs.ORPHANED_AT),
-                        name = c.stringOrNull(DataDatabase.Prefs.NAME),
-                    ),
+                val entry = PrefEntry(
+                    threadId = c.longOf(DataDatabase.Prefs.THREAD_ID),
+                    participantKey = c.stringOrNull(DataDatabase.Prefs.KEY).orEmpty(),
+                    pinnedAtMillis = c.longOrNull(DataDatabase.Prefs.PINNED_AT),
+                    archivedAtMillis = c.longOrNull(DataDatabase.Prefs.ARCHIVED_AT),
+                    mutedUntilMillis = c.longOrNull(DataDatabase.Prefs.MUTED_UNTIL),
+                    orphanedAtMillis = c.longOrNull(DataDatabase.Prefs.ORPHANED_AT),
+                    name = c.stringOrNull(DataDatabase.Prefs.NAME),
                 )
+                rowIds.getOrPut(entry) { ArrayList(1) } += c.longOf(DataDatabase.Prefs.ID)
+                add(entry)
             }
         }
     }
 
+    /** Brings the table to [entries]: rows that no longer match are deleted, new ones inserted, the rest untouched. */
     private fun writeAll(entries: List<PrefEntry>) {
+        val wanted = entries.groupingBy { it }.eachCount()
+        val deletes = ArrayList<Pair<PrefEntry, Long>>()
+        for ((entry, ids) in rowIds) {
+            val surplus = ids.size - (wanted[entry] ?: 0)
+            if (surplus > 0) ids.takeLast(surplus).forEach { deletes += entry to it }
+        }
+        val inserts = ArrayList<Pair<PrefEntry, Long>>()
         db.writableDatabase.transaction {
-            delete(DataDatabase.Prefs.TABLE, null, null)
-            for (e in entries) {
-                val values = ContentValues().apply {
-                    put(DataDatabase.Prefs.THREAD_ID, e.threadId)
-                    put(DataDatabase.Prefs.KEY, e.participantKey)
-                    putOrNull(DataDatabase.Prefs.PINNED_AT, e.pinnedAtMillis)
-                    putOrNull(DataDatabase.Prefs.ARCHIVED_AT, e.archivedAtMillis)
-                    putOrNull(DataDatabase.Prefs.MUTED_UNTIL, e.mutedUntilMillis)
-                    putOrNull(DataDatabase.Prefs.ORPHANED_AT, e.orphanedAtMillis)
-                    if (e.name == null) putNull(DataDatabase.Prefs.NAME) else put(DataDatabase.Prefs.NAME, e.name)
+            for ((_, id) in deletes) delete(DataDatabase.Prefs.TABLE, "${DataDatabase.Prefs.ID} = ?", arrayOf(id.toString()))
+            for ((entry, count) in wanted) {
+                repeat(count - (rowIds[entry]?.size ?: 0)) {
+                    val values = ContentValues().apply {
+                        put(DataDatabase.Prefs.THREAD_ID, entry.threadId)
+                        put(DataDatabase.Prefs.KEY, entry.participantKey)
+                        putOrNull(DataDatabase.Prefs.PINNED_AT, entry.pinnedAtMillis)
+                        putOrNull(DataDatabase.Prefs.ARCHIVED_AT, entry.archivedAtMillis)
+                        putOrNull(DataDatabase.Prefs.MUTED_UNTIL, entry.mutedUntilMillis)
+                        putOrNull(DataDatabase.Prefs.ORPHANED_AT, entry.orphanedAtMillis)
+                        if (entry.name == null) putNull(DataDatabase.Prefs.NAME) else put(DataDatabase.Prefs.NAME, entry.name)
+                    }
+                    inserts += entry to insertOrThrow(DataDatabase.Prefs.TABLE, null, values)
                 }
-                insertOrThrow(DataDatabase.Prefs.TABLE, null, values)
             }
         }
+        // Only now that the transaction committed does the bookkeeping follow.
+        for ((entry, id) in deletes) rowIds[entry]?.remove(id)
+        rowIds.values.removeAll { it.isEmpty() }
+        for ((entry, id) in inserts) rowIds.getOrPut(entry) { ArrayList(1) } += id
     }
 }

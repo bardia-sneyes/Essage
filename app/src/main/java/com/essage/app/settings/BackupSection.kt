@@ -9,10 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
+import com.essage.app.backup.createAnalysisAnnotator
+import com.essage.app.essageApp
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.LoadingBar
@@ -21,7 +24,10 @@ import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import java.time.LocalDate
 
-/** Export to / import from a JSON file the user picks; progress and outcome inline. */
+/**
+ * Export to / import from a JSON file the user picks; progress and outcome inline. "Export for
+ * analysis" writes the same file plus what the app makes of each message and thread.
+ */
 @Composable
 internal fun BackupSection(
     controller: BackupController,
@@ -29,8 +35,12 @@ internal fun BackupSection(
     onIncludeMediaChange: (Boolean) -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
+    val app = LocalContext.current.essageApp
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         if (uri != null) controller.export(uri, includeMedia)
+    }
+    val analysisLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
+        if (uri != null) controller.exportForAnalysis(uri) { createAnalysisAnnotator(app) }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.import(uri)
@@ -42,6 +52,10 @@ internal fun BackupSection(
         onExport = {
             controller.dismiss()
             exportLauncher.launch(BackupMessages.fileName(LocalDate.now()))
+        },
+        onExportAnalysis = {
+            controller.dismiss()
+            analysisLauncher.launch(BackupMessages.analysisFileName(LocalDate.now()))
         },
         onImport = {
             controller.dismiss()
@@ -63,6 +77,7 @@ internal fun BackupSectionContent(
     onImport: () -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
+    onExportAnalysis: () -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
@@ -94,6 +109,22 @@ internal fun BackupSectionContent(
                 onClick = onImport,
             )
         }
+        Text(
+            stringResource(R.string.set_backup_warning),
+            style = EssageTheme.typography.label,
+            color = colors.contentMuted,
+        )
+        EssageButton(
+            text = stringResource(R.string.set_backup_analysis_export),
+            style = EssageButtonStyle.Outline,
+            enabled = !busy,
+            onClick = onExportAnalysis,
+        )
+        Text(
+            stringResource(R.string.set_backup_analysis_detail),
+            style = EssageTheme.typography.label,
+            color = colors.contentMuted,
+        )
         when (val current = state) {
             BackupState.Idle -> Unit
             is BackupState.Running -> {
@@ -115,15 +146,27 @@ internal fun BackupSectionContent(
             }
             is BackupState.Finished -> Outcome(text = current.message, failed = false, onDismiss = onDismiss)
             is BackupState.Failed -> Outcome(text = current.message, failed = true, onDismiss = onDismiss)
+            is BackupState.Cancelled -> Outcome(text = current.message, failed = false, cancelled = true, onDismiss = onDismiss)
         }
     }
 }
 
 @Composable
-private fun Outcome(text: String, failed: Boolean, onDismiss: () -> Unit) {
+private fun Outcome(text: String, failed: Boolean, onDismiss: () -> Unit, cancelled: Boolean = false) {
     val spacing = EssageTheme.spacing
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-        Tag(text = stringResource(if (failed) R.string.set_backup_failed_tag else R.string.set_backup_done), accent = !failed, danger = failed)
+        // A stop is neither success nor failure: a plain tag, no accent, no danger colour.
+        Tag(
+            text = stringResource(
+                when {
+                    cancelled -> R.string.set_backup_cancelled
+                    failed -> R.string.set_backup_failed_tag
+                    else -> R.string.set_backup_done
+                },
+            ),
+            accent = !failed && !cancelled,
+            danger = failed,
+        )
         Text(
             text = text,
             style = EssageTheme.typography.body,

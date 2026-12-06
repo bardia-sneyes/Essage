@@ -129,6 +129,9 @@ internal object MmsAddrColumns {
 
     const val CHARSET = "charset"
 
+    /** Id of the message the address belongs to, in the table of all addresses. */
+    const val MESSAGE_ID = "msg_id"
+
     /** Placeholder the framework stores as the "from" of our own outgoing MMS. */
     const val INSERT_ADDRESS_TOKEN = "insert-address-token"
 }
@@ -158,6 +161,9 @@ internal object ProviderUris {
     const val SMS = "content://sms"
     const val MMS = "content://mms"
     const val MMS_PART = "content://mms/part"
+
+    /** The address table of all messages; filter on [MmsAddrColumns.MESSAGE_ID]. */
+    const val MMS_ADDR = "content://mms/addr"
 
     fun mmsAddr(messageId: Long) = "content://mms/$messageId/addr"
 

@@ -6,6 +6,8 @@ import com.essage.app.inbox.InboxLists
 import com.essage.app.settings.OldMessagesAutoDelete
 import com.essage.app.settings.SpamAutoDelete
 import com.essage.core.data.StarredMessage
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,6 +21,32 @@ object MessageCleanup {
 
     /** How long the spam sweep waits for the inbox to be read for real (a big inbox takes a while). */
     private const val INBOX_WAIT_MILLIS = 60_000L
+
+    /** Spam threads deleted per provider call, so one sweep is many short deletes rather than one long one. */
+    private const val SPAM_BATCH = 40
+
+    /** Old-message sweeps go year by year from here (before this nothing is expected, the last step catches the rest). */
+    private const val FIRST_CUTOFF_MILLIS = 1_167_609_600_000L // 2007-01-01
+    private const val CUTOFF_STEP_MILLIS = 365L * 24 * 60 * 60 * 1000
+
+    /**
+     * The cutoffs to delete "before", oldest first, ending at [cutoffMillis]: each deletes one more
+     * year of messages than the one before. Pure.
+     */
+    fun cutoffSteps(
+        cutoffMillis: Long,
+        firstMillis: Long = FIRST_CUTOFF_MILLIS,
+        stepMillis: Long = CUTOFF_STEP_MILLIS,
+    ): List<Long> {
+        val steps = ArrayList<Long>()
+        var next = firstMillis + stepMillis
+        while (next < cutoffMillis) {
+            steps += next
+            next += stepMillis
+        }
+        steps += cutoffMillis
+        return steps
+    }
 
     /** Threads the inbox files under spam, unless pinned. Pure. */
     fun spamThreads(lists: InboxLists): List<Long> =
@@ -36,18 +64,31 @@ object MessageCleanup {
         return sms.map { it.messageId } to mms.map { it.messageId }
     }
 
-    /** Deletes messages older than "Delete old messages" allows; returns how many went. */
-    suspend fun deleteOld(app: EssageApp, now: Long = System.currentTimeMillis()): Int {
+    /**
+     * Deletes messages older than "Delete old messages" allows, a year at a time (oldest first);
+     * returns how many went. [onProgress] gets (steps done, steps in all) after each batch.
+     */
+    suspend fun deleteOld(
+        app: EssageApp,
+        now: Long = System.currentTimeMillis(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int {
         val setting = app.settings.current.oldMessagesAutoDelete
         if (setting == OldMessagesAutoDelete.Off) return 0
         val pinned = app.data.conversations.pinnedThreadIds().first()
         val (sms, mms) = starredIds(app.data.starred.changes().first())
-        val deleted = app.telephony.repository.deleteBefore(
-            beforeMillis = now - setting.millis,
-            keepThreads = pinned,
-            keepSms = sms,
-            keepMms = mms,
-        )
+        val steps = cutoffSteps(now - setting.millis)
+        var deleted = 0
+        steps.forEachIndexed { i, cutoff ->
+            currentCoroutineContext().ensureActive()
+            deleted += app.telephony.repository.deleteBefore(
+                beforeMillis = cutoff,
+                keepThreads = pinned,
+                keepSms = sms,
+                keepMms = mms,
+            )
+            onProgress(i + 1, steps.size)
+        }
         if (deleted > 0) Log.i(TAG, "Deleted $deleted old messages")
         return deleted
     }
@@ -56,7 +97,11 @@ object MessageCleanup {
      * Deletes spam older than "Delete spam" allows, once the inbox has been read live: a saved
      * or latest-message-only guess never counts, since the deletion cannot be undone.
      */
-    suspend fun deleteSpam(app: EssageApp, now: Long = System.currentTimeMillis()): Int {
+    suspend fun deleteSpam(
+        app: EssageApp,
+        now: Long = System.currentTimeMillis(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int {
         val setting = app.settings.current.spamAutoDelete
         if (setting == SpamAutoDelete.Off || !app.canReadMessages()) return 0
         val settled = withTimeoutOrNull(INBOX_WAIT_MILLIS) {
@@ -68,12 +113,20 @@ object MessageCleanup {
         val latest = app.inbox.lists.value?.takeIf { it.settled } ?: return 0
         val threads = confirmedSpam(settled, latest)
         if (threads.isEmpty()) return 0
-        val deleted = app.telephony.repository.deleteBefore(
-            beforeMillis = now - setting.millis,
-            onlyThreads = threads,
-            keepSms = sms,
-            keepMms = mms,
-        )
+        // A batch of threads at a time: a long delete holds the provider and cannot be stopped half way.
+        var deleted = 0
+        var done = 0
+        threads.chunked(SPAM_BATCH).forEach { batch ->
+            currentCoroutineContext().ensureActive()
+            deleted += app.telephony.repository.deleteBefore(
+                beforeMillis = now - setting.millis,
+                onlyThreads = batch,
+                keepSms = sms,
+                keepMms = mms,
+            )
+            done += batch.size
+            onProgress(done, threads.size)
+        }
         if (deleted > 0) Log.i(TAG, "Deleted $deleted spam messages")
         return deleted
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -182,9 +183,10 @@ private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
 }
 
 /**
- * A round 44dp hit target holding one [Glyph]: the icon button of the system. Sits on a glass
- * disc; [accent] fills it with the brand gradient and a glow; [bordered] false leaves it bare,
- * for glyphs inside another surface. Pressing sinks it on a spring.
+ * A round 44dp button holding one [Glyph]: the icon button of the system. Its hit target is at
+ * least 48dp, whatever [size]. Sits on a glass disc; [accent] fills it with the brand gradient and
+ * a glow; [bordered] false leaves it bare, for glyphs inside another surface. Pressing sinks it on
+ * a spring.
  */
 @Composable
 fun GlyphButton(
@@ -215,16 +217,9 @@ fun GlyphButton(
         bordered -> Modifier.glass(CircleShape, colors)
         else -> Modifier
     }
+    // The click area is outermost and at least the 48dp touch minimum; the visible disc stays [size].
     Box(
         modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                val s = 1f - (1f - 0.92f) * press
-                scaleX = s
-                scaleY = s
-                alpha = if (enabled) 1f else 0.4f
-            }
-            .then(face)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -234,7 +229,16 @@ fun GlyphButton(
                 haptics.press()
                 onClick()
             }
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .minimumInteractiveComponentSize()
+            .size(size)
+            .graphicsLayer {
+                val s = 1f - (1f - 0.92f) * press
+                scaleX = s
+                scaleY = s
+                alpha = if (enabled) 1f else 0.4f
+            }
+            .then(face),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(type = type, color = if (accent) colors.onAccent else colors.content, size = 22.dp)

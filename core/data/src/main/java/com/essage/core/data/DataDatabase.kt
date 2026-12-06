@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 
 internal const val TAG = "EssageData"
 
@@ -15,7 +16,14 @@ internal const val TAG = "EssageData"
  * Versions: 1 first release; 2 adds the spam words, spam numbers and "not spam" tables, with the
  * words then seeded with curated defaults; 3 adds the per-sender one-time-code rules; 4 adds composer
  * drafts and starred messages; 5 adds a name per conversation (group names); 6 drops the curated
- * default spam words (the list now holds only the user's own).
+ * default spam words (the list now holds only the user's own); 7 rewrites stored participant,
+ * block and one-time-code keys that contain Persian or Arabic-Indic digits to the ASCII form
+ * [ParticipantKey] now produces.
+ *
+ * Every change so far only adds tables or columns, or rewrites values, so the schema stays readable
+ * by older code. That is why [onDowngrade] keeps the data instead of wiping it (see there). A change
+ * that older code could not read must not rely on that: it would have to migrate in a way both
+ * versions understand, or this policy has to change in the same commit.
  */
 internal class DataDatabase(context: Context) :
     SQLiteOpenHelper(context, NAME, null, VERSION) {
@@ -69,13 +77,59 @@ internal class DataDatabase(context: Context) :
         createMessageTables(db)
     }
 
+    /**
+     * An older app version was installed over a newer one. The default would throw and leave the
+     * app unable to open its database; wiping would destroy drafts, mutes, the block list,
+     * scheduled messages and spam lists to save nothing, since the schema only ever grew. So this
+     * keeps everything: the file's version becomes [newVersion] and the older code ignores the
+     * tables and columns it does not know. Upgrading again later re-runs the steps after
+     * [newVersion], which are all safe to repeat.
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        Log.w(TAG, "Database downgrade $oldVersion -> $newVersion: keeping the data as it is")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createSpamTables(db)
         if (oldVersion < 3) createOtpRuleTable(db)
         if (oldVersion < 4) createMessageTables(db)
         if (oldVersion < 5 && !hasColumn(db, Prefs.TABLE, Prefs.NAME)) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
         if (oldVersion < 6) db.delete(SpamWords.TABLE, "${SpamWords.IS_DEFAULT} = 1", null)
+        if (oldVersion < 7) rewriteNonAsciiKeys(db)
     }
+
+    /**
+     * Version 7: [ParticipantKey] used to treat a number typed with Persian digits as a sender id
+     * and keep those digits in its key, so such keys (a muted or pinned conversation, a draft, a
+     * rule) stopped matching the ASCII key of the same number. This gives the stored ones the key
+     * they would get today. Keys that are already ASCII are not touched, and running it again
+     * changes nothing.
+     */
+    private fun rewriteNonAsciiKeys(db: SQLiteDatabase) {
+        // Comma-joined keys of a conversation, in tables where several rows may share one.
+        rewriteKeys(db, Prefs.TABLE, Prefs.KEY, unique = false) { ParticipantKey.of(it.split(',')) }
+        rewriteKeys(db, Drafts.TABLE, Drafts.KEY, unique = false) { ParticipantKey.of(it.split(',')) }
+        // Single-address keys that are a primary key: a clash means the ASCII entry already exists.
+        rewriteKeys(db, Blocked.TABLE, Blocked.KEY, unique = true) { ParticipantKey.normalize(it) }
+        rewriteKeys(db, OtpRules.TABLE, OtpRules.KEY, unique = true) { ParticipantKey.normalize(it) }
+    }
+
+    private fun rewriteKeys(db: SQLiteDatabase, table: String, column: String, unique: Boolean, rekey: (String) -> String) {
+        val stale = db.query(true, table, arrayOf(column), null, null, null, null, null, null).use { c ->
+            buildList { while (c.moveToNext()) c.getString(0)?.takeIf(::hasNonAsciiDigit)?.let(::add) }
+        }
+        for (old in stale) {
+            val fixed = rekey(old)
+            if (fixed == old) continue
+            val args = arrayOf(old)
+            val values = ContentValues().apply { put(column, fixed) }
+            db.updateWithOnConflict(table, values, "$column = ?", args, SQLiteDatabase.CONFLICT_IGNORE)
+            // Unique tables skipped the row when the ASCII key was taken; that entry wins.
+            if (unique) db.delete(table, "$column = ?", args)
+        }
+    }
+
+    private fun hasNonAsciiDigit(key: String): Boolean = key.any { it !in '0'..'9' && Character.isDigit(it) }
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
         db.rawQuery("PRAGMA table_info($table)", null).use { c ->
@@ -87,7 +141,7 @@ internal class DataDatabase(context: Context) :
     private fun createOtpRuleTable(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE ${OtpRules.TABLE} (
+            CREATE TABLE IF NOT EXISTS ${OtpRules.TABLE} (
                 ${OtpRules.KEY} TEXT PRIMARY KEY NOT NULL,
                 ${OtpRules.KIND} INTEGER NOT NULL,
                 ${OtpRules.POSITION} INTEGER NOT NULL,
@@ -134,7 +188,7 @@ internal class DataDatabase(context: Context) :
     private fun createSpamTables(db: SQLiteDatabase) {
         db.execSQL(
             """
-            CREATE TABLE ${SpamWords.TABLE} (
+            CREATE TABLE IF NOT EXISTS ${SpamWords.TABLE} (
                 ${SpamWords.KEY} TEXT PRIMARY KEY NOT NULL,
                 ${SpamWords.PHRASE} TEXT NOT NULL,
                 ${SpamWords.IS_DEFAULT} INTEGER NOT NULL,
@@ -144,7 +198,7 @@ internal class DataDatabase(context: Context) :
         )
         db.execSQL(
             """
-            CREATE TABLE ${SpamSenders.TABLE} (
+            CREATE TABLE IF NOT EXISTS ${SpamSenders.TABLE} (
                 ${SpamSenders.KEY} TEXT PRIMARY KEY NOT NULL,
                 ${SpamSenders.PATTERN} TEXT NOT NULL,
                 ${SpamSenders.IS_PREFIX} INTEGER NOT NULL,
@@ -154,7 +208,7 @@ internal class DataDatabase(context: Context) :
         )
         db.execSQL(
             """
-            CREATE TABLE ${SpamAllowed.TABLE} (
+            CREATE TABLE IF NOT EXISTS ${SpamAllowed.TABLE} (
                 ${SpamAllowed.KEY} TEXT PRIMARY KEY NOT NULL,
                 ${SpamAllowed.ADDRESS} TEXT NOT NULL,
                 ${SpamAllowed.CREATED_AT} INTEGER NOT NULL
@@ -254,7 +308,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 6
+        const val VERSION = 7
     }
 }
 

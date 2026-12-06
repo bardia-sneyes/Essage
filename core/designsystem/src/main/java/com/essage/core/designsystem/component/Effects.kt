@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ShaderBrush
@@ -34,6 +35,11 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageColors
@@ -61,28 +67,95 @@ fun Modifier.glow(
     offsetY: Dp = 0.dp,
     alpha: Float = 1f,
     spread: Dp = 0.dp,
-): Modifier = drawWithCache {
-    val blur = radius.toPx()
-    val grow = spread.toPx()
-    val grownSize = Size(size.width + grow * 2, size.height + grow * 2)
-    val outline = shape.createOutline(grownSize, layoutDirection, this)
-    val paint = Paint().apply {
-        if (brush != null) {
-            brush.applyTo(grownSize, this, alpha)
-        } else {
-            this.color = color.copy(alpha = color.alpha * alpha)
-        }
-        asFrameworkPaint().apply {
-            isAntiAlias = true
-            if (blur > 0f) maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
-        }
+): Modifier = this then GlowElement(shape, radius, color, brush, offsetY, spread, alpha, null)
+
+/**
+ * [glow] whose [alpha] is read in the draw phase: pass a lambda that reads animated state (a
+ * press, a fade) and the animation redraws the glow without recomposing, or rebuilding its blur.
+ */
+fun Modifier.glow(
+    shape: Shape,
+    radius: Dp,
+    color: Color = Color.Black,
+    brush: Brush? = null,
+    offsetY: Dp = 0.dp,
+    spread: Dp = 0.dp,
+    alpha: () -> Float,
+): Modifier = this then GlowElement(shape, radius, color, brush, offsetY, spread, 1f, alpha)
+
+/**
+ * The node behind [glow]. A node element compares by its parameters, so recomposing with equal
+ * ones (the brand brush is rebuilt on every access, but equal by value) keeps the paint, blur
+ * and outline instead of building them again; only a changed size, density or parameter does.
+ */
+private data class GlowElement(
+    val shape: Shape,
+    val radius: Dp,
+    val color: Color,
+    val brush: Brush?,
+    val offsetY: Dp,
+    val spread: Dp,
+    val alpha: Float,
+    val alphaProvider: (() -> Float)?,
+) : ModifierNodeElement<GlowNode>() {
+    override fun create() = GlowNode(this)
+
+    override fun update(node: GlowNode) = node.update(this)
+}
+
+private class GlowNode(private var spec: GlowElement) : Modifier.Node(), DrawModifierNode {
+    private var paint: Paint? = null
+    private var baseAlpha = 1f
+    private var outline: Outline? = null
+    private var builtSize = Size.Unspecified
+    private var builtDirection: LayoutDirection? = null
+    private var builtDensity = 0f
+    private var grow = 0f
+    private var dy = 0f
+
+    fun update(next: GlowElement) {
+        if (next == spec) return
+        // A new alpha alone (a fading glow) redraws; only a different look rebuilds the paint.
+        if (next.copy(alpha = spec.alpha, alphaProvider = spec.alphaProvider) != spec) paint = null
+        spec = next
+        invalidateDraw()
     }
-    val dy = offsetY.toPx()
-    onDrawBehind {
-        if (alpha <= 0f) return@onDrawBehind
-        translate(-grow, dy - grow) {
-            drawIntoCanvas { it.drawOutline(outline, paint) }
+
+    override fun ContentDrawScope.draw() {
+        val a = (spec.alphaProvider?.invoke() ?: spec.alpha).coerceIn(0f, 1f)
+        if (a > 0f) {
+            if (paint == null || size != builtSize || layoutDirection != builtDirection || density != builtDensity) {
+                build()
+            }
+            val p = paint ?: return
+            p.alpha = baseAlpha * a
+            translate(-grow, dy - grow) {
+                drawIntoCanvas { it.drawOutline(outline ?: return@drawIntoCanvas, p) }
+            }
         }
+        drawContent()
+    }
+
+    private fun ContentDrawScope.build() {
+        val blur = spec.radius.toPx()
+        grow = spec.spread.toPx()
+        dy = spec.offsetY.toPx()
+        val grownSize = Size(size.width + grow * 2, size.height + grow * 2)
+        outline = spec.shape.createOutline(grownSize, layoutDirection, this)
+        val built = Paint().apply {
+            val brush = spec.brush
+            if (brush != null) brush.applyTo(grownSize, this, 1f) else color = spec.color
+            asFrameworkPaint().apply {
+                isAntiAlias = true
+                if (blur > 0f) maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+        // The colors' own alpha stays; the glow's alpha scales it at draw time.
+        baseAlpha = built.alpha
+        paint = built
+        builtSize = size
+        builtDirection = layoutDirection
+        builtDensity = density
     }
 }
 

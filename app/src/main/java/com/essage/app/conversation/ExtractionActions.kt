@@ -4,6 +4,7 @@ import com.essage.app.R
 import com.essage.app.util.AppText
 import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.ExtractionType
+import com.essage.core.otp.OtpDetector
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -110,7 +111,8 @@ object ExtractionActions {
             ExtractionType.DateTime -> {
                 // "tomorrow" and year-less dates mean what they meant when the message was sent.
                 val guess = DateTimeGuess.parse(extraction.value, sentAt ?: now, dayFirst)
-                if (guess == null || isStamp(extraction, guess, sentAt) || isPast(guess, now)) {
+                // "today" or "next week" alone is no plan: a time or a date has to be written.
+                if (guess == null || !DateTimeGuess.namesTimeOrDate(extraction.value) || isStamp(extraction, guess, sentAt) || isPast(guess, now)) {
                     emptyList()
                 } else {
                     listOf(
@@ -119,7 +121,7 @@ object ExtractionActions {
                             beginMillis = beginMillis(guess, zone),
                             allDay = guess.allDay,
                             title = eventTitle(body, sender),
-                            description = body,
+                            description = eventDescription(body),
                         ),
                     )
                 }
@@ -145,6 +147,28 @@ object ExtractionActions {
         val title = if (line.length > 60) line.take(59).trimEnd() + "…" else line
         return title.ifEmpty { sender.orEmpty() }
     }
+
+    /** How much of the message an event description keeps. */
+    const val MAX_DESCRIPTION = 140
+
+    /**
+     * What goes into a calendar event's notes: the start of the message, not all of it. Calendars
+     * sync to other accounts and are often shared, so a one-time code ([OtpDetector]) and long digit
+     * runs (card, account and tracking numbers) are hidden first.
+     */
+    fun eventDescription(body: String): String {
+        val masked = StringBuilder(body)
+        OtpDetector.detect(body)?.let { masked.replace(it.start, it.end, HIDDEN) }
+        val text = LONG_DIGITS.replace(masked, HIDDEN).trim().replace(WHITESPACE, " ")
+        if (text.length <= MAX_DESCRIPTION) return text
+        // Never end on half an emoji.
+        val cut = text.take(MAX_DESCRIPTION).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
+        return cut.trimEnd() + "…"
+    }
+
+    private const val HIDDEN = "•••"
+    private val LONG_DIGITS = Regex("[0-9\\u06F0-\\u06F9\\u0660-\\u0669]{6,}")
+    private val WHITESPACE = Regex("\\s+")
 
     /** Worth a Copy chip: six characters at most, letters and digits only (no 100,000 or 828-800). */
     fun copyable(text: String): Boolean = text.length <= MAX_COPY && text.all { it.isLetterOrDigit() }

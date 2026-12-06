@@ -1,5 +1,6 @@
 package com.essage.core.data
 
+import com.essage.core.intelligence.TextNormalizer
 import java.util.Locale
 
 /**
@@ -17,9 +18,13 @@ object ParticipantKey {
      */
     const val SIGNIFICANT_DIGITS = 10
 
-    /** Normalized form of one address; empty for a blank address. */
+    /**
+     * Normalized form of one address; empty for a blank address. Persian and Arabic-Indic digits
+     * count as their ASCII twins, so a number typed on a Persian keyboard gets the same key as the
+     * one telephony stores.
+     */
     fun normalize(address: String): String {
-        val trimmed = address.trim()
+        val trimmed = TextNormalizer.toAsciiDigits(address).trim()
         if (trimmed.isEmpty()) return ""
         if (!isPhoneNumber(trimmed)) {
             // Sender ids ("BANK-ALERT") and e-mail addresses: case and spacing do not matter.
@@ -41,11 +46,11 @@ object ParticipantKey {
     /**
      * True for something that looks like a dialable number: digits plus the usual separators
      * (`+ - . ( ) space`), and at least one digit. Sender ids such as "BANK-ALERT" or "1-800-FLOWERS",
-     * and e-mail addresses, are not.
+     * and e-mail addresses, are not. Persian and Arabic-Indic digits count as digits.
      */
     fun isPhoneNumber(address: String): Boolean {
         var digits = 0
-        for (c in address.trim()) {
+        for (c in TextNormalizer.toAsciiDigits(address).trim()) {
             when {
                 c in '0'..'9' -> digits++
                 c == '+' || c == '-' || c == '.' || c == '(' || c == ')' || c == ' ' -> Unit
@@ -53,5 +58,35 @@ object ParticipantKey {
             }
         }
         return digits > 0
+    }
+
+    /**
+     * The digits an explicit international number carries before its last [SIGNIFICANT_DIGITS]:
+     * the country code of "+1 555 010 0199" is "1", of "0044 20 7946 0000" "44". Empty when
+     * [address] has no international marker (`+` or `00`), is not a phone number, or is short.
+     * The country code is not looked up, so a trunk zero ("+44 (0)...") may trail it.
+     */
+    internal fun countryPrefix(address: String): String {
+        val text = TextNormalizer.toAsciiDigits(address).trim()
+        if (!isPhoneNumber(text)) return ""
+        val digits = text.filter { it in '0'..'9' }
+        val international = when {
+            text.startsWith("+") -> digits
+            text.startsWith("00") -> digits.drop(2)
+            else -> return ""
+        }
+        return if (international.length > SIGNIFICANT_DIGITS) international.dropLast(SIGNIFICANT_DIGITS) else ""
+    }
+
+    /**
+     * True unless both addresses carry an explicit country code and the two differ, so "+1 555 010
+     * 0199" and "+44 555 010 0199" (the same last 10 digits) are different people. The codes are
+     * compared as prefixes of each other, which keeps "+44 (0)..." equal to "+44 ...": when in
+     * doubt the numbers count as the same, because the caller uses this to decide a block applies.
+     */
+    internal fun sameCountry(a: String, b: String): Boolean {
+        val x = countryPrefix(a)
+        val y = countryPrefix(b)
+        return x.isEmpty() || y.isEmpty() || x.startsWith(y) || y.startsWith(x)
     }
 }

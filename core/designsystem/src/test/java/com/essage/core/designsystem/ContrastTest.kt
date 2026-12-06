@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Every text/background pairing the components use must pass WCAG AA (4.5:1). */
+/** Every text/background pairing the components use, the subtle text level too, must pass WCAG AA (4.5:1). */
 class ContrastTest {
 
     @Test
@@ -36,6 +36,11 @@ class ContrastTest {
             "onAccent on brandMid" to (c.onAccent to c.brandMid),
             "onAccent on brandEnd" to (c.onAccent to c.brandEnd),
             "contentMuted on surfaceRaised" to (c.contentMuted to c.surfaceRaised),
+            // The quietest text level sits on the same surfaces, incoming bubbles included.
+            "contentSubtle on background" to (c.contentSubtle to c.background),
+            "contentSubtle on surface" to (c.contentSubtle to c.surface),
+            "contentSubtle on surfaceRaised" to (c.contentSubtle to c.surfaceRaised),
+            "contentSubtle on incoming" to (c.contentSubtle to c.incoming),
         )
         pairs.forEach { (name, pair) ->
             val ratio = contrast(pair.first, pair.second)

@@ -14,16 +14,26 @@ import android.util.Log
 internal object StuckOutbox {
     private const val STALE_MILLIS = 10 * 60 * 1000L
 
+    /** The provider's standard `error_code` column (Telephony.TextBasedSmsColumns.ERROR_CODE). */
+    const val ERROR_CODE_COLUMN = "error_code"
+
+    /**
+     * Marks an SMS the sweep failed, as opposed to one the radio reported as failed: a genuine
+     * "sent" result that turns up late may still correct it (see [SmsStatusWriter.markSendResult]).
+     */
+    const val SWEEP_ERROR_CODE = 0x5EE9
+
     fun sweep(context: Context) {
         val cutoff = System.currentTimeMillis() - STALE_MILLIS
         val resolver = context.contentResolver
         try {
-            val sms = resolver.update(
-                Sms.CONTENT_URI,
-                ContentValues().apply { put(SmsColumns.TYPE, SmsType.FAILED) },
-                "${SmsColumns.TYPE} IN (${SmsType.OUTBOX}, ${SmsType.QUEUED}) AND ${SmsColumns.DATE} < ?",
-                arrayOf(cutoff.toString()),
-            )
+            val where = "${SmsColumns.TYPE} IN (${SmsType.OUTBOX}, ${SmsType.QUEUED}) AND ${SmsColumns.DATE} < ?"
+            val args = arrayOf(cutoff.toString())
+            val failed = ContentValues().apply {
+                put(SmsColumns.TYPE, SmsType.FAILED)
+                put(ERROR_CODE_COLUMN, SWEEP_ERROR_CODE)
+            }
+            val sms = resolver.update(Sms.CONTENT_URI, failed, where, args)
             val mms = resolver.update(
                 Mms.CONTENT_URI,
                 ContentValues().apply { put(MmsColumns.MESSAGE_BOX, MmsBox.FAILED) },

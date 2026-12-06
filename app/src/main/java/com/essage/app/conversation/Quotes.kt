@@ -50,11 +50,18 @@ object Quotes {
 
     /** Whether [quote] was taken from [body] (whitespace and a cut-off ending forgiven). */
     fun quotes(quote: String, body: String): Boolean {
-        val wanted = normalize(quote.trimEnd(ELLIPSIS, '.'))
-        if (wanted.length < 2) return false
-        val own = normalize(parse(body)?.reply ?: body)
-        return own.startsWith(wanted)
+        val wanted = wanted(quote) ?: return false
+        return comparable(body).startsWith(wanted)
     }
+
+    /**
+     * [quote] as [quotes] compares it, or null when it is too short to point at anything. Work out
+     * once per quote, then test many messages with [comparable] and `startsWith`.
+     */
+    fun wanted(quote: String): String? = normalize(quote.trimEnd(ELLIPSIS, '.')).takeIf { it.length >= 2 }
+
+    /** [body] as [quotes] compares it: its own quote line left out, whitespace and case folded. */
+    fun comparable(body: String): String = normalize(parse(body)?.reply ?: body)
 
     private fun normalize(text: String): String = text.trim().replace(WHITESPACE, " ").lowercase()
 

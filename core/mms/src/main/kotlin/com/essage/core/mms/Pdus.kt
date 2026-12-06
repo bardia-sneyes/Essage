@@ -80,6 +80,8 @@ data class RetrieveConf(
     val contentType: String,
     val retrieveStatus: Int?,
     val parts: List<MmsPart>,
+    /** True when the body was damaged (truncated, bad lengths, unreadable part) and [parts] holds only what survived. */
+    val partial: Boolean = false,
 ) : Pdu
 
 /**

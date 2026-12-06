@@ -47,17 +47,28 @@ internal class SqlDrafts(
                 val before = current()
                 val after = change(before)
                 if (after != before) {
-                    write(after)
+                    write(before, after)
                     state.value = after
                 }
             }
         }
     }
 
-    private fun write(drafts: List<Draft>) {
+    /** Applies only the rows that differ between [before] and [after], in one transaction. */
+    private fun write(before: List<Draft>, after: List<Draft>) {
+        val changes = DraftRowChanges.between(before, after)
         db.writableDatabase.transaction {
-            delete(Table.TABLE, null, null)
-            for (d in drafts) {
+            for (d in changes.delete) {
+                delete(
+                    Table.TABLE,
+                    "${Table.THREAD_ID} = ? AND ${Table.KEY} = ? AND ${Table.ADDRESSES} = ? AND ${Table.TEXT} = ? AND ${Table.UPDATED_AT} = ?",
+                    arrayOf(
+                        d.threadId.toString(), d.participantKey, DraftBook.joinAddresses(d.addresses),
+                        d.text, d.updatedAtMillis.toString(),
+                    ),
+                )
+            }
+            for (d in changes.insert) {
                 val values = ContentValues().apply {
                     put(Table.THREAD_ID, d.threadId)
                     put(Table.KEY, d.participantKey)
@@ -85,6 +96,32 @@ internal class SqlDrafts(
                     ),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The row-level difference between two draft lists: rows to delete (matched on every column, which
+ * removes all identical copies) and rows to insert. Drafts that did not change are not touched, so
+ * typing in one conversation does not rewrite the others.
+ */
+internal class DraftRowChanges(val delete: List<Draft>, val insert: List<Draft>) {
+
+    companion object {
+        fun between(before: List<Draft>, after: List<Draft>): DraftRowChanges {
+            val was = before.groupingBy { it }.eachCount()
+            val now = after.groupingBy { it }.eachCount()
+            val delete = ArrayList<Draft>()
+            val insert = ArrayList<Draft>()
+            for (draft in was.keys + now.keys) {
+                val old = was[draft] ?: 0
+                val new = now[draft] ?: 0
+                if (old == new) continue
+                // Rows are matched on content, so a changed count means: clear them all, add what is wanted.
+                if (old > 0) delete += draft
+                repeat(new) { insert += draft }
+            }
+            return DraftRowChanges(delete, insert)
         }
     }
 }

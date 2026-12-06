@@ -74,6 +74,8 @@ object ReactionParser {
     fun parse(body: String): Reaction? {
         val text = body.trim()
         if (text.length < 5 || text.length > 2_000) return null
+        // Every form quotes the target between quote marks: most texts have none, and skip the regexes.
+        if (text.none { it in OPEN || it in CLOSE }) return null
         verbRegex.find(text)?.let { m ->
             val emoji = verbs[m.groupValues[1].lowercase()] ?: return null
             return build(emoji, m.groupValues[2], removed = false)
@@ -118,19 +120,33 @@ object ReactionParser {
         return true
     }
 
+    /** Previews already worked out, by text: the inbox asks again for every thread on every refresh. */
+    private val previews = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > PREVIEW_CACHE
+    }
+    private const val PREVIEW_CACHE = 256
+    private const val NO_PREVIEW = ""
+
     /** The inbox line for a reaction text ("Reacted 👍 to “see you at 8”"), or null for any other text. */
     fun preview(body: String): String? {
-        val r = parse(body) ?: return null
-        val ellipsis = if (r.truncated) "…" else ""
-        return if (r.removed) "Removed ${r.emoji} from “${r.quoted}$ellipsis”" else "Reacted ${r.emoji} to “${r.quoted}$ellipsis”"
+        val known = synchronized(previews) { previews[body] }
+        if (known != null) return known.ifEmpty { null }
+        val r = parse(body)
+        val ellipsis = if (r?.truncated == true) "…" else ""
+        val line = when {
+            r == null -> null
+            r.removed -> "Removed ${r.emoji} from “${r.quoted}$ellipsis”"
+            else -> "Reacted ${r.emoji} to “${r.quoted}$ellipsis”"
+        }
+        synchronized(previews) { previews[body] = line ?: NO_PREVIEW }
+        return line
     }
 
     /** Whether [body] is exactly the quoted text (or, for a truncated quote, starts with it). */
-    fun matches(body: String, reaction: Reaction): Boolean {
-        val text = normalize(body)
-        val wanted = normalize(reaction.quoted)
-        return if (reaction.truncated) text.startsWith(wanted) else text == wanted
-    }
+    fun matches(body: String, reaction: Reaction): Boolean = matchesNormalized(normalize(body), normalize(reaction.quoted), reaction)
+
+    private fun matchesNormalized(text: String, wanted: String, reaction: Reaction): Boolean =
+        if (reaction.truncated) text.startsWith(wanted) else text == wanted
 
     private fun normalize(s: String): String = buildString {
         var space = false
@@ -182,13 +198,18 @@ object ReactionParser {
         val parsed = entries.map { parse(it.body) }
         if (parsed.all { it == null }) return Resolved.NONE
         val hidden = HashSet<Int>()
+        // Each body is normalised at most once, and only when some reaction looks at it.
+        val normalized = arrayOfNulls<String>(entries.size)
         // target index -> reactor -> emoji (insertion order = first appearance)
         val byTarget = LinkedHashMap<Int, LinkedHashMap<String, String>>()
         for (i in entries.indices) {
             val reaction = parsed[i] ?: continue
             var target = -1
+            val wanted = normalize(reaction.quoted)
             for (j in i - 1 downTo 0) {
-                if (parsed[j] == null && matches(entries[j].body, reaction)) {
+                if (parsed[j] != null) continue
+                val text = normalized[j] ?: normalize(entries[j].body).also { normalized[j] = it }
+                if (matchesNormalized(text, wanted, reaction)) {
                     target = j
                     break
                 }

@@ -44,7 +44,10 @@ internal class SystemBlocking(
     private val context = context.applicationContext
     private val resolver = this.context.contentResolver
 
-    /** Local list: normalized key -> address as entered. */
+    /**
+     * Local list: normalized key -> address as entered. One entry per key (the last 10 digits),
+     * so blocking the same digits under a second country code replaces the first entry.
+     */
     private val local = MutableStateFlow<Map<String, String>>(emptyMap())
 
     @Volatile private var loaded = false
@@ -104,21 +107,33 @@ internal class SystemBlocking(
         true
     }
 
+    /**
+     * Removes [address] from the local list and the system list. When the system list refuses and
+     * the number is still blocked there, this throws after the local entry is gone so the caller
+     * can tell the user, instead of showing an unblocked number that is still blocked.
+     */
     override suspend fun unblock(address: String) = withContext(Dispatchers.IO) {
         val raw = address.trim()
         val trimmed = clean(address)
         if (trimmed.isEmpty()) return@withContext
+        var systemFailure: RuntimeException? = null
         if (ParticipantKey.isPhoneNumber(trimmed)) {
             try {
                 BlockedNumberContract.unblock(context, trimmed)
             } catch (e: RuntimeException) {
                 // SecurityException when not allowed; IllegalArgumentException on odd input.
                 Log.w(TAG, "System unblock failed", e)
+                systemFailure = e
             }
         }
         removeLocal(trimmed)
         // An entry saved before digits were converted sits under its raw key.
         if (raw != trimmed) removeLocal(raw)
+        // A failed call is only a failure when the number is still blocked; an unreadable list
+        // (not the default SMS app) held nothing of ours.
+        if (systemFailure != null && isBlockedInSystem(trimmed)) {
+            throw IllegalStateException("Could not remove $trimmed from the system block list", systemFailure)
+        }
     }
 
     override fun isSystemListAvailable(): Boolean = try {
@@ -132,14 +147,19 @@ internal class SystemBlocking(
         ensureLoaded()
         val cleaned = clean(address)
         val key = ParticipantKey.normalize(cleaned)
-        if (key.isNotEmpty() && local.value.containsKey(key)) return true
+        // The key is the last 10 digits, so "+1 555 010 0199" and "+44 555 010 0199" share it;
+        // when both numbers say which country they are in, a different country is another person.
+        val stored = local.value[key]
+        if (stored != null && ParticipantKey.sameCountry(cleaned, stored)) return true
         if (!ParticipantKey.isPhoneNumber(cleaned)) return false
-        return try {
-            BlockedNumberContract.isBlocked(context, cleaned)
-        } catch (e: RuntimeException) {
-            // SecurityException before we are the default SMS app; treat as not blocked.
-            false
-        }
+        return isBlockedInSystem(cleaned)
+    }
+
+    private fun isBlockedInSystem(address: String): Boolean = try {
+        BlockedNumberContract.isBlocked(context, address)
+    } catch (e: RuntimeException) {
+        // SecurityException before we are the default SMS app; treat as not blocked.
+        false
     }
 
     override fun shouldDropSms(intent: Intent): Boolean {
@@ -219,6 +239,8 @@ internal class SystemBlocking(
         ensureLoaded()
         val key = ParticipantKey.normalize(address)
         synchronized(this) {
+            // Same digits under another country code is another person's entry; leave it.
+            local.value[key]?.let { if (!ParticipantKey.sameCountry(address, it)) return }
             db.writableDatabase.delete(DataDatabase.Blocked.TABLE, "${DataDatabase.Blocked.KEY} = ?", arrayOf(key))
             local.value = local.value - key
         }

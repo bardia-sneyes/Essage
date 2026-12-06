@@ -35,7 +35,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,6 +68,24 @@ internal fun outgoingRecipients(addresses: List<String>, isOwn: (String) -> Bool
     return all.filterNot(isOwn).ifEmpty { all }
 }
 
+/** How long a started download may stay silent before it is treated as lost. */
+internal const val DOWNLOAD_TIMEOUT_MILLIS = 3 * 60 * 1000L
+
+/** Automatic retries of a download that never reported back (the user can still tap to retry). */
+internal const val MAX_DOWNLOAD_RETRIES = 1
+
+/** What to do with a download that went silent. */
+internal enum class DownloadTimeoutAction { RETRY, GIVE_UP }
+
+/**
+ * Retry while the carrier still holds the message (a retry needs a full timeout's worth of time
+ * before [expirySeconds], 0 meaning unknown) and the retry budget is not spent.
+ */
+internal fun downloadTimeoutAction(retriesDone: Int, expirySeconds: Long, nowSeconds: Long): DownloadTimeoutAction {
+    val timeLeftOk = expirySeconds <= 0L || nowSeconds + DOWNLOAD_TIMEOUT_MILLIS / 1000L < expirySeconds
+    return if (retriesDone < MAX_DOWNLOAD_RETRIES && timeLeftOk) DownloadTimeoutAction.RETRY else DownloadTimeoutAction.GIVE_UP
+}
+
 /**
  * MMS over the platform's MMS service: we build and parse the PDUs, the system does the
  * carrier HTTP and APN work. Downloads and sends report back to [MmsResultReceiver].
@@ -76,6 +96,19 @@ internal class MmsTransport(
     private val options: TelephonyOptions,
     private val sims: SubscriptionSimCards,
 ) : IncomingMmsProcessor, MmsSender {
+
+    /**
+     * Told when a download never reported back and the retries ran out, so the user can be offered
+     * a tap-to-download. Set by the wiring once the listeners exist.
+     */
+    @Volatile
+    var onDownloadGaveUp: (suspend (WaitingMms) -> Unit)? = null
+
+    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val watchdogs = ConcurrentHashMap<Long, Job>()
+
+    /** The latest attempt per download, so a result of an older (timed out) attempt can be told apart. */
+    private val attempts = ConcurrentHashMap<Long, Int>()
 
     // region Incoming
 
@@ -121,12 +154,14 @@ internal class MmsTransport(
     }
 
     /** False when the download could not be started. */
-    private fun startDownload(notification: StoredNotification): Boolean {
+    private fun startDownload(notification: StoredNotification, retriesDone: Int = 0): Boolean {
         if (MmsDownloads.isRunning(notification.rowId)) return true
         val file = MmsFiles.newFile(context, "download")
         val intent = resultIntent(ACTION_DOWNLOADED, notification.rowId, file)
             .putExtra(EXTRA_SUBSCRIPTION, notification.subscriptionId)
+            .putExtra(EXTRA_ATTEMPT, retriesDone)
         try {
+            attempts[notification.rowId] = retriesDone
             MmsDownloads.set(context, notification.rowId, true)
             requireMmsPermission()
             smsManagerFor(context, notification.subscriptionId).downloadMultimediaMessage(
@@ -136,23 +171,59 @@ internal class MmsTransport(
                 null,
                 pendingBroadcast(intent, notification.rowId),
             )
+            watchDownload(notification.rowId, retriesDone)
             return true
         } catch (e: RuntimeException) {
             Log.e(TAG, "Starting MMS download ${notification.rowId} failed", e)
+            attempts.remove(notification.rowId)
             MmsDownloads.set(context, notification.rowId, false)
             file.delete()
             return false
         }
     }
 
+    /** Starts the timer that catches a download whose result never arrives (the system dropped it). */
+    private fun watchDownload(rowId: Long, retriesDone: Int) {
+        val job = watchdogScope.launch {
+            delay(DOWNLOAD_TIMEOUT_MILLIS)
+            watchdogs.remove(rowId)
+            try {
+                onDownloadTimeout(rowId, retriesDone)
+            } catch (e: Exception) {
+                Log.w(TAG, "Download watchdog for MMS $rowId failed", e)
+            }
+        }
+        watchdogs.put(rowId, job)?.cancel()
+    }
+
+    private suspend fun onDownloadTimeout(rowId: Long, retriesDone: Int) {
+        if (!MmsDownloads.isRunning(rowId)) return
+        Log.w(TAG, "MMS download $rowId got no result in ${DOWNLOAD_TIMEOUT_MILLIS / 1000} s")
+        // Let go of the stuck download first, so the retry (or the user's tap) can start a new one.
+        MmsDownloads.set(context, rowId, false)
+        val notification = store.notification(rowId) ?: return // already stored or deleted
+        val action = downloadTimeoutAction(retriesDone, notification.expirySeconds, System.currentTimeMillis() / 1000L)
+        if (action == DownloadTimeoutAction.RETRY && startDownload(notification, retriesDone + 1)) return
+        onDownloadGaveUp?.invoke(waitingFor(notification))
+    }
+
     /**
      * Result of [startDownload]. A failure is reported as [DownloadOutcome.waiting], so the user
      * gets a tap-to-download instead of a stub that silently stays unread.
      */
-    fun onDownloaded(rowId: Long, file: File?, resultCode: Int): DownloadOutcome {
+    fun onDownloaded(rowId: Long, file: File?, resultCode: Int, attempt: Int = Int.MAX_VALUE): DownloadOutcome {
+        // Late result of an attempt the watchdog already replaced by a retry that is still running.
+        val stale = attempt < (attempts[rowId] ?: 0)
+        // A late result and the retry's result can arrive together; only one may store the message.
+        return synchronized(downloadResultLock) { handleDownloaded(rowId, file, resultCode, stale) }
+    }
+
+    private fun handleDownloaded(rowId: Long, file: File?, resultCode: Int, stale: Boolean): DownloadOutcome {
+        var stored = false
         try {
             val notification = store.notification(rowId) ?: return DownloadOutcome()
-            val failed = DownloadOutcome(waiting = waitingFor(notification))
+            // A stale failure says nothing about the retry in flight: don't offer a tap-to-download yet.
+            val failed = if (stale) DownloadOutcome() else DownloadOutcome(waiting = waitingFor(notification))
             val bytes = file?.takeIf { it.exists() }?.readBytes()
             if (resultCode != Activity.RESULT_OK || bytes == null || bytes.isEmpty()) {
                 Log.w(TAG, "MMS download $rowId failed with result $resultCode")
@@ -164,6 +235,7 @@ internal class MmsTransport(
                 Log.w(TAG, "Downloaded MMS $rowId is unreadable", e)
                 null
             } ?: return failed
+            if (conf.partial) Log.w(TAG, "Downloaded MMS $rowId is damaged; keeping the ${conf.parts.size} readable part(s)")
             // An error status means the carrier still holds the message: keep the notification
             // (so it can be retried) and don't tell the MMSC we have it.
             val status = conf.retrieveStatus
@@ -177,11 +249,17 @@ internal class MmsTransport(
                 Log.w(TAG, "Downloaded MMS $rowId could not be stored")
                 return failed
             }
+            stored = true
             acknowledge(notification, conf)
             return DownloadOutcome(message = message)
         } finally {
             file?.let { MmsFiles.release(context, it) }
-            MmsDownloads.set(context, rowId, false)
+            // A stale failure leaves the running retry (its watchdog and "downloading" state) alone.
+            if (!stale || stored) {
+                watchdogs.remove(rowId)?.cancel()
+                attempts.remove(rowId)
+                MmsDownloads.set(context, rowId, false)
+            }
         }
     }
 
@@ -230,12 +308,20 @@ internal class MmsTransport(
         attachments: List<OutgoingAttachment>,
         subscriptionId: Int,
     ): Long = withContext(Dispatchers.IO) {
+        // Record the SIM the message really goes out on, not "unknown" for the default one.
+        val sim = SmsRules.effectiveSubscriptionId(
+            subscriptionId,
+            sims.defaultSmsSubscriptionId(),
+            if (subscriptionId >= 0) emptyList() else sims.active().map { it.subscriptionId },
+        )
+        // Read once: this asks the carrier config, and parts and the final size check both need it.
+        val limits = MmsLimits.forSubscription(context, sim)
         val own = sims.ownNumbers()
         val recipients = outgoingRecipients(addresses) { address -> own.any { samePhoneNumber(context, it, address) } }
         require(recipients.isNotEmpty()) { "No recipients" }
         require(text.isNotBlank() || attachments.isNotEmpty()) { "Nothing to send" }
 
-        val parts = buildParts(text, attachments, subscriptionId)
+        val parts = buildParts(text, attachments, limits)
         val req = SendReq(
             transactionId = "T" + UUID.randomUUID().toString().replace("-", "").take(15),
             to = recipients.map(MmsAddresses::toPdu),
@@ -244,17 +330,17 @@ internal class MmsTransport(
             parts = parts,
         )
         val pdu = MmsPdu.encode(req)
-        if (pdu.size > MmsLimits.forSubscription(context, subscriptionId).maxMessageBytes) {
+        if (pdu.size > limits.maxMessageBytes) {
             throw AttachmentTooLargeException("Too large for one MMS; send fewer or smaller attachments")
         }
         val threadId = Threads.getOrCreateThreadId(context, recipients.toSet())
-        val rowId = store.insertOutgoing(req, threadId, subscriptionId)
+        val rowId = store.insertOutgoing(req, threadId, sim)
 
         val file = MmsFiles.newFile(context, "send")
         try {
             requireMmsPermission()
             file.writeBytes(pdu)
-            smsManagerFor(context, subscriptionId).sendMultimediaMessage(
+            smsManagerFor(context, sim).sendMultimediaMessage(
                 context,
                 MmsFiles.uriFor(context, file),
                 null,
@@ -269,16 +355,18 @@ internal class MmsTransport(
         rowId
     }
 
-    private fun buildParts(text: String, attachments: List<OutgoingAttachment>, subscriptionId: Int): List<MmsPart> {
-        val limits = MmsLimits.forSubscription(context, subscriptionId)
+    private fun buildParts(text: String, attachments: List<OutgoingAttachment>, limits: MmsLimits): List<MmsPart> {
         val textBytes = text.toByteArray(Charsets.UTF_8)
-        val budget = MmsMedia.budgetPerAttachment(limits, textBytes.size, attachments.size)
+        // Files that go out byte for byte are read first: what they take is gone before the
+        // pictures share out the rest (null marks a picture still to be fitted).
+        val fixed: List<ByteArray?> = attachments.map { attachment ->
+            if (AttachmentRules.isShrinkable(attachment.contentType)) null
+            else MmsMedia.readBytes(context, attachment.uri, limits.maxMessageBytes)
+        }
+        val budget = MmsMedia.budgetPerAttachment(limits, textBytes.size, fixed.count { it == null }, fixed.sumOf { it?.size ?: 0 })
         val media = attachments.mapIndexed { index, attachment ->
-            val (data, type) = if (attachment.contentType.startsWith("image/")) {
-                MmsMedia.fitImage(context, attachment.uri, attachment.contentType, budget, limits)
-            } else {
-                MmsMedia.readBytes(context, attachment.uri, limits.maxMessageBytes) to attachment.contentType
-            }
+            val (data, type) = fixed[index]?.let { it to attachment.contentType }
+                ?: MmsMedia.fitImage(context, attachment.uri, attachment.contentType, budget, limits)
             if (data.size > limits.maxMessageBytes) {
                 throw AttachmentTooLargeException("This file is too large to send by MMS")
             }
@@ -344,9 +432,11 @@ internal class MmsTransport(
         const val EXTRA_ROW_ID = "row_id"
         const val EXTRA_FILE = "file"
         const val EXTRA_SUBSCRIPTION = "subscription_id"
+        const val EXTRA_ATTEMPT = "attempt"
 
         private const val EXTRA_PDU_DATA = "data"
         private const val LEGACY_SUBSCRIPTION_EXTRA = "subscription"
+        private val downloadResultLock = Any()
         private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFF).toInt())
     }
 }
@@ -367,7 +457,9 @@ class MmsResultReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     MmsTransport.ACTION_DOWNLOADED -> {
-                        val outcome = transport.onDownloaded(rowId, file, result)
+                        val outcome = transport.onDownloaded(
+                            rowId, file, result, intent.getIntExtra(MmsTransport.EXTRA_ATTEMPT, Int.MAX_VALUE),
+                        )
                         outcome.message?.let { telephony.incomingListener?.onIncoming(it) }
                         outcome.waiting?.let { telephony.waitingListener?.onWaiting(it) }
                     }

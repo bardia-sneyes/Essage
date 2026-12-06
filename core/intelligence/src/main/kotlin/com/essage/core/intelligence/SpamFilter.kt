@@ -54,26 +54,40 @@ data class SpamOptions(
  * no-break and other Unicode spaces, ZWNJ) or none at all matches: "gift card" also catches
  * "gift   card", "gift\ncard" and "giftcard".
  */
-class SpamFilter(
-    words: Collection<String> = emptyList(),
-    val spamSenders: List<SenderPattern> = emptyList(),
-    val allowedSenders: List<SenderPattern> = emptyList(),
-    val options: SpamOptions = SpamOptions(),
+class SpamFilter private constructor(
+    private val shared: Compiled,
+    val spamSenders: List<SenderPattern>,
+    val allowedSenders: List<SenderPattern>,
+    val options: SpamOptions,
 ) {
-    private val compiled: List<Pair<String, Regex>> = words.asSequence()
-        .map { it.trim() }
-        .filter { normalizeWord(it).isNotEmpty() }
-        .distinctBy { normalizeWord(it) }
-        .map { it to wordRegex(it) }
-        .toList()
+    constructor(
+        words: Collection<String> = emptyList(),
+        spamSenders: List<SenderPattern> = emptyList(),
+        allowedSenders: List<SenderPattern> = emptyList(),
+        options: SpamOptions = SpamOptions(),
+    ) : this(Compiled(words, spamSenders, allowedSenders), spamSenders, allowedSenders, options)
+
+    /** What building a filter costs (regexes, sender lookups); shared by [withOptions] copies. */
+    private class Compiled(words: Collection<String>, spam: List<SenderPattern>, allowed: List<SenderPattern>) {
+        val words: List<Pair<String, Regex>> = words.asSequence()
+            .map { it.trim() }
+            .filter { normalizeWord(it).isNotEmpty() }
+            .distinctBy { normalizeWord(it) }
+            .map { it to wordRegex(it) }
+            .toList()
+        val spamIndex = SenderIndex(spam)
+        val allowIndex = SenderIndex(allowed)
+    }
+
+    private val compiled: List<Pair<String, Regex>> get() = shared.words
 
     val words: List<String> get() = compiled.map { it.first }
 
     val isEmpty: Boolean get() = compiled.isEmpty() && spamSenders.isEmpty() && allowedSenders.isEmpty()
 
-    fun allowedEntry(sender: String?): SenderPattern? = allowedSenders.firstOrNull { it.matches(sender) }
+    fun allowedEntry(sender: String?): SenderPattern? = shared.allowIndex.first(sender)
 
-    fun listedEntry(sender: String?): SenderPattern? = spamSenders.firstOrNull { it.matches(sender) }
+    fun listedEntry(sender: String?): SenderPattern? = shared.spamIndex.first(sender)
 
     /** Listed words found in [body], in list order. */
     fun matchedWords(body: String): List<String> {
@@ -85,8 +99,9 @@ class SpamFilter(
     /** The lists' verdict on [input]; see the class docs for the order. */
     fun judge(input: MessageInput): SpamVerdict {
         if (!input.isIncoming) return SpamVerdict(SpamDecision.Rules)
-        allowedEntry(input.sender)?.let { return SpamVerdict(SpamDecision.NotSpam, listOf("allow-list:${it.label}")) }
-        listedEntry(input.sender)?.let { return SpamVerdict(SpamDecision.Spam, listOf("number-list:${it.label}")) }
+        val sender = input.sender?.takeIf { it.isNotBlank() }?.let { Address.of(it) }
+        shared.allowIndex.firstFor(sender)?.let { return SpamVerdict(SpamDecision.NotSpam, listOf("allow-list:${it.label}")) }
+        shared.spamIndex.firstFor(sender)?.let { return SpamVerdict(SpamDecision.Spam, listOf("number-list:${it.label}")) }
         val matched = matchedWords(input.body)
         if (matched.isEmpty()) return SpamVerdict(SpamDecision.Rules)
         if (input.senderIsContact && !options.checkContacts) return SpamVerdict(SpamDecision.Rules, listOf("exempt:contact"))
@@ -151,7 +166,7 @@ class SpamFilter(
 
     /** The same lists applied with other [options]. */
     fun withOptions(options: SpamOptions): SpamFilter =
-        if (options == this.options) this else SpamFilter(words, spamSenders, allowedSenders, options)
+        if (options == this.options) this else SpamFilter(shared, spamSenders, allowedSenders, options)
 
     companion object {
         val EMPTY = SpamFilter()

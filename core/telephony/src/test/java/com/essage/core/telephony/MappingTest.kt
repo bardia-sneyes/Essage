@@ -15,6 +15,7 @@ class MappingTest {
         assertEquals(MessageStatus.Sent, smsMessageStatus(SmsType.SENT, SmsStatus.NONE))
         assertEquals(MessageStatus.Sent, smsMessageStatus(SmsType.SENT, SmsStatus.PENDING))
         assertEquals(MessageStatus.Delivered, smsMessageStatus(SmsType.SENT, SmsStatus.COMPLETE))
+        assertEquals(MessageStatus.Failed, smsMessageStatus(SmsType.SENT, SmsStatus.FAILED))
         assertEquals(MessageStatus.Sending, smsMessageStatus(SmsType.OUTBOX, SmsStatus.NONE))
         assertEquals(MessageStatus.Sending, smsMessageStatus(SmsType.QUEUED, SmsStatus.NONE))
         assertEquals(MessageStatus.Failed, smsMessageStatus(SmsType.FAILED, SmsStatus.NONE))

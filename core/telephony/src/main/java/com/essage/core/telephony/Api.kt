@@ -137,9 +137,11 @@ interface MessagesRepository {
 
     suspend fun markThreadRead(threadId: Long)
 
-    suspend fun deleteThread(threadId: Long)
+    /** Deletes the thread with all its messages. True when the provider removed something, false when it failed or there was nothing. */
+    suspend fun deleteThread(threadId: Long): Boolean
 
-    suspend fun deleteMessage(id: Long, isMms: Boolean)
+    /** Deletes one message. True when the provider removed it, false when it failed or the message was already gone. */
+    suspend fun deleteMessage(id: Long, isMms: Boolean): Boolean
 
     /** Looks up a single address in contacts. */
     suspend fun recipient(address: String): Recipient
@@ -205,6 +207,29 @@ interface MessagesRepository {
      */
     suspend fun threadSamples(threadIds: Collection<Long>, limit: Int = 5): Map<Long, ThreadSample> =
         threadIds.associateWith { threadSample(it, limit) }
+
+    /**
+     * [threadSamples] with the set of threads the user wrote in already known, so a caller sampling
+     * many chunks of threads reads it once ([sentThreadIds]) instead of once per chunk. A null
+     * [sentThreads] makes the call find it itself.
+     */
+    suspend fun threadSamples(
+        threadIds: Collection<Long>,
+        limit: Int,
+        sentThreads: Set<Long>?,
+    ): Map<Long, ThreadSample> = threadSamples(threadIds, limit)
+
+    /**
+     * Ids of every thread in which the user sent an SMS or MMS (so [ThreadSample.hasOutgoing] is
+     * true), in one pass. Null means the repository can't tell cheaply; pass it on to [threadSamples].
+     */
+    suspend fun sentThreadIds(): Set<Long>? = null
+
+    /**
+     * Call after the contacts permission was granted or revoked: contact names are read again and
+     * [conversations] and [contactsChanges] emit anew. Safe on any thread.
+     */
+    fun onContactsPermissionChanged() {}
 
     /** Sent / received times, size and recipients of one message, or null when it is gone. */
     suspend fun details(message: Message): MessageDetails? = null
@@ -282,6 +307,8 @@ data class IncomingSms(
     val subscriptionId: Int,
     val isMms: Boolean = false,
     val attachmentCount: Int = 0,
+    /** A Class 0 ("flash") SMS: meant to be shown at once, without opening the app. It is stored like any other. */
+    val isFlash: Boolean = false,
 )
 
 /** Told about MMS that finished downloading. Called on a background thread. */
@@ -332,6 +359,9 @@ interface DefaultSmsRole {
 
     /** Intent for the system "set as default SMS app" dialog; launch for result. */
     fun requestIntent(): Intent
+
+    /** False when no screen can handle [requestIntent]; check before launching it. */
+    fun canRequest(): Boolean = true
 }
 
 /** Entry point. Create once per process (the Application holds it). */

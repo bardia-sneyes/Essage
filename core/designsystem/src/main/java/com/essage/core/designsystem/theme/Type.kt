@@ -85,6 +85,9 @@ class EssageFonts(
         @Volatile
         private var cached: EssageFonts? = null
 
+        /** Platform font families by (file, weight, opsz); guarded by the companion's lock. */
+        private val androidFamilies = HashMap<Triple<Int, Int, Float?>, AndroidFontFamily>()
+
         @Volatile
         private var cachedPersianFirst: EssageFonts? = null
 
@@ -92,23 +95,28 @@ class EssageFonts(
          * Inter with Vazirmatn chained in for Arabic script; [Default] if the platform refuses.
          * [persianFirst] (the app in Persian) starts the chain with Vazirmatn and falls back to Inter.
          */
-        fun withPersianFallback(context: Context, persianFirst: Boolean = false): EssageFonts {
+        fun withPersianFallback(context: Context, persianFirst: Boolean = false): EssageFonts = synchronized(androidFamilies) {
             (if (persianFirst) cachedPersianFirst else cached)?.let { return it }
             val built = try {
                 val resources = context.applicationContext?.resources ?: context.resources
-                fun font(res: Int, weight: Int, opsz: Float?): AndroidFont {
+                // Each bundled file is read once per weight and shared by every family and both
+                // chain orders (a display weight and a text weight differ only in opsz, and
+                // Vazirmatn has no opsz at all), instead of once per family.
+                fun singleFont(res: Int, weight: Int, opsz: Float?): AndroidFontFamily = androidFamilies.getOrPut(Triple(res, weight, opsz)) {
                     val axes = buildString {
                         append("'wght' ").append(weight)
                         if (opsz != null) append(", 'opsz' ").append(opsz)
                     }
-                    return AndroidFont.Builder(resources, res)
-                        .setWeight(weight)
-                        .setFontVariationSettings(axes)
-                        .build()
+                    AndroidFontFamily.Builder(
+                        AndroidFont.Builder(resources, res)
+                            .setWeight(weight)
+                            .setFontVariationSettings(axes)
+                            .build(),
+                    ).build()
                 }
                 fun family(weight: Int, opsz: Float): FontFamily {
-                    val latin = AndroidFontFamily.Builder(font(R.font.inter, weight, opsz)).build()
-                    val persian = AndroidFontFamily.Builder(font(R.font.vazirmatn, weight, null)).build()
+                    val latin = singleFont(R.font.inter, weight, opsz)
+                    val persian = singleFont(R.font.vazirmatn, weight, null)
                     val typeface = AndroidTypeface.CustomFallbackBuilder(if (persianFirst) persian else latin)
                         .addCustomFallback(if (persianFirst) latin else persian)
                         .setSystemFallback("sans-serif")
@@ -132,7 +140,7 @@ class EssageFonts(
                 Default
             }
             if (persianFirst) cachedPersianFirst = built else cached = built
-            return built
+            built
         }
     }
 }

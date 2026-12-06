@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import android.provider.Telephony.Threads
@@ -13,19 +14,34 @@ import android.util.JsonReader
 import android.util.JsonWriter
 import android.util.Log
 import androidx.core.net.toUri
+import com.essage.core.otp.SenderOtpRule
 import com.essage.core.telephony.Telephony
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+
+/**
+ * What a backup carries besides messages, conversation flags, blocked numbers and spam lists:
+ * drafts, waiting scheduled messages and per-sender code rules. [database] is read for the code
+ * rules, which [OtpSenderRules] cannot list.
+ */
+internal class BackupStores(
+    val drafts: Drafts,
+    val scheduled: ScheduledMessages,
+    val otpRules: OtpSenderRules,
+    val database: DataDatabase,
+)
 
 /** [Backup] reading and writing the Telephony provider. */
 internal class ProviderBackup(
@@ -35,6 +51,8 @@ internal class ProviderBackup(
     private val spam: SqlSpamLists,
     private val telephony: () -> Telephony,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Null leaves drafts, scheduled messages and code rules out of backups and restores. */
+    private val stores: BackupStores? = null,
 ) : Backup {
 
     private val context = context.applicationContext
@@ -46,29 +64,41 @@ internal class ProviderBackup(
         uri: Uri,
         includeMms: Boolean,
         includeAttachments: Boolean,
+        annotator: BackupAnnotator?,
         progress: (done: Int, total: Int) -> Unit,
     ): ExportResult = withContext(Dispatchers.IO) {
         val job = coroutineContext
-        val smsTotal = count(Sms.CONTENT_URI, null)
-        val mmsTotal = if (includeMms) count(Mms.CONTENT_URI, MMS_MESSAGES) else 0
-        val total = smsTotal + mmsTotal
-        var done = 0
-        var smsWritten = 0
-        var mmsWritten = 0
-        progress(0, total)
-
-        // Written to cache first, so a cancel or failure never truncates the user's existing backup file.
-        val temp = File.createTempFile("backup", ".json", context.cacheDir)
+        var opened = false
         try {
-            temp.outputStream().use { stream ->
+            val smsTotal = count(Sms.CONTENT_URI, null)
+            val mmsTotal = if (includeMms) count(Mms.CONTENT_URI, MMS_MESSAGES) else 0
+            val total = smsTotal + mmsTotal
+            var done = 0
+            var smsWritten = 0
+            var mmsWritten = 0
+            progress(0, total)
+            annotator?.prepare()
+            val prefsSection = currentPrefs()
+
+            openForWriting(uri).use { stream ->
+                opened = true
                 val json = JsonWriter(OutputStreamWriter(BufferedOutputStream(stream), Charsets.UTF_8))
                 val writer = BackupWriter(json)
                 writer.begin(BackupHeader(BackupFormat.VERSION, clock(), includeMms && includeAttachments, smsTotal, mmsTotal))
-                writer.prefs(currentPrefs())
+                writer.prefs(prefsSection)
 
                 query(Sms.CONTENT_URI, SMS_PROJECTION, null, "${Sms.DATE} ASC") { c ->
                     job.ensureActive()
-                    writer.sms(c.toSmsRecord())
+                    val record = c.toSmsRecord()
+                    val info = BackupMessageInfo(
+                        threadId = c.longOrZero(Sms.THREAD_ID),
+                        address = record.address,
+                        body = record.body,
+                        dateMillis = record.dateMillis,
+                        isIncoming = record.type == Sms.MESSAGE_TYPE_INBOX,
+                        isMms = false,
+                    )
+                    writer.sms(record, annotate(annotator, info))
                     smsWritten++
                     if (++done % PROGRESS_EVERY == 0) progress(done, maxOf(total, done))
                 }
@@ -80,22 +110,61 @@ internal class ProviderBackup(
                         job.ensureActive()
                         val record = c.toMmsRecord(threads, includeAttachments)
                         if (record != null) {
-                            writer.mms(record)
+                            val info = BackupMessageInfo(
+                                threadId = c.longOrZero(Mms.THREAD_ID),
+                                address = record.threadAddresses.firstOrNull(),
+                                body = record.parts.filter { it.contentType.equals("text/plain", ignoreCase = true) }
+                                    .mapNotNull { it.text }.joinToString("\n").ifEmpty { null },
+                                dateMillis = record.dateSeconds * 1000,
+                                isIncoming = record.box == Mms.MESSAGE_BOX_INBOX,
+                                isMms = true,
+                            )
+                            writer.mms(record, annotate(annotator, info))
                             mmsWritten++
                         }
                         if (++done % PROGRESS_EVERY == 0) progress(done, maxOf(total, done))
                     }
                 }
+                annotator?.let { writer.threads(it.threads()) }
                 writer.end()
                 json.flush()
             }
-            openForWriting(uri).use { out -> temp.inputStream().use { it.copyTo(out) } }
-        } finally {
-            temp.delete()
+            progress(done, maxOf(total, done))
+            ExportResult(smsWritten, mmsWritten)
+        } catch (e: Throwable) {
+            // Cancelled or failed: no half-written file is left behind. A document that was never
+            // written to is removed only when it is empty, so a file the user chose to overwrite survives.
+            discardDocument(uri, onlyIfEmpty = !opened)
+            throw e
         }
-        progress(done, maxOf(total, done))
-        ExportResult(smsWritten, mmsWritten)
     }
+
+    /** The annotator's fields for one message; a failing annotator costs that message's analysis, not the export. */
+    private suspend fun annotate(annotator: BackupAnnotator?, info: BackupMessageInfo): Map<String, Any?>? {
+        if (annotator == null) return null
+        return try {
+            annotator.message(info)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not annotate a message", e)
+            null
+        }
+    }
+
+    private fun discardDocument(uri: Uri, onlyIfEmpty: Boolean) {
+        try {
+            if (!DocumentsContract.isDocumentUri(context, uri)) return
+            if (onlyIfEmpty && !isEmptyDocument(uri)) return
+            DocumentsContract.deleteDocument(resolver, uri)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not remove the unfinished backup", e)
+        }
+    }
+
+    private fun isEmptyDocument(uri: Uri): Boolean =
+        resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+            c.moveToFirst() && !c.isNull(0) && c.getLong(0) == 0L
+        } == true
 
     private suspend fun currentPrefs(): BackupPrefs {
         val conversations = prefs.snapshot()
@@ -103,7 +172,32 @@ internal class ProviderBackup(
             .map { PrefRecord(it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis, it.name) }
         val blocked = (blocking.systemList() + blocking.localAddresses())
             .distinctBy { ParticipantKey.normalize(it) }
-        return BackupPrefs(conversations, blocked, spam.backup())
+        val extras = stores
+        return BackupPrefs(
+            conversations = conversations,
+            blocked = blocked,
+            spam = spam.backup(),
+            drafts = extras?.drafts?.current().orEmpty()
+                .filter { it.text.isNotBlank() && it.addresses.isNotEmpty() }
+                .map { DraftRecord(it.addresses, it.text, it.updatedAtMillis) },
+            scheduled = extras?.scheduled?.all()?.first().orEmpty()
+                .filter { it.state == ScheduledState.Pending && it.attachments.isEmpty() && it.text.isNotBlank() }
+                .map { ScheduledRecord(it.addresses, it.text, it.sendAtMillis, it.createdAtMillis) },
+            otpRules = extras?.let { otpRuleRecords(it.database) }.orEmpty(),
+        )
+    }
+
+    private fun otpRuleRecords(database: DataDatabase): List<OtpRuleRecord> = database.readableDatabase.query(
+        DataDatabase.OtpRules.TABLE,
+        arrayOf(DataDatabase.OtpRules.KEY, DataDatabase.OtpRules.KIND, DataDatabase.OtpRules.POSITION, DataDatabase.OtpRules.LENGTH),
+        null, null, null, null, null,
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) {
+                // Kind 0 is "never sends codes" (see SqlOtpRules); anything else picks a number.
+                add(OtpRuleRecord(c.getString(0), never = c.getInt(1) == 0, index = c.getInt(2), length = c.getInt(3)))
+            }
+        }
     }
 
     private fun openForWriting(uri: Uri): OutputStream = try {
@@ -136,13 +230,7 @@ internal class ProviderBackup(
             val address = a.stringOrNull(Mms.Addr.ADDRESS) ?: return@queryList null
             MmsAddressRecord(address, a.longOrZero(Mms.Addr.TYPE).toInt(), a.nullableLong(Mms.Addr.CHARSET)?.toInt())
         }
-        val parts = queryList(
-            "content://mms/$id/part".toUri(),
-            arrayOf(
-                Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.TEXT, Mms.Part.NAME, Mms.Part.FILENAME,
-                Mms.Part.CONTENT_ID, Mms.Part.CONTENT_LOCATION, Mms.Part.CHARSET,
-            ),
-        ) { p -> p.toPartRecord(includeAttachments) }
+        val parts = queryList("content://mms/$id/part".toUri(), PART_PROJECTION) { p -> p.toPartRecord(includeAttachments) }
         val box = longOrZero(Mms.MESSAGE_BOX).toInt()
         val threadAddresses = threads[longOrZero(Mms.THREAD_ID)]
             ?: fallbackThreadAddresses(box, addresses)
@@ -182,11 +270,9 @@ internal class ProviderBackup(
         )
     }
 
+    /** The part's bytes, or null when it is unreadable or bigger than [MAX_ATTACHMENT_BYTES] (never held in memory past that). */
     private fun readBytes(uri: Uri): ByteArray? = try {
-        resolver.openInputStream(uri)?.use { input ->
-            val bytes = input.readBytes()
-            if (bytes.size > MAX_ATTACHMENT_BYTES) null else bytes
-        }
+        resolver.openInputStream(uri)?.use { input -> readAtMost(input, MAX_ATTACHMENT_BYTES) }
     } catch (e: IOException) {
         Log.w(TAG, "Cannot read $uri", e)
         null
@@ -209,7 +295,7 @@ internal class ProviderBackup(
         existingSmsKeys(existing)
         existingMmsKeys(threads, existing)
 
-        val visitor = ImportVisitor(job, existing, progress)
+        val visitor = ImportVisitor(job, existing, HashMap(threads), progress)
         val input = resolver.openInputStream(uri) ?: throw IOException("Cannot read $uri")
         input.use { stream ->
             val reader = JsonReader(InputStreamReader(BufferedInputStream(stream), Charsets.UTF_8))
@@ -231,8 +317,11 @@ internal class ProviderBackup(
     private inner class ImportVisitor(
         private val job: kotlin.coroutines.CoroutineContext,
         private val existing: DuplicateSet,
+        /** Thread id -> recipients; grows when a thread the restore created is met. */
+        private val threads: MutableMap<Long, List<String>>,
         private val progress: (Int, Int) -> Unit,
     ) : BackupVisitor {
+        private val unknownThreads = HashSet<Long>()
         var total = 0
         var done = 0
         var smsRestored = 0
@@ -257,7 +346,7 @@ internal class ProviderBackup(
             val keys = listOf(
                 DuplicateKeys.sms(record.address, record.dateMillis, record.body, record.type),
                 DuplicateKeys.sms(record.address, record.dateMillis, record.body, type),
-            )
+            ).distinct()
             if (record.address.isNullOrBlank() || keys.any { it in existing }) {
                 if (!record.address.isNullOrBlank()) duplicates++ else failed++
             } else {
@@ -276,8 +365,8 @@ internal class ProviderBackup(
             val keys = listOf(
                 DuplicateKeys.mms(key, record.dateSeconds, record.box, record.messageId),
                 DuplicateKeys.mms(key, record.dateSeconds, box, record.messageId),
-            )
-            if (keys.any { it in existing }) {
+            ).distinct()
+            if (keys.any { it in existing } && isRestoredAlready(record, key, box)) {
                 duplicates++
             } else if (insertMms(record, box)) {
                 keys.forEach(existing::add)
@@ -286,6 +375,40 @@ internal class ProviderBackup(
                 failed++
             }
             tick()
+        }
+
+        /**
+         * The key matched, so the message is probably here. With an MMSC message id that is certain;
+         * without one (same second, same box, no id) the texts must agree too, which is read from
+         * the provider only now, on the collision.
+         */
+        private fun isRestoredAlready(record: MmsRecord, key: String, box: Int): Boolean {
+            if (!record.messageId.isNullOrEmpty()) return true
+            val wanted = DuplicateKeys.text(record.parts.filter { isPlainText(it.contentType) }.map { it.text })
+            var found = false
+            val boxes = setOf(record.box, box).joinToString(",")
+            query(
+                Mms.CONTENT_URI,
+                arrayOf(Mms._ID, Mms.THREAD_ID),
+                "$MMS_MESSAGES AND ${Mms.DATE} = ${record.dateSeconds} AND ${Mms.MESSAGE_BOX} IN ($boxes)",
+                null,
+            ) { c ->
+                if (!found && ParticipantKey.of(recipientsOf(c.longOrZero(Mms.THREAD_ID))) == key) {
+                    val id = c.longOrZero(Mms._ID)
+                    val texts = queryList("content://mms/$id/part".toUri(), PART_PROJECTION) { p -> p.toPartRecord(false) }
+                        .filter { isPlainText(it.contentType) }
+                        .map { it.text }
+                    found = DuplicateKeys.text(texts) == wanted
+                }
+            }
+            return found
+        }
+
+        private fun recipientsOf(threadId: Long): List<String> {
+            threads[threadId]?.let { return it }
+            // A thread this restore created: read the thread table again, once per unknown id.
+            if (unknownThreads.add(threadId)) threads.putAll(threadAddresses())
+            return threads[threadId].orEmpty()
         }
 
         fun flushSms() {
@@ -395,7 +518,7 @@ internal class ProviderBackup(
 
     private suspend fun restorePrefs(backup: BackupPrefs?): Int {
         if (backup == null) return 0
-        prefs.restore(
+        val restoredFlags = prefs.restore(
             backup.conversations.map {
                 PrefEntry(-1, it.participantKey, it.pinnedAtMillis, it.archivedAtMillis, it.mutedUntilMillis, name = it.name)
             },
@@ -407,10 +530,47 @@ internal class ProviderBackup(
         try {
             prefs.reconcile(telephony().repository.conversations().first())
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.w(TAG, "Could not match restored conversation flags yet", e)
         }
         val restoredSpam = backup.spam?.let { spam.restore(it) } ?: 0
-        return backup.conversations.size + restoredBlocks + restoredSpam
+        return restoredFlags + restoredBlocks + restoredSpam + restoreExtras(backup)
+    }
+
+    /** Drafts, scheduled messages and code rules the phone does not have yet; returns how many were added. */
+    private suspend fun restoreExtras(backup: BackupPrefs): Int {
+        val stores = stores ?: return 0
+        var restored = 0
+        for (d in backup.drafts) {
+            if (d.text.isBlank() || d.addresses.isEmpty() || stores.drafts.find(-1, d.addresses) != null) continue
+            if (attempt("draft") { stores.drafts.save(-1, d.addresses, d.text) }) restored++
+        }
+        // Only messages still in the future: an overdue one would be sent the moment it is armed.
+        val now = clock()
+        val waiting = stores.scheduled.all().first().toMutableList()
+        for (m in backup.scheduled) {
+            if (m.sendAtMillis <= now || m.text.isBlank() || m.addresses.isEmpty()) continue
+            val key = ParticipantKey.of(m.addresses)
+            if (waiting.any { it.participantKey == key && it.text == m.text && it.sendAtMillis == m.sendAtMillis }) continue
+            if (attempt("scheduled message") { waiting += stores.scheduled.schedule(m.addresses, m.text, m.sendAtMillis) }) restored++
+        }
+        val rules = stores.otpRules.current()
+        for (r in backup.otpRules) {
+            if (rules.ruleFor(r.key) != null || (!r.never && (r.index < 0 || r.length <= 0))) continue
+            val rule = if (r.never) SenderOtpRule.Never else SenderOtpRule.Pick(r.index, r.length)
+            if (attempt("code rule") { stores.otpRules.set(r.key, rule) }) restored++
+        }
+        return restored
+    }
+
+    /** One restored item failing (full disk, bad data) leaves the rest of the restore alone. */
+    private inline fun attempt(what: String, block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.w(TAG, "Could not restore a $what", e)
+        false
     }
 
     private fun existingSmsKeys(into: DuplicateSet) {
@@ -498,17 +658,38 @@ internal class ProviderBackup(
         const val MMS_MESSAGES = "${Mms.MESSAGE_TYPE} IN (128, 132)"
 
         val SMS_PROJECTION = arrayOf(
-            Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.DATE_SENT, Sms.TYPE, Sms.READ, Sms.SEEN, Sms.STATUS,
+            Sms.THREAD_ID, Sms.ADDRESS, Sms.BODY, Sms.DATE, Sms.DATE_SENT, Sms.TYPE, Sms.READ, Sms.SEEN, Sms.STATUS,
             Sms.SUBJECT, Sms.SERVICE_CENTER, Sms.PROTOCOL, Sms.LOCKED,
+        )
+        val PART_PROJECTION = arrayOf(
+            Mms.Part._ID, Mms.Part.CONTENT_TYPE, Mms.Part.TEXT, Mms.Part.NAME, Mms.Part.FILENAME,
+            Mms.Part.CONTENT_ID, Mms.Part.CONTENT_LOCATION, Mms.Part.CHARSET,
         )
         val MMS_PROJECTION = arrayOf(
             Mms._ID, Mms.THREAD_ID, Mms.DATE, Mms.DATE_SENT, Mms.MESSAGE_BOX, Mms.READ, Mms.SEEN,
             Mms.SUBJECT, Mms.SUBJECT_CHARSET, Mms.MESSAGE_TYPE, Mms.MESSAGE_ID, Mms.CONTENT_TYPE,
         )
 
+        fun isPlainText(contentType: String) = contentType.equals("text/plain", ignoreCase = true)
+
         fun isTextPart(contentType: String) =
             contentType.equals("text/plain", ignoreCase = true) || contentType.equals(SMIL, ignoreCase = true)
     }
+}
+
+/** All of [input], or null as soon as it turns out to be longer than [max] bytes (so a huge part is never held in memory). */
+internal fun readAtMost(input: InputStream, max: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val n = input.read(buffer)
+        if (n < 0) break
+        total += n
+        if (total > max) return null
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }
 
 /** Pending / queued outgoing messages come back as failed so restoring never sends anything. */

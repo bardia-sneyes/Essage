@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +43,11 @@ fun Tag(
     danger: Boolean = false,
     glyph: GlyphType? = null,
     onClick: (() -> Unit)? = null,
+    /**
+     * Whether a click chooses this tag (a filter, a segment): it is then announced as a tab with
+     * its [selected] state. False for a plain action chip, which is announced as a button.
+     */
+    selectable: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
@@ -61,13 +68,21 @@ fun Tag(
         animationSpec = EssageMotion.snappy<Color>().orSnap(reduced),
         label = "tagInk",
     )
-    val clickable = if (onClick != null) {
-        Modifier.clickable(role = Role.Tab) {
-            haptics.tick()
-            onClick()
-        }
-    } else {
-        Modifier
+    // Outermost, so the touch target (at least 48dp) wraps the pill without changing how it looks.
+    val touch = when {
+        onClick == null -> Modifier
+        selectable -> Modifier
+            .selectable(selected = selected, role = Role.Tab) {
+                haptics.tick()
+                onClick()
+            }
+            .minimumInteractiveComponentSize()
+        else -> Modifier
+            .clickable(role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
+            .minimumInteractiveComponentSize()
     }
     val face = when {
         accent -> Modifier
@@ -81,6 +96,7 @@ fun Tag(
     val fill = colors.content
     Row(
         modifier = modifier
+            .then(touch)
             .then(face)
             .drawBehind {
                 if (selection > 0f) {
@@ -88,7 +104,6 @@ fun Tag(
                 }
             }
             .clip(shape)
-            .then(clickable)
             .defaultMinSize(minHeight = 32.dp)
             .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.chipV),
         verticalAlignment = Alignment.CenterVertically,

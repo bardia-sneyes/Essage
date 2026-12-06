@@ -159,4 +159,44 @@ class ConversationPrefsLogicTest {
         val info = conversation(9, 1, "+15550100199", "BOB@x.org").toThreadInfo()
         assertEquals("5550100199,bob@x.org", info.participantKey)
     }
+
+    @Test
+    fun `restore adds unknown conversations as orphans and counts them`() {
+        val out = logic.restore(
+            current = emptyList(),
+            restored = listOf(PrefEntry(9, "a", pinnedAtMillis = 5), PrefEntry(-1, "", pinnedAtMillis = 5), PrefEntry(-1, "b")),
+            now = 100,
+        )
+        assertEquals(1, out.changed)
+        assertEquals(PrefEntry(-1, "a", pinnedAtMillis = 5, orphanedAtMillis = 100), out.entries.single())
+    }
+
+    @Test
+    fun `restore merges flags into an existing conversation instead of skipping it`() {
+        val current = listOf(PrefEntry(3, "a", mutedUntilMillis = 500, name = "Mine"))
+        val out = logic.restore(current, listOf(PrefEntry(-1, "a", pinnedAtMillis = 7, mutedUntilMillis = 900, name = "Theirs")), now = 100)
+        assertEquals(1, out.changed)
+        assertEquals(PrefEntry(3, "a", pinnedAtMillis = 7, mutedUntilMillis = 900, name = "Mine"), out.entries.single())
+    }
+
+    @Test
+    fun `restore counts only entries that changed`() {
+        val current = listOf(PrefEntry(3, "a", pinnedAtMillis = 7))
+        val out = logic.restore(current, listOf(PrefEntry(-1, "a", pinnedAtMillis = 7), PrefEntry(-1, "a", pinnedAtMillis = 9)), now = 100)
+        assertEquals(0, out.changed)
+        assertEquals(current, out.entries)
+    }
+
+    @Test
+    fun `restore drops mutes that already ended`() {
+        val out = logic.restore(emptyList(), listOf(PrefEntry(-1, "a", mutedUntilMillis = 50), PrefEntry(-1, "b", pinnedAtMillis = 1, mutedUntilMillis = 50)), now = 100)
+        assertEquals(1, out.changed)
+        assertEquals(PrefEntry(-1, "b", pinnedAtMillis = 1, orphanedAtMillis = 100), out.entries.single())
+    }
+
+    @Test
+    fun `restoring a pin over a local archive leaves it pinned only`() {
+        val out = logic.restore(listOf(PrefEntry(3, "a", archivedAtMillis = 40)), listOf(PrefEntry(-1, "a", pinnedAtMillis = 7)), now = 100)
+        assertEquals(PrefEntry(3, "a", pinnedAtMillis = 7), out.entries.single())
+    }
 }

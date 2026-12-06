@@ -79,13 +79,19 @@ fun EssageButton(
         EssageButtonStyle.Accent -> colors.onAccent
         EssageButtonStyle.Outline -> colors.content
     }
-    val face = when (style) {
-        EssageButtonStyle.Solid -> Modifier.background(colors.content, shape)
-        EssageButtonStyle.Accent -> Modifier
-            .glow(shape, 18.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (enabled) 0.3f * (1f - press * 0.5f) else 0f)
-            .background(colors.brand, shape)
-            .gradientBorder(1.dp, TopSheen, shape)
-        EssageButtonStyle.Outline -> Modifier.glass(shape, colors)
+    // The press dims the glow through a lambda read at draw time, so a press never recomposes the
+    // button or rebuilds the glow; the modifier is kept until the style, theme or enabled state changes.
+    val face = remember(style, colors, shape, enabled) {
+        when (style) {
+            EssageButtonStyle.Solid -> Modifier.background(colors.content, shape)
+            EssageButtonStyle.Accent -> Modifier
+                .glow(shape, 18.dp, brush = colors.brand, offsetY = 6.dp) {
+                    if (enabled) 0.3f * (1f - press * 0.5f) else 0f
+                }
+                .background(colors.brand, shape)
+                .gradientBorder(1.dp, TopSheen, shape)
+            EssageButtonStyle.Outline -> Modifier.glass(shape, colors)
+        }
     }
 
     Row(

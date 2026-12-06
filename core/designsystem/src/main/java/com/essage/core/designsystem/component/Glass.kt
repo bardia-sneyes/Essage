@@ -1,5 +1,7 @@
 package com.essage.core.designsystem.component
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -7,7 +9,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -26,6 +31,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -38,11 +44,15 @@ import com.essage.core.designsystem.theme.EssageTheme
  * Android 12+ with hardware rendering records that content into a layer once per frame and each
  * [GlassSurface] above it draws a blurred, clipped copy of it. Everywhere else (older versions,
  * software rendering in screenshot tests) [layer] is null and the glass falls back to a more
- * opaque tinted fill.
+ * opaque tinted fill, as it does on low-RAM devices, where a per-frame blur costs more than it is worth.
  */
 @Stable
 class Backdrop internal constructor(internal val layer: GraphicsLayer?) {
-    internal var origin: Offset = Offset.Zero
+    /**
+     * Where the source sits in the root. State, so the glass draw blocks that read it run again if
+     * the source moves (a layout change, a bar sliding in). Only read in the draw phase.
+     */
+    internal var origin: Offset by mutableStateOf(Offset.Zero)
     val canBlur: Boolean get() = layer != null
 }
 
@@ -55,12 +65,18 @@ val LocalBackdropBlur = staticCompositionLocalOf { true }
 
 @Composable
 fun rememberBackdrop(): Backdrop {
+    val context = LocalContext.current
+    val lowRam = remember(context) { isLowRamDevice(context) }
     val supported = LocalBackdropBlur.current &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        !lowRam &&
         LocalView.current.isHardwareAccelerated
     val layer = if (supported) rememberGraphicsLayer() else null
     return remember(layer) { Backdrop(layer) }
 }
+
+private fun isLowRamDevice(context: Context): Boolean =
+    context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
 
 /** Records this content as the [backdrop] glass surfaces blur, and draws it as usual. */
 fun Modifier.backdropSource(backdrop: Backdrop): Modifier {
@@ -128,6 +144,7 @@ fun GlassSurface(
     }
 }
 
+/** The surface's position in the root, as state: read in the draw block, written after layout. */
 private class PositionHolder {
-    var value: Offset = Offset.Zero
+    var value: Offset by mutableStateOf(Offset.Zero)
 }

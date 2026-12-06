@@ -51,6 +51,7 @@ private class Headers {
 private class PduParser(private val bytes: ByteArray) {
     private val r = WspReader(bytes)
     private val h = Headers()
+    private var partialBody = false
 
     fun parse(): Pdu {
         if (bytes.isEmpty()) throw MmsParseException("Empty PDU")
@@ -106,6 +107,7 @@ private class PduParser(private val bytes: ByteArray) {
                 contentType = h.contentType?.mimeType ?: ContentTypes.OCTET_STREAM,
                 retrieveStatus = h.retrieveStatus,
                 parts = body(),
+                partial = partialBody,
             )
             MessageType.ACKNOWLEDGE_IND -> AcknowledgeInd(
                 transactionId = required(h.transactionId, "X-Mms-Transaction-Id"),
@@ -254,9 +256,14 @@ private class PduParser(private val bytes: ByteArray) {
                 ),
             )
         }
-        return Multipart.read(r)
+        val body = Multipart.read(r)
+        partialBody = body.partial
+        return body.parts
     }
 }
+
+/** The parts of a multipart body; [partial] is true when something was dropped, clamped or cut short. */
+internal class MultipartBody(val parts: List<MmsPart>, val partial: Boolean)
 
 /** The application/vnd.wap.multipart.* body format (WAP-230 section 8.5). */
 internal object Multipart {
@@ -265,60 +272,88 @@ internal object Multipart {
     private const val P_CONTENT_ID = 0x40
     private const val P_CONTENT_DISPOSITION_14 = 0x45
 
-    fun read(r: WspReader): List<MmsPart> {
-        if (!r.hasMore()) return emptyList()
+    /**
+     * Reads the entries one by one so that a sloppy MMSC (wrong lengths, a mangled part header,
+     * a body cut off early) costs only the damaged entry, not the text and first image before it.
+     * Throws only when nothing at all could be salvaged.
+     */
+    fun read(r: WspReader): MultipartBody {
+        if (!r.hasMore()) return MultipartBody(emptyList(), false)
         val count = r.readUintvar()
         val parts = ArrayList<MmsPart>()
+        var partial = false
         var i = 0L
         while (i < count) {
-            if (!r.hasMore()) throw MmsParseException("Multipart declares $count entries but only ${parts.size} present")
-            val headersLen = r.readUintvarLength()
-            val dataLen = r.readUintvar()
-            val hr = r.sub(headersLen)
-            if (dataLen > r.remaining) throw MmsParseException("Part data length $dataLen exceeds remaining ${r.remaining}")
-            val data = r.readBytes(dataLen.toInt())
-            parts += readPart(hr, data)
+            if (!r.hasMore()) { partial = true; break }
+            try {
+                val headersLen = r.readUintvar()
+                val dataLen = r.readUintvar()
+                // Clamp lengths that run past the end instead of discarding everything.
+                if (headersLen > r.remaining) partial = true
+                val hr = r.sub(minOf(headersLen, r.remaining.toLong()).toInt())
+                if (dataLen > r.remaining) partial = true
+                val data = r.readBytes(minOf(dataLen, r.remaining.toLong()).toInt())
+                val entry = readPart(hr, data)
+                if (!entry.clean) partial = true
+                entry.part?.let { parts += it }
+            } catch (e: Exception) {
+                partial = true
+                break
+            }
             i++
         }
-        return parts
+        if (parts.isEmpty() && partial) throw MmsParseException("Multipart body has no readable part")
+        return MultipartBody(parts, partial)
     }
 
-    private fun readPart(hr: WspReader, data: ByteArray): MmsPart {
-        val ct = ContentTypes.read(hr)
+    /** [part] is null when the entry's content type is unreadable; [clean] is false when anything was lost. */
+    private class PartResult(val part: MmsPart?, val clean: Boolean)
+
+    private fun readPart(hr: WspReader, data: ByteArray): PartResult {
+        val ct = try {
+            ContentTypes.read(hr)
+        } catch (e: Exception) {
+            return PartResult(null, false)
+        }
         var contentId: String? = null
         var contentLocation: String? = null
         var dispName: String? = null
         var dispFileName: String? = null
-        while (hr.hasMore()) {
-            val b = hr.peek()
-            if (b >= 0x80) {
-                hr.readOctet()
-                when (b and 0x7F) {
-                    P_CONTENT_LOCATION -> contentLocation = hr.readTextString()
-                    P_CONTENT_ID -> contentId = cleanContentId(hr.readQuotedString())
-                    P_CONTENT_DISPOSITION, P_CONTENT_DISPOSITION_14 -> {
-                        val d = readDisposition(hr)
-                        dispName = d.name ?: dispName
-                        dispFileName = d.fileName ?: dispFileName
+        var clean = true
+        try {
+            while (hr.hasMore()) {
+                val b = hr.peek()
+                if (b >= 0x80) {
+                    hr.readOctet()
+                    when (b and 0x7F) {
+                        P_CONTENT_LOCATION -> contentLocation = hr.readTextString()
+                        P_CONTENT_ID -> contentId = cleanContentId(hr.readQuotedString())
+                        P_CONTENT_DISPOSITION, P_CONTENT_DISPOSITION_14 -> {
+                            val d = readDisposition(hr)
+                            dispName = d.name ?: dispName
+                            dispFileName = d.fileName ?: dispFileName
+                        }
+                        else -> hr.skipValue()
                     }
-                    else -> hr.skipValue()
+                } else if (b >= 32) {
+                    // Textual header: Token-text then a text value.
+                    val name = hr.readTextString()
+                    if (!hr.hasMore()) break
+                    val isText = hr.peek() >= 32 && hr.peek() < 0x80
+                    when {
+                        isText && name.equals("Content-Location", true) -> contentLocation = hr.readTextString()
+                        isText && name.equals("Content-ID", true) -> contentId = cleanContentId(hr.readQuotedString())
+                        else -> hr.skipValue()
+                    }
+                } else {
+                    // Not a valid header start; ignore the rest of this part's headers.
+                    break
                 }
-            } else if (b >= 32) {
-                // Textual header: Token-text then a text value.
-                val name = hr.readTextString()
-                if (!hr.hasMore()) break
-                val isText = hr.peek() >= 32 && hr.peek() < 0x80
-                when {
-                    isText && name.equals("Content-Location", true) -> contentLocation = hr.readTextString()
-                    isText && name.equals("Content-ID", true) -> contentId = cleanContentId(hr.readQuotedString())
-                    else -> hr.skipValue()
-                }
-            } else {
-                // Not a valid header start; ignore the rest of this part's headers.
-                break
             }
+        } catch (e: Exception) {
+            clean = false // keep the data with the headers read so far
         }
-        return MmsPart(
+        val part = MmsPart(
             contentType = ct.mimeType,
             data = data,
             charset = ct.charset,
@@ -327,6 +362,7 @@ internal object Multipart {
             contentId = contentId,
             contentLocation = contentLocation,
         )
+        return PartResult(part, clean)
     }
 
     private fun cleanContentId(raw: String): String? =
@@ -344,27 +380,48 @@ internal object Multipart {
         return d
     }
 
-    fun write(w: WspWriter, parts: List<MmsPart>) {
+    /** The encoded header block of every part, computed once so the body can be sized exactly. */
+    fun encodeHeaders(parts: List<MmsPart>): List<ByteArray> = parts.map { p ->
+        val hw = WspWriter()
+        ContentTypes.write(hw, p.contentType, charset = p.charset, name = p.name)
+        p.contentLocation?.let { hw.octet(0x80 or P_CONTENT_LOCATION).textString(it) }
+        p.contentId?.let { id ->
+            val bare = id.trim().removePrefix("<").removeSuffix(">")
+            hw.octet(0x80 or P_CONTENT_ID).quotedString("<$bare>")
+        }
+        p.fileName?.let { fn ->
+            hw.octet(0x80 or P_CONTENT_DISPOSITION).withLength {
+                octet(0x82) // inline
+                octet(0x80 or ContentTypes.P_FILENAME_DEP)
+                textString(fn)
+            }
+        }
+        hw.toByteArray()
+    }
+
+    /** Exact size in bytes of what [write] appends. */
+    fun encodedSize(parts: List<MmsPart>, headers: List<ByteArray>): Long {
+        var n = uintvarSize(parts.size.toLong()).toLong()
+        for (i in parts.indices) {
+            n += uintvarSize(headers[i].size.toLong()) + uintvarSize(parts[i].data.size.toLong())
+            n += headers[i].size.toLong() + parts[i].data.size
+        }
+        return n
+    }
+
+    private fun uintvarSize(v: Long): Int {
+        var n = 1
+        var x = v ushr 7
+        while (x != 0L) { n++; x = x ushr 7 }
+        return n
+    }
+
+    fun write(w: WspWriter, parts: List<MmsPart>, headers: List<ByteArray> = encodeHeaders(parts)) {
         w.uintvar(parts.size.toLong())
-        for (p in parts) {
-            val hw = WspWriter()
-            ContentTypes.write(hw, p.contentType, charset = p.charset, name = p.name)
-            p.contentLocation?.let { hw.octet(0x80 or P_CONTENT_LOCATION).textString(it) }
-            p.contentId?.let { id ->
-                val bare = id.trim().removePrefix("<").removeSuffix(">")
-                hw.octet(0x80 or P_CONTENT_ID).quotedString("<$bare>")
-            }
-            p.fileName?.let { fn ->
-                hw.octet(0x80 or P_CONTENT_DISPOSITION).withLength {
-                    octet(0x82) // inline
-                    octet(0x80 or ContentTypes.P_FILENAME_DEP)
-                    textString(fn)
-                }
-            }
-            val headers = hw.toByteArray()
-            w.uintvar(headers.size.toLong())
+        for ((i, p) in parts.withIndex()) {
+            w.uintvar(headers[i].size.toLong())
             w.uintvar(p.data.size.toLong())
-            w.bytes(headers)
+            w.bytes(headers[i])
             w.bytes(p.data)
         }
     }
@@ -406,7 +463,7 @@ private object PduEncoder {
     private fun sendReq(p: SendReq): ByteArray {
         require(p.to.isNotEmpty() || p.cc.isNotEmpty() || p.bcc.isNotEmpty()) { "SendReq needs at least one recipient" }
         require(p.parts.isNotEmpty()) { "SendReq needs at least one part" }
-        val w = WspWriter().preamble(MessageType.SEND_REQ, p.transactionId, p.mmsVersion)
+        val w = WspWriter(256).preamble(MessageType.SEND_REQ, p.transactionId, p.mmsVersion)
         p.dateSeconds?.let { w.header(H.DATE).longInteger(it) }
         w.insertAddressFrom()
         w.addresses(H.TO, p.to)
@@ -442,8 +499,14 @@ private object PduEncoder {
         } else {
             ContentTypes.write(w, ContentTypes.MULTIPART_MIXED)
         }
-        Multipart.write(w, parts)
-        return w.toByteArray()
+        // The part data is the bulk of the PDU: size the output exactly so it is copied once and
+        // toByteArray() hands the buffer back as is.
+        val headers = Multipart.encodeHeaders(parts)
+        val total = w.size + Multipart.encodedSize(parts, headers)
+        require(total <= Int.MAX_VALUE) { "MMS too large to encode" }
+        val out = WspWriter(total.toInt()).bytes(w.toByteArray())
+        Multipart.write(out, parts, headers)
+        return out.toByteArray()
     }
 
     private fun notifyResp(p: NotifyRespInd): ByteArray {

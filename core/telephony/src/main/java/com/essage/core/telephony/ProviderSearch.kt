@@ -29,19 +29,77 @@ internal object LikePattern {
 }
 
 /**
+ * Makes Persian and Arabic spellings of the same text match: Arabic yeh and kaf become the
+ * Persian letters, Persian and Arabic digits become ASCII, and zero-width non-joiners (which
+ * people type or skip at will) are dropped. Pure, so it is JVM-tested.
+ */
+internal object SearchFold {
+    private const val ZWNJ = '\u200C'
+    private const val ARABIC_YEH = '\u064A'
+    private const val PERSIAN_YEH = '\u06CC'
+    private const val ARABIC_KAF = '\u0643'
+    private const val PERSIAN_KAF = '\u06A9'
+    private const val ARABIC_INDIC_ZERO = '\u0660'
+    private const val PERSIAN_ZERO = '\u06F0'
+
+    /** The text with every variant replaced by its canonical form and ZWNJ removed. */
+    fun fold(text: String): String = buildString(text.length) {
+        for (c in text) {
+            when (c) {
+                ZWNJ -> Unit
+                ARABIC_YEH -> append(PERSIAN_YEH)
+                ARABIC_KAF -> append(PERSIAN_KAF)
+                in ARABIC_INDIC_ZERO..(ARABIC_INDIC_ZERO + 9) -> append('0' + (c - ARABIC_INDIC_ZERO))
+                in PERSIAN_ZERO..(PERSIAN_ZERO + 9) -> append('0' + (c - PERSIAN_ZERO))
+                else -> append(c)
+            }
+        }
+    }
+
+    /**
+     * SQL that gives [column] the same folding as [fold], so `LIKE` on it matches every spelling.
+     * Only the replacements the (folded) [foldedQuery] can be affected by are included, to keep the
+     * scan cheap: letters matter only for queries with yeh or kaf, digits only for queries with digits.
+     */
+    fun columnExpression(column: String, foldedQuery: String): String {
+        var expr = "REPLACE($column, '$ZWNJ', '')"
+        if (foldedQuery.any { it == PERSIAN_YEH }) expr = "REPLACE($expr, '$ARABIC_YEH', '$PERSIAN_YEH')"
+        if (foldedQuery.any { it == PERSIAN_KAF }) expr = "REPLACE($expr, '$ARABIC_KAF', '$PERSIAN_KAF')"
+        if (foldedQuery.any { it in '0'..'9' }) {
+            for (digit in 0..9) {
+                expr = "REPLACE($expr, '${ARABIC_INDIC_ZERO + digit}', '$digit')"
+                expr = "REPLACE($expr, '${PERSIAN_ZERO + digit}', '$digit')"
+            }
+        }
+        return expr
+    }
+}
+
+/**
  * Message search over the Telephony provider. Blocking; the repository calls it on IO.
- * Reads stop once [limit] rows are mapped, without relying on a provider-specific LIMIT clause.
+ * Each query asks the provider for at most [limit] rows and reads no more than that.
  */
 internal class ProviderSearch(private val resolver: ContentResolver) {
 
     fun search(query: String, limit: Int): List<Message> {
-        val pattern = LikePattern.contains(query.trim())
-        return (searchSms(pattern, limit) + searchMms(pattern, limit))
-            .sortedByDescending { it.dateMillis }
-            .take(limit)
+        val folded = SearchFold.fold(query.trim())
+        if (folded.isEmpty()) return emptyList()
+        // Folding runs SQL functions over the columns; a provider that rejects them still gets plain matching.
+        return searchWith(folded, limit, fold = true) ?: searchWith(query.trim(), limit, fold = false).orEmpty()
     }
 
-    private fun searchSms(pattern: String, limit: Int): List<Message> = queryUpTo(
+    /** Null when the provider rejected a query (so the caller can retry another way). */
+    private fun searchWith(text: String, limit: Int, fold: Boolean): List<Message>? {
+        val pattern = LikePattern.contains(text)
+        val sms = searchSms(pattern, limit, bodyExpression(SmsColumns.BODY, text, fold)) ?: return null
+        val mms = searchMms(pattern, limit, bodyExpression(MmsPartColumns.TEXT, text, fold)) ?: return null
+        return (sms + mms).sortedByDescending { it.dateMillis }.take(limit)
+    }
+
+    private fun bodyExpression(column: String, text: String, fold: Boolean): String =
+        if (fold) SearchFold.columnExpression(column, text) else column
+
+    private fun searchSms(pattern: String, limit: Int, body: String): List<Message>? = queryUpTo(
         uri = Sms.CONTENT_URI,
         projection = arrayOf(
             SmsColumns.ID,
@@ -54,7 +112,7 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
             SmsColumns.READ,
             SmsColumns.SUBSCRIPTION_ID,
         ),
-        selection = "${SmsColumns.BODY} LIKE ? ${LikePattern.ESCAPE_CLAUSE}",
+        selection = "$body LIKE ? ${LikePattern.ESCAPE_CLAUSE}",
         args = arrayOf(pattern),
         sortOrder = "${SmsColumns.DATE} DESC",
         limit = limit,
@@ -75,19 +133,19 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
     }
 
     /** Text parts first (the only place MMS text lives), then the messages they belong to. */
-    private fun searchMms(pattern: String, limit: Int): List<Message> {
+    private fun searchMms(pattern: String, limit: Int, text: String): List<Message>? {
         val texts = LinkedHashMap<Long, MutableList<String>>()
         queryUpTo(
             uri = ProviderUris.MMS_PART.toUri(),
             projection = arrayOf(MmsPartColumns.MESSAGE_ID, MmsPartColumns.TEXT),
-            selection = "${MmsPartColumns.CONTENT_TYPE} = ? AND ${MmsPartColumns.TEXT} LIKE ? ${LikePattern.ESCAPE_CLAUSE}",
+            selection = "${MmsPartColumns.CONTENT_TYPE} = ? AND $text LIKE ? ${LikePattern.ESCAPE_CLAUSE}",
             args = arrayOf(MmsPartColumns.TEXT_PLAIN, pattern),
             sortOrder = "${MmsPartColumns.MESSAGE_ID} DESC",
             limit = limit * 2,
         ) { c ->
-            val text = c.string(MmsPartColumns.TEXT) ?: return@queryUpTo null
-            texts.getOrPut(c.long(MmsPartColumns.MESSAGE_ID)) { mutableListOf() } += text
-        }
+            val partText = c.string(MmsPartColumns.TEXT) ?: return@queryUpTo null
+            texts.getOrPut(c.long(MmsPartColumns.MESSAGE_ID)) { mutableListOf() } += partText
+        } ?: return null
         if (texts.isEmpty()) return emptyList()
 
         val ids = texts.keys.take(limit)
@@ -136,7 +194,7 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
             args = args,
             sortOrder = "${SmsColumns.DATE} DESC",
             limit = 1,
-        ) { c -> c.long(SmsColumns.ID) to c.long(SmsColumns.DATE) }.firstOrNull()
+        ) { c -> c.long(SmsColumns.ID) to c.long(SmsColumns.DATE) }?.firstOrNull()
         val mms = queryUpTo(
             uri = Mms.Inbox.CONTENT_URI,
             projection = arrayOf(MmsColumns.ID, MmsColumns.DATE),
@@ -144,7 +202,7 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
             args = args,
             sortOrder = "${MmsColumns.DATE} DESC",
             limit = 1,
-        ) { c -> c.long(MmsColumns.ID) to mmsDateToMillis(c.long(MmsColumns.DATE)) }.firstOrNull()
+        ) { c -> c.long(MmsColumns.ID) to mmsDateToMillis(c.long(MmsColumns.DATE)) }?.firstOrNull()
 
         val target = when {
             mms != null && (sms == null || mms.second > sms.second) ->
@@ -161,6 +219,7 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
         }
     }
 
+    /** Up to [limit] mapped rows; null when the provider rejected the query. */
     private inline fun <T> queryUpTo(
         uri: Uri,
         projection: Array<String>,
@@ -169,8 +228,8 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
         sortOrder: String?,
         limit: Int,
         mapRow: (Cursor) -> T?,
-    ): List<T> = try {
-        resolver.query(uri, projection, selection, args, sortOrder)?.use { cursor ->
+    ): List<T>? = try {
+        resolver.openCursor(uri, projection, selection, args, sortOrder, limit)?.use { cursor ->
             val out = ArrayList<T>(minOf(limit, cursor.count.coerceAtLeast(0)))
             while (out.size < limit && cursor.moveToNext()) {
                 mapRow(cursor)?.let(out::add)
@@ -181,8 +240,11 @@ internal class ProviderSearch(private val resolver: ContentResolver) {
         Log.w(TAG, "No permission to search $uri", e)
         emptyList()
     } catch (e: IllegalArgumentException) {
-        // Some OEM providers reject the ESCAPE clause or a column; search degrades to nothing.
+        // Some OEM providers reject the ESCAPE clause, a function or a column.
         Log.w(TAG, "Search query rejected by $uri", e)
-        emptyList()
+        null
+    } catch (e: android.database.SQLException) {
+        Log.w(TAG, "Search query failed on $uri", e)
+        null
     }
 }

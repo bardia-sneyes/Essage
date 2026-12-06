@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Backup: warning, export for analysis, cancelled -->
+    <string name="set_backup_warning">این فایل رمزگذاری نشده و همهٔ پیام‌ها را به‌صورت متن ساده دارد. آن را جای امنی نگه دارید.</string>
+    <string name="set_backup_analysis_export">خروجی برای تحلیل</string>
+    <string name="set_backup_analysis_detail">همان پشتیبان همیشگی، به‌علاوهٔ برداشت Essage از هر پیامک و هر گفتگو: دسته، کد بودن یا نبودن، تشخیص هرزنامه و مخاطب بودن. برای بررسی هرزنامه روی رایانه. مثل هر پشتیبان دیگری وارد می‌شود.</string>
+    <string name="set_backup_cancelled_export">متوقف شد. فایل ناتمام پاک شد.</string>
+    <string name="set_backup_cancelled_import">متوقف شد. آنچه تا اینجا بازیابی شده می‌ماند.</string>
+</resources>
