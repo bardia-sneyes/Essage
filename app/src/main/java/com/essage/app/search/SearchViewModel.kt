@@ -3,13 +3,20 @@ package com.essage.app.search
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.conversation.ConversationEntries
+import com.essage.app.util.Addresses
 import com.essage.core.data.ConversationPrefs
+import com.essage.core.data.SpamLists
+import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.Conversation
+import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
@@ -33,6 +41,11 @@ data class SearchUiState(
     val groups: List<SearchGroup> = emptyList(),
     /** The query the message results belong to; differs from [query] while typing. */
     val resultsFor: String = "",
+    /**
+     * Message hits ([com.essage.app.conversation.ConversationEntries.keyOf]) that "Hide each
+     * message" hides: their text is not shown, here as in the inbox.
+     */
+    val hiddenHits: Set<String> = emptySet(),
 ) {
     val hitCount: Int get() = groups.sumOf { it.hits.size }
 }
@@ -44,6 +57,8 @@ class SearchViewModel(
     private val repository: MessagesRepository,
     /** For the names the user gave groups; without it threads are known by their members only. */
     private val prefs: ConversationPrefs? = null,
+    /** The spam lists, for hiding the texts "Hide each message" hides; null hides none. */
+    private val spam: SpamLists? = null,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
 
@@ -93,26 +108,59 @@ class SearchViewModel(
         }
         .flowOn(Dispatchers.Default)
 
-    val state: StateFlow<SearchUiState> = combine(query, people, bodies, conversations) { q, matchedPeople, results, all ->
+    private val filter: Flow<SpamFilter> = (spam?.changes()?.map { it.filter } ?: flowOf(SpamFilter.EMPTY))
+        .catch { e ->
+            Log.w(TAG, "Could not read the spam lists", e)
+            emit(SpamFilter.EMPTY)
+        }
+
+    val state: StateFlow<SearchUiState> = combine(query, people, bodies, conversations, filter) { q, matchedPeople, results, all, spamFilter ->
         // Message hits carry the members' names; a named group shows its own.
         val names = all.mapNotNull { c -> c.customTitle?.let { c.threadId to it } }.toMap()
+        val groups = results.groups.orEmpty()
         SearchUiState(
             query = q,
             searching = results.searching,
             people = matchedPeople,
-            groups = results.groups.orEmpty().map { g -> names[g.threadId]?.let { g.copy(title = it) } ?: g },
+            groups = groups.map { g -> names[g.threadId]?.let { g.copy(title = it) } ?: g },
             resultsFor = results.query,
+            hiddenHits = hiddenHits(groups, all, spamFilter),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
     fun setQuery(value: String) {
         query.value = value
     }
 
+    /** The hits whose text "Hide each message" hides (incoming texts with a filtered word). */
+    private fun hiddenHits(groups: List<SearchGroup>, all: List<Conversation>, filter: SpamFilter): Set<String> {
+        if (!filter.options.hideEachMessage || filter.words.isEmpty()) return emptySet()
+        val byThread = all.associateBy { it.threadId }
+        val hidden = HashSet<String>()
+        groups.forEach { group ->
+            val recipients = byThread[group.threadId]?.recipients.orEmpty()
+            group.hits.forEach { hit ->
+                val m = hit.message
+                if (m.direction == Direction.Incoming && m.body.isNotBlank() && filter.hides(
+                        MessageInput(
+                            body = m.body,
+                            sender = m.address,
+                            senderIsContact = recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
+                            timestampMillis = m.dateMillis,
+                        ),
+                    )
+                ) {
+                    hidden += ConversationEntries.keyOf(m)
+                }
+            }
+        }
+        return hidden
+    }
+
     companion object {
         /** One letter would match most of the message store; names still match from one. */
         const val MIN_BODY_QUERY = 2
-        private const val DEBOUNCE_MILLIS = 180L
+        private const val DEBOUNCE_MILLIS = 250L
         private const val TAG = "Search"
     }
 }

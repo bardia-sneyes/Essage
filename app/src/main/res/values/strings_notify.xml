@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Code notification when previews are hidden -->
+    <string name="notify_code_hidden">Open the message to see the code</string>
+
+    <!-- Class 0 (flash) texts -->
+    <string name="notify_channel_flash">Flash messages</string>
+    <string name="notify_channel_flash_description">Texts the sender wants you to read at once</string>
+    <string name="notify_flash_title">Flash message</string>
+
+    <!-- Picture message download -->
+    <string name="notify_download_failed">Couldn\'t download the picture message. Tap the notification to try again.</string>
+
+    <!-- Home screen widget -->
+    <string name="notify_widget_open">Open Essage</string>
+    <string name="notify_widget_new_message">New message</string>
+    <string name="notify_widget_code_card">Code %1$s from %2$s</string>
+    <string name="notify_widget_copy_code">Copy code %1$s</string>
+    <string name="notify_widget_row">%1$s: %2$s</string>
+    <string name="notify_widget_row_unread">Unread, %1$s: %2$s</string>
+    <string name="notify_widget_row_unread_title_only">Unread, %1$s</string>
+    <string name="notify_widget_preview_code">482913</string>
+    <string name="notify_widget_preview_sender">MyBank</string>
+    <string name="notify_widget_preview_row_one">Sam</string>
+    <string name="notify_widget_preview_row_two">Lunch at one?</string>
+</resources>

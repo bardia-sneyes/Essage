@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Conversation: failures and notices added by the review improvements -->
+    <string name="conv_delete_failed">حذف نشد. شاید قبلاً پاک شده باشد.</string>
+    <string name="conv_delete_thread_failed">گفتگو حذف نشد. شاید قبلاً پاک شده باشد.</string>
+    <string name="conv_shared_trimmed">بعضی از فایل‌های به‌اشتراک‌گذاشته‌شده اضافه نشدند: تعدادشان زیاد یا حجمشان زیاد بود.</string>
+    <string name="conv_forward_trimmed">در هر بار فقط %1$d پیوست از %2$d پیوست قابل ارسال است.</string>
+    <string name="conv_load_failed">بارگذاری این گفتگو انجام نشد</string>
+    <string name="conv_load_failed_detail">در حال حاضر خواندن پیام‌ها ممکن نیست.</string>
+    <string name="conv_load_retry">تلاش دوباره</string>
+</resources>

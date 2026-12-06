@@ -36,7 +36,10 @@ import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.IncomingListener
 import com.essage.core.telephony.Telephony
 import com.essage.core.telephony.WaitingMmsListener
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,7 +85,7 @@ class EssageApp : Application() {
         ).also { source ->
             // The widget follows the inbox: read, new, deleted or moved threads.
             appScope.launch {
-                source.lists.filterNotNull().debounce(WIDGET_DEBOUNCE_MILLIS).collect { EssageWidget.refresh(this@EssageApp) }
+                source.lists.filterNotNull().debounce(WIDGET_DEBOUNCE_MILLIS).collectGuarded("Widget follows inbox") { EssageWidget.refresh(this@EssageApp) }
             }
         }
     }
@@ -98,12 +101,15 @@ class EssageApp : Application() {
     @Volatile private var inForeground = false
 
     /** For work that must outlive a screen, e.g. a receiver's goAsync() job. */
-    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope: CoroutineScope = CoroutineScope(
+        // A failure nobody caught is logged, not thrown at the process: one broken job never takes the app down.
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("EssageApp", "A background job failed", e) },
+    )
 
     override fun onCreate() {
         super.onCreate()
         AppText.install(this)
-        notifier.createChannels()
+        createChannelsIfStale()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
@@ -119,7 +125,7 @@ class EssageApp : Application() {
             },
         )
         appScope.launch {
-            settings.settings.map { it.appLock }.distinctUntilChanged().collect { lock.onSettingChanged(it) }
+            settings.settings.map { it.appLock }.distinctUntilChanged().collectGuarded("App lock setting") { lock.onSettingChanged(it) }
         }
         // The widget masks itself with the app lock or hidden previews: redraw when they change.
         appScope.launch {
@@ -127,10 +133,15 @@ class EssageApp : Application() {
                 .map { it.appLock || it.notificationPreview == NotificationPreview.Hide }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { EssageWidget.refresh(this@EssageApp) }
+                .collectGuarded("Widget refresh") { EssageWidget.refresh(this@EssageApp) }
         }
-        // Agent chat was removed: clear what it left on phones that had it.
-        appScope.launch(Dispatchers.IO) { RemovedAgentData.clear(this@EssageApp) }
+        // Agent chat was removed: clear what it left on phones that had it, once, and not in the
+        // first seconds while the first screen is being drawn.
+        appScope.launch(Dispatchers.IO) {
+            if (RemovedAgentData.isDone(this@EssageApp)) return@launch
+            kotlinx.coroutines.delay(STARTUP_SWEEP_DELAY_MILLIS)
+            RemovedAgentData.clear(this@EssageApp)
+        }
         // Every categorizer call (inbox, notifications, replies) sees the user's spam lists.
         Intelligence.install(MessageIntelligence(categorizer = SpamAwareCategorizer(RuleCategorizer(), ::spamFilter)))
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
@@ -143,30 +154,45 @@ class EssageApp : Application() {
         // starts the process, and its popup shouldn't wait behind a database sweep.
         appScope.launch {
             kotlinx.coroutines.delay(STARTUP_SWEEP_DELAY_MILLIS)
-            settings.settings.map { it.otpAutoDelete to it.oldMessagesAutoDelete }.distinctUntilChanged().collect { (codes, old) ->
+            settings.settings.map { it.otpAutoDelete to it.oldMessagesAutoDelete }.distinctUntilChanged().collectGuarded("Code cleanup") { (codes, old) ->
                 CodeCleanup.schedule(this@EssageApp, enabled = codes != CodeAutoDelete.Off || old != OldMessagesAutoDelete.Off)
-                try {
-                    CodeCleanup.run(this@EssageApp)
-                } catch (e: Exception) {
-                    Log.w("EssageApp", "Code cleanup failed", e)
-                }
+                CodeCleanup.run(this@EssageApp)
             }
         }
         // "Hide each message" and "Check saved contacts" apply at once.
         appScope.launch {
-            settings.settings.map { it.spamOptions }.distinctUntilChanged().collect { data.spam.setOptions(it) }
+            settings.settings.map { it.spamOptions }.distinctUntilChanged().collectGuarded("Spam options") { data.spam.setOptions(it) }
         }
         // A new "Delete spam" age applies at once (the sweep also runs each time Essage opens).
         appScope.launch {
-            settings.settings.map { it.spamAutoDelete }.distinctUntilChanged().collect { if (inForeground) sweepSpam() }
+            settings.settings.map { it.spamAutoDelete }.distinctUntilChanged().collectGuarded("Spam auto-delete setting") { if (inForeground) sweepSpam() }
         }
         // Keep the telephony layer's options in step with the user's settings. Set once here, not
         // only in the coroutine: a receiver can start the process and run before it gets a turn,
         // and the defaults download MMS.
         applyTelephonyOptions(settings.current)
         appScope.launch {
-            settings.settings.collect { current -> applyTelephonyOptions(current) }
+            settings.settings.collectGuarded("Telephony options") { current -> applyTelephonyOptions(current) }
         }
+    }
+
+    /**
+     * Creates the notification channels when this build or language has not created them yet.
+     * Their names are translated and their ids can change with an update, so either one counts;
+     * on every other start nothing is asked of the system. Before any notification can be posted,
+     * so it stays in [onCreate] rather than waiting for the first frame.
+     */
+    private fun createChannelsIfStale() {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).longVersionCode
+        } catch (e: PackageManager.NameNotFoundException) {
+            -1L
+        }
+        val stamp = "$version/${resources.configuration.locales.toLanguageTags()}"
+        val flags = getSharedPreferences(STARTUP_FLAGS, MODE_PRIVATE)
+        if (flags.getString(CHANNELS_STAMP, null) == stamp) return
+        notifier.createChannels()
+        flags.edit().putString(CHANNELS_STAMP, stamp).apply()
     }
 
     private fun applyTelephonyOptions(current: com.essage.app.settings.AppSettings) {
@@ -196,6 +222,26 @@ class EssageApp : Application() {
 }
 
 val Context.essageApp: EssageApp get() = applicationContext as EssageApp
+
+/** Small start-up facts kept between runs: when the channels were last created, what was cleaned. */
+internal const val STARTUP_FLAGS = "startup_flags"
+private const val CHANNELS_STAMP = "channels_stamp"
+
+/**
+ * Runs [action] for each value; a value it fails on is logged and skipped, so one bad value (or a
+ * provider that throws) doesn't end the collector for the rest of the process.
+ */
+private suspend fun <T> Flow<T>.collectGuarded(what: String, action: suspend (T) -> Unit) {
+    collect { value ->
+        try {
+            action(value)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("EssageApp", "$what failed", e)
+        }
+    }
+}
 
 /** How long after the process starts the first auto-delete sweep waits. */
 private const val STARTUP_SWEEP_DELAY_MILLIS = 10_000L

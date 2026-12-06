@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Day words in dates: inbox rows, day separators, scheduled times. -->
+    <string name="time_today">امروز</string>
+    <string name="time_yesterday">دیروز</string>
+    <string name="time_tomorrow">فردا</string>
+
+    <!-- Shown when a permission was refused or taken back. -->
+    <string name="shell_not_now">فعلاً نه</string>
+    <string name="shell_notifications_off_title">اعلان‌ها خاموش است</string>
+    <string name="shell_notifications_off_message">Essage نمی‌تواند خبر بدهد که پیامک یا کدی رسیده است. اعلان‌ها را در تنظیمات روشن کنید.</string>
+    <string name="shell_notification_settings">تنظیمات اعلان</string>
+    <string name="shell_contacts_off_title">نام را ببینید، نه شماره را</string>
+    <string name="shell_contacts_off_message">اگر اجازهٔ دسترسی به مخاطبان را بدهید، Essage به‌جای شمارهٔ تلفن، نامی را که ذخیره کرده‌اید نشان می‌دهد. مخاطبان شما روی همین گوشی می‌مانند.</string>
+    <string name="shell_allow_contacts">اجازهٔ دسترسی به مخاطبان</string>
+    <string name="shell_app_settings">تنظیمات برنامه</string>
+</resources>

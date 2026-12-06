@@ -17,11 +17,11 @@ import java.util.UUID
 object CaptureFiles {
     private const val DIR = "captures"
     private const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
+    private const val PRUNE_EVERY_MS = 10 * 60 * 1000L
 
-    /** A new empty file named [name] in its own folder. */
+    /** A new empty file named [name] in its own folder. Old files are cleared by [prune], off the UI thread. */
     fun newFile(context: Context, name: String): File {
         val root = File(context.cacheDir, DIR)
-        prune(root)
         val dir = File(root, UUID.randomUUID().toString()).apply { mkdirs() }
         return File(dir, name)
     }
@@ -70,8 +70,15 @@ object CaptureFiles {
         }
     }
 
-    private fun prune(root: File) {
-        val cutoff = System.currentTimeMillis() - MAX_AGE_MS
-        root.listFiles()?.forEach { if (it.lastModified() < cutoff) it.deleteRecursively() }
+    /** Deletes captures older than a day, at most once every few minutes. */
+    suspend fun prune(context: Context) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (now - lastPrune < PRUNE_EVERY_MS) return@withContext
+        lastPrune = now
+        val cutoff = now - MAX_AGE_MS
+        File(context.cacheDir, DIR).listFiles()?.forEach { if (it.lastModified() < cutoff) it.deleteRecursively() }
     }
+
+    @Volatile
+    private var lastPrune = 0L
 }

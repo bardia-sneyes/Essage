@@ -24,12 +24,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Scale
 import com.essage.app.R
 import com.essage.app.attachments.MediaPart
 import com.essage.app.util.ByteSize
@@ -46,6 +54,26 @@ import com.essage.core.telephony.PendingMms
 /** Pictures in a thread are shown at most this wide/high; tiles for other media match the width. */
 internal val AttachmentWidth = 220.dp
 
+/**
+ * A request that decodes [model] no larger than a [size] square (a thumbnail in a list never needs
+ * the original), under its own memory key so that it can't be mistaken for the viewer's full-size
+ * bitmap of the same part, and without the crossfade that makes scrolling a list stutter.
+ */
+@Composable
+internal fun rememberThumbnailRequest(model: Any, size: Dp, variant: String): ImageRequest {
+    val context = LocalPlatformContext.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    return remember(context, model, px, variant) {
+        ImageRequest.Builder(context)
+            .data(model)
+            .size(px, px)
+            .scale(Scale.FILL)
+            .memoryCacheKey("$model#$variant$px")
+            .crossfade(false)
+            .build()
+    }
+}
+
 /** A received or sent picture: a softly rounded, cropped square on a hairline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -59,7 +87,7 @@ internal fun ImageThumbnail(
 ) {
     val colors = EssageTheme.colors
     AsyncImage(
-        model = model,
+        model = rememberThumbnailRequest(model, size, "thread"),
         contentDescription = description,
         contentScale = ContentScale.Crop,
         modifier = modifier
@@ -209,7 +237,7 @@ internal fun ComposerAttachment(
             }
         } else {
             AsyncImage(
-                model = model,
+                model = rememberThumbnailRequest(model, 72.dp, "composer"),
                 contentDescription = stringResource(R.string.conv_picked_picture),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -219,15 +247,16 @@ internal fun ComposerAttachment(
                     .border(1.dp, colors.glassBorder, EssageTheme.shapes.m),
             )
         }
+        // The corner disc is 24dp; the touch target around it is the 48dp minimum.
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(EssageTheme.spacing.xs + EssageTheme.spacing.xxs)
+                .minimumInteractiveComponentSize()
                 .size(24.dp)
                 .background(Color(0xCC0A0A0B), CircleShape)
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)
                 .clip(CircleShape)
-                .clickable(onClick = onRemove)
+                .clickable(role = Role.Button, onClickLabel = removeLabel, onClick = onRemove)
                 .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.Center,
         ) {
@@ -247,3 +276,15 @@ internal fun kindLabel(contentType: String): String {
         else -> AppText.get(R.string.conv_kind_file)
     }
 }
+
+/** The size in bytes of a shared file as its provider reports it, or null when it doesn't. Blocks: call off the main thread. */
+internal fun sharedFileSize(resolver: android.content.ContentResolver, uri: android.net.Uri): Long? =
+    try {
+        resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+        }
+    } catch (e: SecurityException) {
+        null
+    } catch (e: IllegalArgumentException) {
+        null
+    }

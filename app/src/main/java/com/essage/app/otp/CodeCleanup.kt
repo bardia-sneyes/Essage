@@ -12,9 +12,17 @@ import com.essage.app.settings.CodeAutoDelete
 import com.essage.core.otp.OtpDetector
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import com.essage.app.cleanup.MessageCleanup
 
 /** Which stored messages "Auto-delete codes" removes. Pure. */
@@ -40,44 +48,61 @@ object CodeCleanupSelection {
     }
 }
 
-/** Deletes old code messages from the system store, and keeps the repeating alarm in step. */
+/**
+ * Deletes old code messages from the system store, on an hourly WorkManager job that survives
+ * reboots and runs without a standing alarm. [schedule] keeps the job in step with the settings.
+ */
 object CodeCleanup {
     private const val TAG = "CodeCleanup"
-    private const val ACTION = "com.essage.action.CODE_CLEANUP"
-    private const val INTERVAL_MS = AlarmManager.INTERVAL_FIFTEEN_MINUTES
+    private const val WORK_NAME = "code-cleanup"
+    private const val INTERVAL_HOURS = 1L
     private const val BATCH = 500
 
-    /** Caps one run at this many pages, so a huge store cannot hold the alarm for long. */
+    /** The repeating alarm of earlier versions; cancelled on upgrade. */
+    private const val LEGACY_ACTION = "com.essage.action.CODE_CLEANUP"
+
+    /** Caps one run at this many pages, so a huge store cannot hold the job for long. */
     private const val MAX_PAGES = 20
 
     /**
-     * Arms the repeating alarm while any clean-up is [enabled] (old codes or old messages), or
-     * cancels it. Inexact: a message lingers a little longer, no permission needed.
+     * Keeps the hourly job queued while any clean-up is [enabled] (old codes or old messages), or
+     * cancels it. Queued work is kept as it is, so calling this on every start is cheap. Also
+     * cancels the repeating alarm an older version left behind.
      */
     fun schedule(context: Context, enabled: Boolean) {
-        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-        val intent = pendingIntent(context)
-        if (!enabled) {
-            alarms.cancel(intent)
-        } else {
-            alarms.setInexactRepeating(
-                AlarmManager.RTC,
-                System.currentTimeMillis() + INTERVAL_MS,
-                INTERVAL_MS,
-                intent,
-            )
+        cancelLegacyAlarm(context)
+        try {
+            val work = WorkManager.getInstance(context)
+            if (!enabled) {
+                work.cancelUniqueWork(WORK_NAME)
+            } else {
+                work.enqueueUniquePeriodicWork(
+                    WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    PeriodicWorkRequestBuilder<CodeCleanupWorker>(INTERVAL_HOURS, TimeUnit.HOURS).build(),
+                )
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not schedule the clean-up", e)
         }
     }
 
-    internal fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
-        context,
-        0,
-        Intent(context, CodeCleanupReceiver::class.java).setAction(ACTION),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    /** Drops the 15-minute alarm of versions before the WorkManager job, if one is still set. */
+    private fun cancelLegacyAlarm(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val intent = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, CodeCleanupReceiver::class.java).setAction(LEGACY_ACTION),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) ?: return
+        alarms.cancel(intent)
+        intent.cancel()
+    }
 
     /** Deletes old codes and old messages as the settings say; returns how many messages went. */
-    suspend fun run(app: EssageApp, now: Long = System.currentTimeMillis()): Int {
+    suspend fun run(app: EssageApp, now: Long = System.currentTimeMillis()): Int = withContext(Dispatchers.IO) {
         val old = try {
             MessageCleanup.deleteOld(app, now)
         } catch (e: Exception) {
@@ -85,7 +110,7 @@ object CodeCleanup {
             Log.w(TAG, "Could not delete old messages", e)
             0
         }
-        return old + runCodes(app, now)
+        old + runCodes(app, now)
     }
 
     private suspend fun runCodes(app: EssageApp, now: Long): Int {
@@ -122,8 +147,8 @@ object CodeCleanup {
             )
             for (m in doomed) {
                 try {
-                    repository.deleteMessage(m.id, isMms = false)
-                    deleted++
+                    // Counted only when the provider really removed it.
+                    if (repository.deleteMessage(m.id, isMms = false)) deleted++
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     Log.w(TAG, "Could not delete code message ${m.id}", e)
@@ -136,12 +161,30 @@ object CodeCleanup {
     }
 }
 
-/** The alarm of [CodeCleanup]. */
+/** The worker behind [CodeCleanup]. */
+class CodeCleanupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        try {
+            CodeCleanup.run(applicationContext.essageApp)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w("CodeCleanup", "Cleanup failed", e)
+        }
+        // A failed run is simply tried again next hour.
+        return Result.success()
+    }
+}
+
+/**
+ * The alarm of earlier versions. Still declared in the manifest, so an alarm that was set before
+ * the update and has not been cancelled yet finds its receiver instead of crashing; [CodeCleanup.schedule]
+ * cancels it at the next start.
+ */
 class CodeCleanupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.essageApp
         val pending = goAsync()
-        app.appScope.launch {
+        app.appScope.launch(Dispatchers.IO) {
             try {
                 CodeCleanup.run(app)
             } catch (e: Exception) {

@@ -8,6 +8,8 @@ import android.widget.Toast
 import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.util.copySensitive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Copy, Mark read and Download buttons on notifications. */
@@ -32,21 +34,30 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
             ACTION_DOWNLOAD_MMS -> {
                 val messageId = intent.getLongExtra(Notifier.EXTRA_MESSAGE_ID, -1L)
-                if (tag != null) app.notifier.cancel(tag, id)
-                if (messageId >= 0) download(app, messageId)
+                // The notification stays until the result is known: a failure must leave a way to retry.
+                if (messageId >= 0) download(app, messageId, threadId, tag, id)
             }
         }
     }
 
-    /** Starts fetching a waiting MMS; when it lands it notifies like any new message. */
-    private fun download(app: com.essage.app.EssageApp, messageId: Long) {
+    /**
+     * Starts fetching a waiting MMS; when it lands it notifies like any new message and the
+     * waiting notification goes ([PendingMmsDownloads.landed]). A failure is reported by the
+     * "waiting" notification coming back; one that cannot even start is reported here.
+     */
+    private fun download(app: com.essage.app.EssageApp, messageId: Long, threadId: Long, tag: String?, id: Int) {
         Toast.makeText(app, app.getString(R.string.inbox_notif_downloading_picture), Toast.LENGTH_SHORT).show()
+        if (tag != null) PendingMmsDownloads.request(messageId, threadId, tag, id)
         val pending = goAsync()
-        app.appScope.launch {
+        app.appScope.launch(Dispatchers.IO) {
             try {
                 app.telephony.mms.download(messageId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w("NotificationAction", "MMS download failed", e)
+                PendingMmsDownloads.failed(messageId)
+                PendingMmsDownloads.showRetryMessage(app)
             } finally {
                 pending.finish()
             }

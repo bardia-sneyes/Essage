@@ -3,6 +3,7 @@ package com.essage.app.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,7 @@ import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.gradientBorder
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.rememberEssageHaptics
 
 /*
  * Grouped cards, the pattern of the inbox's pinned block carried to every list screen: rows on
@@ -169,6 +173,12 @@ fun Chevron(modifier: Modifier = Modifier) {
  * One row of a [GroupCard]: an optional [leading] (an [IconTile], an avatar), a title, an optional
  * muted subtitle and an optional [trailing] (a switch, a chevron). [divider] draws the hairline
  * above it, inset under the text. Rows without [onClick] are not focusable.
+ *
+ * A clickable row is one accessibility node (its texts merged) announced as a [role] (a button
+ * unless told otherwise), with [onClickLabel] and [onLongClickLabel] saying what a tap and a long
+ * press do. A row with a switch passes [checked] and [onCheckedChange] and puts a switch in
+ * [trailing]: the whole row is then the switch (Role.Switch), and the trailing one only draws it,
+ * so a screen reader sees one control. [enabled] is whether the row can be toggled.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -180,6 +190,12 @@ fun CardRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
+    role: Role = Role.Button,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
+    enabled: Boolean = true,
     divider: Boolean = false,
     /** Where the hairline starts: under the text, past the leading element. */
     dividerInset: Dp = if (leading != null) CardRowTextStart else EssageTheme.spacing.cardPadding,
@@ -190,10 +206,26 @@ fun CardRow(
     val spacing = EssageTheme.spacing
     val cardPadding = spacing.cardPadding
     val line = EssageTheme.colors.lineSubtle
-    val clickable = if (onClick != null) {
-        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    } else {
-        Modifier
+    val toggles = checked != null && onCheckedChange != null
+    val haptics = rememberEssageHaptics()
+    val clickable = when {
+        checked != null && onCheckedChange != null -> Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = {
+                haptics.tick()
+                onCheckedChange(it)
+            },
+        )
+        onClick != null -> Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onClickLabel = onClickLabel,
+            onLongClickLabel = onLongClickLabel,
+            role = role,
+        )
+        else -> Modifier
     }
     Row(
         modifier
@@ -237,7 +269,10 @@ fun CardRow(
                 )
             }
         }
-        trailing?.invoke()
+        if (trailing != null) {
+            // The row itself is the switch, so the drawn one is left out of the accessibility tree.
+            if (toggles) Box(Modifier.clearAndSetSemantics { }) { trailing() } else trailing()
+        }
     }
 }
 

@@ -22,6 +22,7 @@ object LinkPreviewParser {
     private val charsetValue = Regex("""charset\s*=\s*["']?([\w-]+)""", RegexOption.IGNORE_CASE)
     private val entity = Regex("""&(#[xX][0-9a-fA-F]{1,8}|#\d{1,8}|[a-zA-Z][a-zA-Z0-9]{1,31});""")
     private val whitespace = Regex("\\s+")
+    private val bidiControls = Regex("[\u202A-\u202E\u2066-\u2069]")
 
     private val namedEntities = mapOf(
         "amp" to "&", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "nbsp" to " ",
@@ -53,6 +54,7 @@ object LinkPreviewParser {
 
     private const val MAX_TITLE = 140
     private const val MAX_DESCRIPTION = 220
+    private const val MAX_SITE_NAME = 60
 
     fun parse(html: String, pageUrl: String): LinkPreview {
         val metas = HashMap<String, String>()
@@ -76,7 +78,7 @@ object LinkPreviewParser {
             title = title?.let { clip(it, MAX_TITLE) },
             description = description?.let { clip(it.replace(whitespace, " "), MAX_DESCRIPTION) },
             imageUrl = image,
-            siteName = meta("og:site_name"),
+            siteName = meta("og:site_name")?.let { clip(it.replace(whitespace, " "), MAX_SITE_NAME) }?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -171,7 +173,18 @@ object LinkPreviewParser {
         null
     }
 
-    private fun clip(text: String, max: Int): String = if (text.length <= max) text else text.take(max - 1).trimEnd() + "…"
+    /**
+     * Removes the bidi embedding, override and isolate marks (U+202A..202E, U+2066..2069) from page text:
+     * a page could use them to make its title read as something else, or to bend the text around it.
+     */
+    fun stripBidi(text: String): String = bidiControls.replace(text, "")
+
+    /** [text] without bidi marks, cut to at most [max] code points (an ellipsis counts as one), never inside a surrogate pair. */
+    internal fun clip(text: String, max: Int): String {
+        val clean = stripBidi(text)
+        if (clean.codePointCount(0, clean.length) <= max) return clean
+        return clean.substring(0, clean.offsetByCodePoints(0, max - 1)).trimEnd() + "…"
+    }
 
     internal fun decode(text: String): String {
         if ('&' !in text) return text

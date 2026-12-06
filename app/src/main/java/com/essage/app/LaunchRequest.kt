@@ -3,6 +3,7 @@ package com.essage.app
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
+import com.essage.app.notifications.ConversationIds
 import com.essage.app.notifications.Notifier
 import com.essage.app.util.SmsUri
 import com.essage.core.telephony.OutgoingAttachment
@@ -11,6 +12,16 @@ import com.essage.core.telephony.OutgoingAttachment
 sealed interface LaunchRequest {
     /** A notification tap. */
     data class OpenThread(val threadId: Long) : LaunchRequest
+
+    /**
+     * Text or pictures shared straight to one conversation (a Direct Share target of the system
+     * share sheet): that thread's composer opens with them.
+     */
+    data class ShareToThread(
+        val threadId: Long,
+        val body: String?,
+        val attachments: List<OutgoingAttachment> = emptyList(),
+    ) : LaunchRequest
 
     /**
      * SENDTO/VIEW sms: links, and text or pictures shared from other apps.
@@ -31,8 +42,17 @@ sealed interface LaunchRequest {
          */
         fun from(intent: Intent?, ownPackage: String? = null, typeOf: (Uri) -> String? = { null }): LaunchRequest? {
             if (intent == null) return null
-            val threadId = intent.getLongExtra(Notifier.EXTRA_THREAD_ID, -1L)
-            if (threadId >= 0) return OpenThread(threadId)
+            if (isOpenThread(intent)) {
+                val threadId = intent.getLongExtra(Notifier.EXTRA_THREAD_ID, -1L)
+                if (threadId >= 0) return OpenThread(threadId)
+            }
+
+            val share = shared(intent, ownPackage, typeOf)
+            if (share != null) {
+                // A Direct Share target names its conversation by shortcut id.
+                val threadId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)?.let(ConversationIds::threadIdOfShortcut)
+                return if (threadId != null) ShareToThread(threadId, share.body, share.attachments) else share
+            }
 
             return when (intent.action) {
                 Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
@@ -45,21 +65,32 @@ sealed interface LaunchRequest {
                         ?: target.body
                     Compose(target.addresses, body)
                 }
-                Intent.ACTION_SEND -> {
-                    val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-                    val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    val media = listOfNotNull(stream).toAttachments(intent.type, ownPackage, typeOf)
-                    if (text == null && media.isEmpty()) return null
-                    Compose(emptyList(), text, media)
-                }
-                Intent.ACTION_SEND_MULTIPLE -> {
-                    val streams = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    val media = streams.orEmpty().toAttachments(intent.type, ownPackage, typeOf)
-                    if (media.isEmpty()) return null
-                    Compose(emptyList(), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), media)
-                }
                 else -> null
             }
+        }
+
+        /**
+         * The thread-open extra is honoured only on the actions Essage's own senders use: its
+         * notifications and widget ([Notifier.ACTION_OPEN_THREAD]) and its conversation shortcuts
+         * (a data-less VIEW). Any other app can start this exported activity with any extras.
+         */
+        private fun isOpenThread(intent: Intent): Boolean =
+            intent.action == Notifier.ACTION_OPEN_THREAD || (intent.action == Intent.ACTION_VIEW && intent.data == null)
+
+        /** What a SEND or SEND_MULTIPLE intent shares, or null when it isn't one or carries nothing usable. */
+        private fun shared(intent: Intent, ownPackage: String?, typeOf: (Uri) -> String?): Compose? = when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                val media = listOfNotNull(stream).toAttachments(intent.type, ownPackage, typeOf)
+                if (text == null && media.isEmpty()) null else Compose(emptyList(), text, media)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val streams = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                val media = streams.orEmpty().toAttachments(intent.type, ownPackage, typeOf)
+                if (media.isEmpty()) null else Compose(emptyList(), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(), media)
+            }
+            else -> null
         }
 
         /** Keeps pictures and videos only; MMS can't carry what the share sheet calls a file. */

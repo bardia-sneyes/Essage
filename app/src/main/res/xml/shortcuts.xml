@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Direct Share: the share sheet offers each conversation shortcut as a target, and MainActivity
+    opens that conversation's composer with what was shared (it reads EXTRA_SHORTCUT_ID).
+    The category is the one ConversationShortcuts gives every conversation shortcut
+    (ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION).
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="com.essage.app.MainActivity">
+        <data android:mimeType="text/*" />
+        <data android:mimeType="image/*" />
+        <category android:name="android.shortcut.conversation" />
+    </share-target>
+</shortcuts>

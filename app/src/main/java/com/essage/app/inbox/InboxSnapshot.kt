@@ -9,14 +9,21 @@ import org.json.JSONObject
 
 /**
  * The last inbox, kept in a private file so a cold start can draw it before the message store
- * answers. Only what the rows show is kept. Blocking: call off the main thread.
+ * answers. Only what the first screen shows is kept: the pinned threads and the first rows of
+ * the inbox and the archive. One-time codes are not kept: the code is left out and its digits are
+ * masked in the saved text. Blocking: call off the main thread.
  */
 class InboxSnapshot(private val file: File) {
 
+    /** The text last read or written, so an unchanged inbox is not written again. */
+    @Volatile private var lastText: String? = null
+
     fun read(): InboxLists? {
         if (!file.exists()) return null
-        val root = JSONObject(file.readText())
+        val text = file.readText()
+        val root = JSONObject(text)
         if (root.optInt("v") != VERSION) return null
+        lastText = text
         return InboxLists(
             pinned = root.getJSONArray("pinned").items(),
             inbox = root.getJSONArray("inbox").items(),
@@ -25,24 +32,29 @@ class InboxSnapshot(private val file: File) {
         )
     }
 
+    /** Saves the top of [lists]; does nothing when that is what the file already holds. */
     fun write(lists: InboxLists) {
-        val root = JSONObject()
+        val text = JSONObject()
             .put("v", VERSION)
             .put("pinned", lists.pinned.json())
-            .put("inbox", lists.inbox.json())
-            .put("archived", lists.archived.json())
+            .put("inbox", lists.inbox.take(INBOX_ROWS).json())
+            .put("archived", lists.archived.take(ARCHIVED_ROWS).json())
             .put("hideCodes", lists.hideCodes)
+            .toString()
+        if (text == lastText && file.exists()) return
         file.parentFile?.mkdirs()
         // Written aside and moved into place, so a crash mid-write never leaves half a file.
         val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(root.toString())
+        temp.writeText(text)
         if (!temp.renameTo(file)) {
             file.delete()
             temp.renameTo(file)
         }
+        lastText = text
     }
 
     fun delete() {
+        lastText = null
         file.delete()
     }
 
@@ -53,7 +65,7 @@ class InboxSnapshot(private val file: File) {
                 JSONObject()
                     .put("t", c.threadId)
                     .put("d", c.dateMillis)
-                    .put("s", c.snippet)
+                    .put("s", if (item.code != null) maskCode(c.snippet, item.code) else c.snippet)
                     .put("u", c.unreadCount)
                     .putOpt("nm", c.customTitle)
                     .put(
@@ -64,7 +76,6 @@ class InboxSnapshot(private val file: File) {
                             }
                         },
                     )
-                    .putOpt("c", item.code)
                     .put("k", item.category.name)
                     .put("pin", item.isPinned)
                     .put("mute", item.isMuted)
@@ -90,7 +101,8 @@ class InboxSnapshot(private val file: File) {
                 unreadCount = o.getInt("u"),
                 customTitle = o.optStringOrNull("nm"),
             ),
-            code = o.optStringOrNull("c"),
+            // Codes are never kept (older files may hold them: ignored).
+            code = null,
             category = MessageCategory.entries.firstOrNull { it.name == o.optString("k") } ?: MessageCategory.Personal,
             isPinned = o.optBoolean("pin"),
             isMuted = o.optBoolean("mute"),
@@ -102,7 +114,25 @@ class InboxSnapshot(private val file: File) {
 
     private fun JSONObject.optStringOrNull(key: String): String? = if (has(key) && !isNull(key)) getString(key) else null
 
-    private companion object {
+    internal companion object {
         const val VERSION = 1
+
+        /** About five screens of the inbox; the rest comes from the live lists a moment later. */
+        const val INBOX_ROWS = 60
+        const val ARCHIVED_ROWS = 30
+
+        private const val MASK = "••••"
+
+        /** Any run of four or more digits (single spaces or hyphens inside), in any script. */
+        private val DIGIT_RUN = Regex("""\p{Nd}(?:[ \-]?\p{Nd}){3,}""")
+
+        /**
+         * [snippet] with [code] and every other long run of digits hidden. Safe to keep on disk:
+         * the code of a message must not outlive its time-out in a file.
+         */
+        fun maskCode(snippet: String, code: String): String {
+            val literal = if (code.isBlank()) snippet else snippet.replace(code, MASK, ignoreCase = true)
+            return DIGIT_RUN.replace(literal, MASK)
+        }
     }
 }

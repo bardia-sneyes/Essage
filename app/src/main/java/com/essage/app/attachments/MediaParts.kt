@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,8 +42,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +74,8 @@ private fun PartCard(
     onClick: (() -> Unit)?,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Things inside the card that its own click would otherwise hide from TalkBack. */
+    actions: List<CustomAccessibilityAction> = emptyList(),
     content: @Composable () -> Unit,
 ) {
     val colors = EssageTheme.colors
@@ -82,7 +87,10 @@ private fun PartCard(
             .background(Brush.verticalGradient(listOf(colors.surfaceRaised, lerp(colors.surfaceRaised, colors.background, 0.35f))))
             .gradientBorder(1.dp, Brush.verticalGradient(listOf(colors.glassHighlight, colors.glassBorder)), shape)
             .combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                if (actions.isNotEmpty()) customActions = actions
+            },
     ) {
         content()
     }
@@ -130,7 +138,7 @@ fun MediaPart(
 private fun AudioPart(attachment: Attachment, onLongClick: () -> Unit) {
     val media = LocalAttachmentMedia.current
     val playback = media.playback.value?.takeIf { it.uri == attachment.uri }
-    val known by produceState<Long?>(null, attachment.uri) { value = media.durationOf(attachment.uri) }
+    val known by produceState<Long?>(null, media, attachment.uri) { value = media.durationOf(attachment.uri) }
     AudioBubble(
         playing = playback?.playing == true,
         progress = playback?.progress ?: 0f,
@@ -159,6 +167,8 @@ fun AudioBubble(
     val spacing = EssageTheme.spacing
     val bars = remember(seed) { waveform(seed, 30) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // The tap handler below outlives recompositions: it must call the latest onSeek.
+    val currentOnSeek by rememberUpdatedState(onSeek)
     PartCard(description = stringResource(if (playing) R.string.media_voice_note_pause else R.string.media_voice_note_play), onClick = onToggle, onLongClick = onLongClick) {
         Row(
             Modifier.padding(spacing.m),
@@ -182,10 +192,10 @@ fun AudioBubble(
                     Modifier
                         .fillMaxWidth()
                         .height(26.dp)
-                        .pointerInput(Unit) {
+                        .pointerInput(rtl) {
                             detectTapGestures { offset ->
                                 val fraction = offset.x / size.width
-                                onSeek(if (rtl) 1f - fraction else fraction)
+                                currentOnSeek(if (rtl) 1f - fraction else fraction)
                             }
                         },
                 ) {
@@ -240,8 +250,8 @@ internal fun waveform(seed: String, count: Int): List<Float> {
 @Composable
 private fun ContactPart(attachment: Attachment, onOpen: () -> Unit, onLongClick: () -> Unit) {
     val media = LocalAttachmentMedia.current
-    val card by produceState<ContactCard?>(null, attachment.uri) {
-        value = media.readText(attachment.uri)?.let(VCard::parse)
+    val card by produceState<ContactCard?>(null, media, attachment.uri) {
+        value = media.contactCard(attachment.uri)
     }
     val context = LocalContext.current
     val fallback = attachment.name?.removeSuffix(".vcf")?.removeSuffix(".VCF")?.takeIf { it.isNotBlank() } ?: stringResource(R.string.media_contact)
@@ -278,7 +288,24 @@ fun ContactChip(
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
-    PartCard(description = stringResource(R.string.media_contact_description, name, number.orEmpty()), onClick = onOpen, onLongClick = onLongClick) {
+    val addLabel = stringResource(R.string.media_add_to_contacts)
+    // The card is one clickable for TalkBack, so "Add to contacts" is also offered as an action of it.
+    val actions = if (onAdd != null) {
+        listOf(
+            CustomAccessibilityAction(addLabel) {
+                onAdd()
+                true
+            },
+        )
+    } else {
+        emptyList()
+    }
+    PartCard(
+        description = stringResource(R.string.media_contact_description, name, number.orEmpty()),
+        onClick = onOpen,
+        onLongClick = onLongClick,
+        actions = actions,
+    ) {
         Column(Modifier.padding(spacing.m), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.m)) {
                 Monogram(name = name, size = 40.dp)
@@ -298,7 +325,7 @@ fun ContactChip(
                 }
             }
             if (onAdd != null) {
-                Tag(text = stringResource(R.string.media_add_to_contacts), glyph = GlyphType.Plus, onClick = onAdd)
+                Tag(text = addLabel, glyph = GlyphType.Plus, onClick = onAdd)
             }
         }
     }
@@ -311,7 +338,7 @@ fun ContactChip(
 @Composable
 private fun FilePart(attachment: Attachment, onOpen: () -> Unit, onLongClick: () -> Unit) {
     val media = LocalAttachmentMedia.current
-    val size by produceState<Long?>(null, attachment.uri) { value = media.sizeOf(attachment.uri) }
+    val size by produceState<Long?>(null, media, attachment.uri) { value = media.sizeOf(attachment.uri) }
     FileChip(
         name = attachment.name ?: stringResource(R.string.media_attachment),
         kind = fileKindLabel(attachment.name, attachment.contentType),

@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -131,8 +132,9 @@ class CodeAlertTest {
         // Robolectric's clock runs ahead with each frame (one idle is past the card's own 8s), so
         // check before any frames run.
         var gone = 0
-        IncomingBoost.hold(app)
-        assertTrue(OtpOverlay.show(app, "MyBank", "482913", onGone = { gone++; IncomingBoost.release() }))
+        val boost = IncomingBoost.hold(app)
+        assertNotNull(boost)
+        assertTrue(OtpOverlay.show(app, "MyBank", "482913", onGone = { gone++; IncomingBoost.release(boost) }))
         assertTrue("the popup is up: still held", IncomingBoost.active)
         OtpOverlay.dismiss()
         shadowOf(Looper.getMainLooper()).idle()

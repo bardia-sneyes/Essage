@@ -94,6 +94,10 @@
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
             </intent-filter>
+            <!-- Direct Share: the share sheet lists conversations (see ConversationShortcuts). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- One conversation inside a notification bubble: one document (task) per thread. -->

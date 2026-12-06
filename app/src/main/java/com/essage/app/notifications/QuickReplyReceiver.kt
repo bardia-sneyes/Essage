@@ -7,9 +7,11 @@ import android.util.Log
 import androidx.core.app.RemoteInput
 import com.essage.app.conversation.SimChoice
 import com.essage.app.essageApp
+import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -21,23 +23,39 @@ class QuickReplyReceiver : BroadcastReceiver() {
             ?.getCharSequence(KEY_REPLY)
             ?.toString()
             ?.trim()
+        // The intent is mutable, so only the thread id is read from it; who the thread is with, what
+        // it is called and which SIM it came in on are looked up here.
         val threadId = intent.getLongExtra(Notifier.EXTRA_THREAD_ID, -1L)
-        val address = intent.getStringExtra(Notifier.EXTRA_ADDRESS)
-        val label = intent.getStringExtra(Notifier.EXTRA_LABEL) ?: address
-        val incomingSim = intent.getIntExtra(Notifier.EXTRA_SUBSCRIPTION_ID, -1)
-        if (text.isNullOrEmpty() || address == null || label == null || threadId < 0) return
+        if (text.isNullOrEmpty() || threadId < 0) return
 
         val app = context.essageApp
         val pending = goAsync()
-        app.appScope.launch {
+        // IO: the provider and the contacts database are blocking calls.
+        app.appScope.launch(Dispatchers.IO) {
             try {
+                val conversation = try {
+                    app.telephony.repository.conversation(threadId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not look up the thread", e)
+                    null
+                }
+                val address = conversation?.recipients?.firstOrNull()?.address ?: return@launch
+                val label = app.data.conversations.nameOf(threadId) ?: conversation.title
                 val failed = try {
                     // A group thread gets one MMS to everyone, like a reply from the conversation screen.
-                    val group = app.telephony.repository.conversation(threadId)
-                        ?.takeIf { it.isGroup }
-                        ?.recipients?.map { it.address }
-                    // On a dual-SIM phone the reply leaves on the SIM the text came in on.
+                    val group = conversation.takeIf { it.isGroup }?.recipients?.map { it.address }
+                    // On a dual-SIM phone the reply leaves on the SIM the thread's latest text came in on.
                     val sims = app.telephony.sims
+                    val incomingSim = try {
+                        app.telephony.repository.messages(threadId).first().latestIncomingSim()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not read the thread's SIM", e)
+                        -1
+                    }
                     val sim = SimChoice.pick(sims.active(), emptyList(), incomingSim, sims.defaultSmsSubscriptionId())
                     val id = if (group != null) {
                         app.telephony.mms.send(group, text, emptyList(), sim)
@@ -62,7 +80,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
                     Log.w(TAG, "Quick reply failed", e)
                     true
                 }
-                app.notifier.showReply(threadId, address, label, text, failed, incomingSim)
+                app.notifier.showReply(threadId, address, label, text, failed)
             } finally {
                 pending.finish()
             }
@@ -73,6 +91,10 @@ class QuickReplyReceiver : BroadcastReceiver() {
         /** Whether the message [id] in [messages] was stored as failed. */
         internal fun isFailed(messages: List<Message>, id: Long, isMms: Boolean): Boolean =
             messages.any { it.id == id && it.isMms == isMms && it.status == MessageStatus.Failed }
+
+        /** The SIM the newest incoming message of [this] arrived on, or -1 when unknown. */
+        internal fun List<Message>.latestIncomingSim(): Int =
+            lastOrNull { it.direction == Direction.Incoming && it.subscriptionId >= 0 }?.subscriptionId ?: -1
 
         const val ACTION_REPLY = "com.essage.action.QUICK_REPLY"
         const val KEY_REPLY = "reply_text"

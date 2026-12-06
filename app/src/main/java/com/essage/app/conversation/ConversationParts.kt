@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,7 @@ internal fun SuggestionChip(text: String, index: Int, onClick: () -> Unit) {
     val useLabel = stringResource(R.string.conv_use_reply)
     Row(
         Modifier
+            .minimumInteractiveComponentSize()
             .entrance({ appear.value }, distance = 10.dp, scaleFrom = 0.9f)
             .glass(EssageTheme.shapes.pill, colors)
             .clip(EssageTheme.shapes.pill)
@@ -172,7 +174,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
             .fillMaxWidth()
             .glass(EssageTheme.shapes.l, colors, solid = true)
             .clip(EssageTheme.shapes.l)
-            .clickable(onClickLabel = toggleLabel) { open = !open }
+            .clickable(role = Role.Button, onClickLabel = toggleLabel) { open = !open }
             .semantics { stateDescription = stateLabel }
             .animateContentSize(EssageMotion.standard<IntSize>().orSnap(reduced)),
     ) {

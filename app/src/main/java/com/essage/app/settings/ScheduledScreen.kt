@@ -47,8 +47,11 @@ import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Every message waiting to be sent, soonest first, with send now / move / cancel. */
 @Composable
@@ -78,12 +81,13 @@ fun ScheduledScreen(
             }
         }
     }
+    val scope = rememberCoroutineScope()
     var canExact by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
-        canExact = scheduler.canScheduleExact()
-        onPauseOrDispose { }
+        // The alarm service is a binder call, so ask it off the main thread.
+        val job = scope.launch { canExact = withContext(Dispatchers.IO) { scheduler.canScheduleExact() } }
+        onPauseOrDispose { job.cancel() }
     }
-    val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
     var selected by remember { mutableStateOf<ScheduledMessage?>(null) }
     var moving by remember { mutableStateOf<ScheduledMessage?>(null) }
@@ -93,7 +97,8 @@ fun ScheduledScreen(
     fun run(failure: String, action: suspend () -> Boolean) {
         scope.launch {
             val ok = try {
-                action()
+                // Leaving the screen must not stop a cancel, send or move halfway.
+                withContext(NonCancellable) { action() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("Scheduled", failure, e)

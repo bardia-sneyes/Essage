@@ -114,6 +114,37 @@ class SearchTextTest {
         assertTrue(SearchText.matchConversations(all, "0913 345 6789").isEmpty())
     }
 
+    @Test
+    fun rangesFoldArabicAndPersianSpellings() {
+        // Arabic yeh and kaf in the text, Persian ones typed (and the other way round).
+        assertEquals(listOf(0..3), SearchText.ranges("كتاب علي", "کتاب"))
+        assertEquals(listOf(5..7), SearchText.ranges("كتاب علي", "علی"))
+        assertEquals(listOf(6..9), SearchText.ranges("code: ۱۲۳۴", "1234"))
+        assertEquals(listOf(6..9), SearchText.ranges("code: 1234", "۱۲۳۴"))
+    }
+
+    @Test
+    fun rangesSpanAZeroWidthJoinerInsideTheMatch() {
+        val text = "ما می\u200Cخواهیم رفت"
+        val range = SearchText.ranges(text, "میخواهیم").single()
+        assertEquals("می\u200Cخواهیم", text.substring(range.first, range.last + 1))
+        // And a joiner typed in the query matches text without one.
+        assertEquals(listOf(3..10), SearchText.ranges("ما میخواهیم", "می\u200Cخواهیم"))
+    }
+
+    @Test
+    fun excerptHighlightsFoldedMatches() {
+        val excerpt = SearchText.excerpt("سلام علي جان", "علی")
+        assertEquals("علي", excerpt.text.substring(excerpt.matches.single().first, excerpt.matches.single().last + 1))
+    }
+
+    @Test
+    fun conversationsMatchFoldedNames() {
+        val ali = conversation(1, Recipient("+15550100", "علي كريمي", null))
+        assertEquals(listOf(ali), SearchText.matchConversations(listOf(ali), "علی کریمی"))
+        assertEquals(listOf(ali), SearchText.matchConversations(listOf(ali), "کریمی"))
+    }
+
     private fun hit(threadId: Long, id: Long, date: Long) = SearchHit(
         threadId = threadId,
         message = Message(

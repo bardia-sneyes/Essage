@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +35,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Everything behind the composer's attachment sheet and microphone: the system pickers and
@@ -64,12 +68,26 @@ class AttachmentController internal constructor(
     /** Sizes measured so far, so the next check knows how much room is left. */
     private val sizes = HashMap<Uri, Long?>()
 
+    /** Lets one [add] finish its check, and put its files in the composer, before the next starts. */
+    private val addLock = Mutex()
+
+    /** The carrier's message limit per subscription and when it was read; the lookup is a binder call. */
+    private val limits = ConcurrentHashMap<Int, Pair<Long, Long>>()
+
+    init {
+        // Warm up off the UI thread: the carrier limit for the first check or recording, and old captures out of the cache.
+        scope.launch {
+            messageLimit()
+            CaptureFiles.prune(context)
+        }
+    }
+
     internal lateinit var launch: Launchers
 
     internal class Launchers(
         val gallery: () -> Unit,
         val camera: (Uri) -> Unit,
-        val video: (Uri) -> Unit,
+        val video: (Uri, VideoLimit) -> Unit,
         val file: () -> Unit,
         val contact: () -> Unit,
         val permission: (Array<String>, PendingAction) -> Unit,
@@ -88,10 +106,7 @@ class AttachmentController internal constructor(
                     captureUri = it.toString()
                     launch.camera(it)
                 }
-                AttachmentSource.Video -> CaptureFiles.newCaptureUri(context, video = true).let {
-                    captureUri = it.toString()
-                    launch.video(it)
-                }
+                AttachmentSource.Video -> startVideo()
                 AttachmentSource.File -> launch.file()
                 AttachmentSource.Contact -> withPermission(arrayOf(Manifest.permission.READ_CONTACTS), PendingAction.Contact)
                 AttachmentSource.Voice -> withPermission(arrayOf(Manifest.permission.RECORD_AUDIO), PendingAction.Voice)
@@ -103,6 +118,40 @@ class AttachmentController internal constructor(
         } catch (e: ActivityNotFoundException) {
             onError(context.getString(R.string.media_no_app))
         }
+    }
+
+    /** Films only as much as still fits the message: the camera is told the size and length limit up front. */
+    private fun startVideo() {
+        scope.launch {
+            val limit = VideoLimit.forRoom(messageLimit(), attachedBytes(current()))
+            if (limit == null) {
+                onError(context.getString(R.string.media_no_room_video))
+                return@launch
+            }
+            val uri = CaptureFiles.newCaptureUri(context, video = true)
+            captureUri = uri.toString()
+            try {
+                this@AttachmentController.launch.video(uri, limit)
+            } catch (e: ActivityNotFoundException) {
+                onError(context.getString(R.string.media_no_app))
+            }
+        }
+    }
+
+    /** The carrier's MMS size limit for the current subscription, read off the UI thread and kept for a few minutes. */
+    private suspend fun messageLimit(): Long {
+        val id = subscriptionId()
+        limits[id]?.takeIf { System.currentTimeMillis() - it.second < LIMIT_TTL_MS }?.let { return it.first }
+        val bytes = withContext(Dispatchers.IO) { AttachmentRules.maxMessageBytes(context, id) }
+        limits[id] = bytes to System.currentTimeMillis()
+        return bytes
+    }
+
+    /** [messageLimit] for callers that can't wait (the mic press): the last value read, else the usual default. */
+    private fun messageLimitNow(): Long {
+        val known = limits[subscriptionId()]
+        scope.launch { messageLimit() }
+        return known?.first ?: DEFAULT_LIMIT_BYTES
     }
 
     private fun granted(permission: String) =
@@ -142,7 +191,13 @@ class AttachmentController internal constructor(
 
     internal fun onGallery(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        add(uris.map { OutgoingAttachment(it, context.contentResolver.getType(it) ?: "image/jpeg") })
+        scope.launch {
+            // getType asks the picked file's provider, often another process.
+            val items = withContext(Dispatchers.IO) {
+                uris.map { OutgoingAttachment(it, context.contentResolver.getType(it) ?: "image/jpeg") }
+            }
+            add(items)
+        }
     }
 
     internal fun onCaptured(ok: Boolean, video: Boolean) {
@@ -154,13 +209,17 @@ class AttachmentController internal constructor(
 
     internal fun onDocument(uri: Uri?) {
         if (uri == null) return
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (e: SecurityException) {
-            // Not persistable: still readable while the app runs, which covers sending now.
+        scope.launch {
+            val type = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (e: SecurityException) {
+                    // Not persistable: still readable while the app runs, which covers sending now.
+                }
+                context.contentResolver.getType(uri) ?: "application/octet-stream"
+            }
+            add(listOf(OutgoingAttachment(uri, type)))
         }
-        val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
-        add(listOf(OutgoingAttachment(uri, type)))
     }
 
     internal fun onContact(uri: Uri?) {
@@ -178,26 +237,32 @@ class AttachmentController internal constructor(
 
     // endregion
 
-    /** Adds what fits the carrier's limit; anything too large is refused with its size. */
+    /**
+     * Adds what fits the carrier's limit; anything too large is refused with its size. Calls
+     * are served one at a time, so two quick picks can't both count the same free room.
+     */
     fun add(items: List<OutgoingAttachment>) {
-        scope.launch {
-            val max = withContext(Dispatchers.IO) { AttachmentRules.maxMessageBytes(context, subscriptionId()) }
-            var attached = attachedBytes(current())
-            val accepted = ArrayList<OutgoingAttachment>()
-            for (item in items) {
-                val (size, name) = CaptureFiles.describe(context, item.uri)
-                val bytes = size ?: CaptureFiles.sizeOf(context, item.uri)
-                sizes[item.uri] = bytes
-                when (val check = AttachmentRules.check(item.contentType, bytes, max, attached)) {
-                    AttachmentCheck.Fits -> {
-                        accepted += if (item.name == null && name != null) item.copy(name = name) else item
-                        attached += AttachmentRules.attachedBytes(listOf(item.contentType to bytes))
-                    }
-                    is AttachmentCheck.TooLarge -> onError(tooLargeMessage(item.name ?: name, check) { id, args -> context.getString(id, *args) })
+        scope.launch { addLock.withLock { addChecked(items) } }
+    }
+
+    private suspend fun addChecked(items: List<OutgoingAttachment>) {
+        val max = messageLimit()
+        var attached = attachedBytes(current())
+        val accepted = ArrayList<OutgoingAttachment>()
+        for (item in items) {
+            val (size, name) = CaptureFiles.describe(context, item.uri)
+            val bytes = size ?: CaptureFiles.sizeOf(context, item.uri)
+            sizes[item.uri] = bytes
+            when (val check = AttachmentRules.check(item.contentType, bytes, max, attached)) {
+                AttachmentCheck.Fits -> {
+                    accepted += if (item.name == null && name != null) item.copy(name = name) else item
+                    attached += AttachmentRules.attachedBytes(listOf(item.contentType to bytes))
                 }
+                is AttachmentCheck.TooLarge -> onError(tooLargeMessage(item.name ?: name, check) { id, args -> context.getString(id, *args) })
             }
-            if (accepted.isNotEmpty()) onAdd(accepted)
         }
+        // Put straight into the composer (a state write), so the next queued add sees them in current().
+        if (accepted.isNotEmpty()) onAdd(accepted)
     }
 
     private suspend fun attachedBytes(list: List<OutgoingAttachment>): Long =
@@ -215,7 +280,7 @@ class AttachmentController internal constructor(
             return
         }
         media.pause()
-        val max = AttachmentRules.maxMessageBytes(context, subscriptionId())
+        val max = messageLimitNow()
         val used = AttachmentRules.attachedBytes(current().map { it.contentType to sizes[it.uri] })
         val seconds = AttachmentRules.maxVoiceSeconds(max, used)
         if (seconds < 2) {
@@ -292,6 +357,12 @@ class AttachmentController internal constructor(
     }
 
     companion object {
+        /** How long a carrier limit read is trusted; the SIM or its config may change. */
+        private const val LIMIT_TTL_MS = 5 * 60_000L
+
+        /** The usual carrier limit, used while the real one is still being read. */
+        private const val DEFAULT_LIMIT_BYTES = 300 * 1024L
+
         /** [text] resolves a string resource with its format args (a Context's getString in the app). */
         fun tooLargeMessage(name: String?, check: AttachmentCheck.TooLarge, text: (id: Int, args: Array<out Any>) -> String): String {
             val what = name?.takeIf { it.isNotBlank() } ?: text(R.string.media_this_file, emptyArray())
@@ -317,8 +388,24 @@ fun rememberAttachmentController(
 ): AttachmentController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // The controller outlives recompositions: it must call the latest lambdas, not the first ones.
+    val currentSubscriptionId = rememberUpdatedState(subscriptionId)
+    val currentCurrent = rememberUpdatedState(current)
+    val currentOnAdd = rememberUpdatedState(onAdd)
+    val currentOnInsertText = rememberUpdatedState(onInsertText)
+    val currentOnError = rememberUpdatedState(onError)
+    val currentOnNotice = rememberUpdatedState(onNotice)
     val controller = remember {
-        AttachmentController(context, scope, subscriptionId, current, onAdd, onInsertText, onError, onNotice)
+        AttachmentController(
+            context,
+            scope,
+            subscriptionId = { currentSubscriptionId.value() },
+            current = { currentCurrent.value() },
+            onAdd = { currentOnAdd.value(it) },
+            onInsertText = { currentOnInsertText.value(it) },
+            onError = { currentOnError.value(it) },
+            onNotice = { currentOnNotice.value(it) },
+        )
     }
     controller.recordingState = controller.recorder.state.collectAsState()
     // The camera may outlive this process; remember where it was told to write.
@@ -333,7 +420,7 @@ fun rememberAttachmentController(
         captureUri = null
         controller.onCaptured(ok, video = false)
     }
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+    val video = rememberLauncherForActivityResult(CaptureLimitedVideo()) { ok ->
         captureUri = null
         controller.onCaptured(ok, video = true)
     }
@@ -351,9 +438,9 @@ fun rememberAttachmentController(
             captureUri = it.toString()
             camera.launch(it)
         },
-        video = {
-            captureUri = it.toString()
-            video.launch(it)
+        video = { uri, limit ->
+            captureUri = uri.toString()
+            video.launch(CaptureLimitedVideo.Request(uri, limit))
         },
         file = { file.launch(arrayOf("*/*")) },
         contact = { contact.launch(null) },

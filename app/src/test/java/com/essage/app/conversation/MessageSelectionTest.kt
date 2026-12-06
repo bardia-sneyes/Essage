@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageDetails
@@ -72,6 +73,28 @@ class MessageSelectionTest {
         )
         assertEquals("Are we on?\nsee you there\nPhotos", text)
         assertEquals("", ForwardText.join(emptyList()))
+    }
+
+    @Test
+    fun forwardTextCanKeepTheSubjectAboveTheBody() {
+        val mms = message(1, "Dinner at 8", 100, mms = true, subject = "Tonight")
+        assertEquals("Dinner at 8", ForwardText.join(listOf(mms)))
+        assertEquals("Tonight\nDinner at 8", ForwardText.join(listOf(mms), withSubject = true))
+        // A subject that only repeats the body is not said twice.
+        assertEquals("Hi", ForwardText.join(listOf(message(2, "Hi", 200, mms = true, subject = "Hi")), withSubject = true))
+    }
+
+    @Test
+    fun selectionHasCodeOnlyForSelectedBubblesWithACode() {
+        fun bubble(m: Message, code: OtpMatch?) = ConversationEntry.Bubble(m, code, showMeta = true)
+        val plain = message(1, "see you", 100)
+        val otp = message(2, "Your code is 123456", 200)
+        val entries = listOf(bubble(otp, OtpMatch("123456", 0.9f, 13, 19)), bubble(plain, null))
+        assertTrue(selectionHasCode(entries, MessageSelection.None.longPress("sms-2")))
+        assertTrue(selectionHasCode(entries, MessageSelection.None.longPress("sms-1").toggle("sms-2")))
+        assertFalse(selectionHasCode(entries, MessageSelection.None.longPress("sms-1")))
+        assertFalse(selectionHasCode(entries, MessageSelection.None))
+        assertFalse(selectionHasCode(null, MessageSelection.None.longPress("sms-2")))
     }
 
     @Test

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default SMS app: the phone has no screen for the request -->
+    <string name="set_cant_make_default">This phone can\'t open the screen for choosing the default SMS app. Set it in the phone\'s settings instead.</string>
+</resources>

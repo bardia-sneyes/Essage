@@ -18,7 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,6 +29,7 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -49,6 +53,7 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -176,8 +181,16 @@ private fun NavHostController.back() {
     if (settled && previousBackStackEntry != null) popBackStack()
 }
 
+/**
+ * Opens [route] from a tap. A second tap while the first screen is still animating in (the
+ * current entry is no longer settled) would stack a duplicate, so it is ignored.
+ */
+private fun NavHostController.open(route: String, builder: NavOptionsBuilder.() -> Unit = {}) {
+    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) navigate(route, builder)
+}
+
 private fun NavHostController.openConversation(conversation: Conversation) {
-    navigate(
+    open(
         Routes.conversation(
             threadId = conversation.threadId,
             // A fallback for a thread the provider can't describe (a draft to a number never texted).
@@ -192,10 +205,10 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     screen(Routes.INBOX) {
         InboxScreen(
             onOpenConversation = nav::openConversation,
-            onNewMessage = { nav.navigate(Routes.newMessage()) },
-            onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-            onOpenSearch = { nav.navigate(Routes.SEARCH) },
-            onOpenArchived = { nav.navigate(Routes.ARCHIVED) },
+            onNewMessage = { nav.open(Routes.newMessage()) },
+            onOpenSettings = { nav.open(Routes.SETTINGS) },
+            onOpenSearch = { nav.open(Routes.SEARCH) },
+            onOpenArchived = { nav.open(Routes.ARCHIVED) },
         )
     }
     screen(Routes.ARCHIVED) {
@@ -237,10 +250,10 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onForward = { text, attachments ->
                 // Always replace what was parked before, like a share from another app.
                 PendingShare.put(attachments)
-                nav.navigate(Routes.newMessage(text.ifEmpty { null }, shared = attachments.isNotEmpty()))
+                nav.open(Routes.newMessage(text.ifEmpty { null }, shared = attachments.isNotEmpty()))
             },
             onOpenDetails = { threadId, title, members ->
-                nav.navigate(Routes.details(threadId, title, members)) { launchSingleTop = true }
+                nav.open(Routes.details(threadId, title, members)) { launchSingleTop = true }
             },
         )
     }
@@ -257,13 +270,15 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     ) { entry ->
         val args = entry.arguments
         val scope = rememberCoroutineScope()
+        // One thread lookup at a time: tapping a member twice would open the thread twice.
+        var lookup by remember { mutableStateOf<Job?>(null) }
         ConversationDetailsScreen(
             threadId = args?.getLong("threadId") ?: -1L,
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
             onBack = nav::back,
             onMessage = { address ->
-                scope.launch {
+                if (lookup?.isActive != true) lookup = scope.launch {
                     val threadId = try {
                         app.telephony.repository.threadIdFor(listOf(address))
                     } catch (e: Exception) {
@@ -271,7 +286,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                         Log.w("Navigation", "No thread for a group member", e)
                         return@launch
                     }
-                    nav.navigate(Routes.conversation(threadId, listOf(address)))
+                    nav.open(Routes.conversation(threadId, listOf(address)))
                 }
             },
             onDeleted = {
@@ -294,7 +309,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         NewMessageScreen(
             onBack = nav::back,
             onOpenConversation = { threadId, addresses ->
-                nav.navigate(Routes.conversation(threadId, addresses, draft, shared)) {
+                nav.open(Routes.conversation(threadId, addresses, draft, shared)) {
                     popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
                 }
             },
@@ -304,24 +319,24 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         SearchScreen(
             onBack = nav::back,
             onOpenConversation = { threadId, title, focus, query ->
-                nav.navigate(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title))
+                nav.open(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title))
             },
         )
     }
     screen(Routes.SETTINGS) {
         SettingsScreen(
             onBack = nav::back,
-            onOpenBlocked = { nav.navigate(Routes.BLOCKED) },
-            onOpenScheduled = { nav.navigate(Routes.SCHEDULED) },
-            onOpenSpamFilters = { nav.navigate(Routes.SPAM_FILTERS) },
-            onOpenStarred = { nav.navigate(Routes.STARRED) },
+            onOpenBlocked = { nav.open(Routes.BLOCKED) },
+            onOpenScheduled = { nav.open(Routes.SCHEDULED) },
+            onOpenSpamFilters = { nav.open(Routes.SPAM_FILTERS) },
+            onOpenStarred = { nav.open(Routes.STARRED) },
         )
     }
     screen(Routes.STARRED) {
         StarredScreen(
             onBack = nav::back,
             onOpenMessage = { message ->
-                nav.navigate(
+                nav.open(
                     Routes.conversation(
                         threadId = message.threadId,
                         addresses = listOf(message.address).filter { it.isNotBlank() },
@@ -340,10 +355,11 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     }
     screen(Routes.SCHEDULED) {
         val scope = rememberCoroutineScope()
+        var lookup by remember { mutableStateOf<Job?>(null) }
         ScheduledScreen(
             onBack = nav::back,
             onOpenConversation = { addresses ->
-                scope.launch {
+                if (lookup?.isActive != true) lookup = scope.launch {
                     val threadId = try {
                         app.telephony.repository.threadIdFor(addresses)
                     } catch (e: Exception) {
@@ -351,7 +367,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                         Log.w("Navigation", "No thread for ${addresses.size} address(es)", e)
                         return@launch
                     }
-                    nav.navigate(Routes.conversation(threadId, addresses))
+                    nav.open(Routes.conversation(threadId, addresses))
                 }
             },
         )
@@ -381,6 +397,13 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
     when (launch) {
         is LaunchRequest.OpenThread -> nav.navigate(Routes.conversation(launch.threadId)) {
             popUpTo(Routes.INBOX)
+        }
+        is LaunchRequest.ShareToThread -> {
+            // Always replace what was parked before, so an abandoned share never resurfaces.
+            PendingShare.put(launch.attachments)
+            nav.navigate(Routes.conversation(launch.threadId, draft = launch.body, shared = launch.attachments.isNotEmpty())) {
+                popUpTo(Routes.INBOX)
+            }
         }
         is LaunchRequest.Compose -> {
             val shared = launch.attachments.isNotEmpty()

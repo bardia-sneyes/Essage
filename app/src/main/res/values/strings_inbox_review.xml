@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_snack_delete_failed">Couldn\'t delete the conversation</string>
+    <string name="media_search_show_all">Show all %1$d</string>
+    <string name="media_search_show_fewer">Show fewer</string>
+    <string name="media_starred_snack_removed">Removed from starred</string>
+    <string name="media_new_contacts_allow">Allow contacts</string>
+    <string name="media_new_contacts_open_settings">Open settings</string>
+</resources>

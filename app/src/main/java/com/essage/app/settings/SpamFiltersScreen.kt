@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +28,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
 import com.essage.app.essageApp
@@ -62,11 +65,12 @@ internal class SpamFilterActions(
     val onNotifySpamChange: (Boolean) -> Unit = {},
     val onHideEachChange: (Boolean) -> Unit = {},
     val onCheckContactsChange: (Boolean) -> Unit = {},
-    val onAddWord: (String) -> Unit = {},
+    /** Each add calls its `onAdded` only once the entry is on the list, so the field is cleared only then. */
+    val onAddWord: (String, onAdded: () -> Unit) -> Unit = { _, _ -> },
     val onRemoveWord: (SpamWord) -> Unit = {},
-    val onAddSender: (text: String, prefix: Boolean) -> Unit = { _, _ -> },
+    val onAddSender: (text: String, prefix: Boolean, onAdded: () -> Unit) -> Unit = { _, _, _ -> },
     val onRemoveSender: (SenderPattern) -> Unit = {},
-    val onAddAllowed: (String) -> Unit = {},
+    val onAddAllowed: (String, onAdded: () -> Unit) -> Unit = { _, _ -> },
     val onRemoveAllowed: (SenderPattern) -> Unit = {},
 )
 
@@ -105,6 +109,13 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
         }
     }
 
+    /** An add that tells its field to clear only when the list took it. */
+    fun add(failure: String, onAdded: () -> Unit, action: suspend () -> Boolean) {
+        run(failure) {
+            if (action()) onAdded() else snackbar.show(failure, tone = SnackbarTone.Danger)
+        }
+    }
+
     SpamFiltersContent(
         state = state,
         notifySpam = settings.notifySpam,
@@ -116,19 +127,19 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
             onNotifySpamChange = { on -> app.settings.update { it.copy(notifySpam = on) } },
             onHideEachChange = { on -> app.settings.update { it.copy(spamHideEachMessage = on) } },
             onCheckContactsChange = { on -> app.settings.update { it.copy(spamCheckContacts = on) } },
-            onAddWord = { word -> run(resources.getString(R.string.set_spam_couldnt_add_word, word)) { lists.addWord(word) } },
+            onAddWord = { word, onAdded -> add(resources.getString(R.string.set_spam_couldnt_add_word, word), onAdded) { lists.addWord(word) } },
             onRemoveWord = { word ->
                 run(resources.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
                     lists.removeWord(word.phrase)
                     if (snackbar.show(resources.getString(R.string.set_spam_removed_word, word.phrase), undo)) lists.addWord(word.phrase)
                 }
             },
-            onAddSender = { text, prefix ->
+            onAddSender = { text, prefix, onAdded ->
                 val pattern = SenderPattern.parse(text, prefix)
                 if (pattern == null) {
                     scope.launch { snackbar.show(resources.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run(resources.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addSender(pattern) }
+                    add(resources.getString(R.string.set_spam_couldnt_add, pattern.label), onAdded) { lists.addSender(pattern) }
                 }
             },
             onRemoveSender = { pattern ->
@@ -137,12 +148,12 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
                     if (snackbar.show(resources.getString(R.string.set_spam_removed, pattern.label), undo)) lists.addSender(pattern)
                 }
             },
-            onAddAllowed = { text ->
+            onAddAllowed = { text, onAdded ->
                 val pattern = SenderPattern.parse(text)
                 if (pattern == null) {
                     scope.launch { snackbar.show(resources.getString(R.string.set_spam_not_sender), tone = SnackbarTone.Danger) }
                 } else {
-                    run(resources.getString(R.string.set_spam_couldnt_add, pattern.label)) { lists.addAllowed(pattern) }
+                    add(resources.getString(R.string.set_spam_couldnt_add, pattern.label), onAdded) { lists.addAllowed(pattern) }
                 }
             },
             onRemoveAllowed = { pattern ->
@@ -189,12 +200,16 @@ internal fun SpamFiltersContent(
                         subtitle = stringResource(R.string.set_spam_notify_detail),
                         leading = { IconTile(GlyphType.Mute) },
                         trailing = { EssageSwitch(checked = notifySpam, onCheckedChange = actions.onNotifySpamChange) },
+                        checked = notifySpam,
+                        onCheckedChange = actions.onNotifySpamChange,
                     )
                     CardRow(
                         title = stringResource(R.string.set_spam_hide_each),
                         subtitle = stringResource(R.string.set_spam_hide_each_detail),
                         leading = { IconTile(GlyphType.Archive) },
                         trailing = { EssageSwitch(checked = hideEachMessage, onCheckedChange = actions.onHideEachChange) },
+                        checked = hideEachMessage,
+                        onCheckedChange = actions.onHideEachChange,
                         divider = true,
                     )
                     CardRow(
@@ -202,6 +217,8 @@ internal fun SpamFiltersContent(
                         subtitle = stringResource(R.string.set_spam_check_contacts_detail),
                         leading = { IconTile(GlyphType.Search) },
                         trailing = { EssageSwitch(checked = checkContacts, onCheckedChange = actions.onCheckContactsChange) },
+                        checked = checkContacts,
+                        onCheckedChange = actions.onCheckContactsChange,
                         divider = true,
                     )
                 }
@@ -225,8 +242,8 @@ internal fun SpamFiltersContent(
                     onValueChange = { word = it },
                     placeholder = stringResource(R.string.set_spam_word_placeholder),
                     onAdd = {
-                        actions.onAddWord(word.trim())
-                        word = ""
+                        val added = word
+                        actions.onAddWord(added.trim()) { if (word == added) word = "" }
                     },
                     hint = stringResource(R.string.set_spam_word_hint),
                 )
@@ -249,6 +266,7 @@ internal fun SpamFiltersContent(
                                         glyph = GlyphType.Close,
                                         accent = true,
                                         onClick = { actions.onRemoveWord(w) },
+                                        selectable = false,
                                         modifier = Modifier.semantics { contentDescription = removeLabel },
                                     )
                                 }
@@ -268,8 +286,8 @@ internal fun SpamFiltersContent(
                     onValueChange = { sender = it },
                     placeholder = stringResource(if (senderPrefix) R.string.set_spam_prefix_placeholder else R.string.set_sender_placeholder),
                     onAdd = {
-                        actions.onAddSender(sender.trim(), senderPrefix)
-                        sender = ""
+                        val added = sender
+                        actions.onAddSender(added.trim(), senderPrefix) { if (sender == added) sender = "" }
                     },
                     hint = null,
                 )
@@ -297,8 +315,8 @@ internal fun SpamFiltersContent(
                     onValueChange = { allowed = it },
                     placeholder = stringResource(R.string.set_sender_placeholder),
                     onAdd = {
-                        actions.onAddAllowed(allowed.trim())
-                        allowed = ""
+                        val added = allowed
+                        actions.onAddAllowed(added.trim()) { if (allowed == added) allowed = "" }
                     },
                     hint = stringResource(R.string.set_spam_allowed_hint),
                 )
@@ -363,7 +381,7 @@ private fun SenderCard(
                         title = pattern.label,
                         subtitle = if (pattern.isPrefix) stringResource(R.string.set_spam_prefix_row, pattern.value) else stringResource(R.string.set_spam_exact_row),
                         leading = { IconTile(if (pattern.isPrefix) GlyphType.Search else exactGlyph) },
-                        trailing = { Tag(text = remove, onClick = { onRemove(pattern) }) },
+                        trailing = { Tag(text = remove, onClick = { onRemove(pattern) }, selectable = false) },
                         divider = index > 0,
                     )
                 }
@@ -390,6 +408,8 @@ private fun AddRow(
                 value = value,
                 onValueChange = onValueChange,
                 placeholder = placeholder,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (value.isNotBlank()) onAdd() }),
                 modifier = Modifier.weight(1f),
             )
             EssageButton(text = stringResource(R.string.set_add), enabled = value.isNotBlank(), onClick = onAdd)

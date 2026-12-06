@@ -1,8 +1,10 @@
 package com.essage.app.compose
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.inbox.InboxLists
 import com.essage.app.util.Addresses
 import com.essage.app.util.SmsUri
 import com.essage.core.telephony.MessagesRepository
@@ -13,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -32,22 +34,29 @@ data class NewMessageState(
     val picked: List<PickedRecipient> = emptyList(),
 )
 
+/**
+ * @param recents who was texted lately, newest first (see [recentsOf]); read once, from the inbox
+ * the app already holds, so opening this screen loads no conversations of its own.
+ * @param saved keeps the To line and what was typed across rotation and process death.
+ */
 class NewMessageViewModel(
     private val repository: MessagesRepository,
     private val contactSearch: ContactSearch,
+    private val recents: suspend () -> List<Recipient>,
+    private val saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
-    private val _state = MutableStateFlow(NewMessageState(contactsAllowed = contactSearch.hasPermission()))
+    private val _state = MutableStateFlow(restoredState())
     val state: StateFlow<NewMessageState> = _state.asStateFlow()
-    private val query = MutableStateFlow("")
+    private val query = MutableStateFlow(_state.value.query)
+
+    /** Bumped when the contacts permission changed, so the contact list is read again for the same query. */
+    private val contactsVersion = MutableStateFlow(0)
     private var allRecents: List<Recipient> = emptyList()
 
     init {
         viewModelScope.launch {
             allRecents = try {
-                repository.conversations().first()
-                    .flatMap { it.recipients }
-                    .distinctBy { it.address }
-                    .take(50)
+                recents().distinctBy { it.address }.take(50)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w("NewMessage", "No recents", e)
@@ -56,7 +65,7 @@ class NewMessageViewModel(
             _state.update { it.copy(recents = filterRecents(it.query)) }
         }
         viewModelScope.launch {
-            query.collectLatest { q ->
+            combine(query, contactsVersion) { q, _ -> q }.collectLatest { q ->
                 delay(120) // let the typing settle before hitting the contacts provider
                 val contacts = contactSearch.search(q)
                 _state.update { it.copy(contacts = contacts, contactsAllowed = contactSearch.hasPermission()) }
@@ -64,11 +73,42 @@ class NewMessageViewModel(
         }
     }
 
+    private fun restoredState(): NewMessageState {
+        val query = saved.get<String>(KEY_QUERY).orEmpty()
+        val addresses = saved.get<ArrayList<String>>(KEY_PICKED_ADDRESSES).orEmpty()
+        val labels = saved.get<ArrayList<String>>(KEY_PICKED_LABELS).orEmpty()
+        return NewMessageState(
+            query = query,
+            direct = directOf(query),
+            contactsAllowed = contactSearch.hasPermission(),
+            picked = addresses.zip(labels, ::PickedRecipient),
+        )
+    }
+
+    /** Back from the permission dialog or the app's settings: look at the contacts permission again. */
+    fun refreshContactsAccess() {
+        val allowed = contactSearch.hasPermission()
+        if (allowed == _state.value.contactsAllowed) return
+        _state.update { it.copy(contactsAllowed = allowed) }
+        // Names are looked up again (the inbox rows too), and the list below reads the address book.
+        if (allowed) repository.onContactsPermissionChanged()
+        contactsVersion.update { it + 1 }
+    }
+
     fun setQuery(value: String) {
         query.value = value
+        saved[KEY_QUERY] = value
+        _state.update { it.copy(query = value, direct = directOf(value), recents = filterRecents(value)) }
+    }
+
+    private fun directOf(value: String): String? {
         val trimmed = value.trim()
-        val direct = trimmed.takeIf { it.isNotEmpty() && isTextable(it) }?.let(SmsUri::normalizeAddress)
-        _state.update { it.copy(query = value, direct = direct, recents = filterRecents(value)) }
+        return trimmed.takeIf { it.isNotEmpty() && isTextable(it) }?.let(SmsUri::normalizeAddress)
+    }
+
+    private fun savePicked(picked: List<PickedRecipient>) {
+        saved[KEY_PICKED_ADDRESSES] = ArrayList(picked.map { it.address })
+        saved[KEY_PICKED_LABELS] = ArrayList(picked.map { it.label })
     }
 
     /**
@@ -87,14 +127,14 @@ class NewMessageViewModel(
             if (state.picked.any { Addresses.same(it.address, normalized) }) {
                 state
             } else {
-                state.copy(picked = state.picked + PickedRecipient(normalized, label))
+                state.copy(picked = state.picked + PickedRecipient(normalized, label)).also { savePicked(it.picked) }
             }
         }
         setQuery("")
     }
 
     fun remove(address: String) {
-        _state.update { state -> state.copy(picked = state.picked.filterNot { it.address == address }) }
+        _state.update { state -> state.copy(picked = state.picked.filterNot { it.address == address }).also { savePicked(it.picked) } }
     }
 
     /** Opens the thread with everyone on the To line. */
@@ -134,5 +174,18 @@ class NewMessageViewModel(
     private fun isTextable(value: String): Boolean {
         val digits = value.count { it.isDigit() }
         return digits >= 3 && value.all { it.isDigit() || it in "+ ()-." }
+    }
+
+    companion object {
+        private const val KEY_QUERY = "query"
+        private const val KEY_PICKED_ADDRESSES = "picked_addresses"
+        private const val KEY_PICKED_LABELS = "picked_labels"
+
+        /** The people of [lists], newest conversation first, each once: who "Recent" offers. */
+        fun recentsOf(lists: InboxLists): List<Recipient> =
+            (lists.pinned + lists.inbox + lists.archived)
+                .sortedByDescending { it.conversation.dateMillis }
+                .flatMap { it.conversation.recipients }
+                .distinctBy { it.address }
     }
 }

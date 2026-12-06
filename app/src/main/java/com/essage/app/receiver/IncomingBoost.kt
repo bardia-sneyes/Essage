@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.provider.Settings
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -26,12 +27,19 @@ import com.essage.app.otp.PopupLog
  * one, gone with the popup, is normally never seen. It also keeps One UI from freezing Essage
  * while the popup is up: a frozen process leaves the card stuck mid-entrance and deaf to taps.
  *
- * Holds are counted: the receiver holds until the text is handled, the popup until it is gone.
- * Android 14+ (the short service type); older versions run without it.
+ * Only worth it when a popup can come: with popups off, or without the "display over other apps"
+ * permission, [hold] does nothing, so an ordinary text never starts a service.
+ *
+ * Holds are tokens: the receiver holds until the text is handled, the popup until it is gone.
+ * A token released twice, or after the cap ended every hold, does nothing, so one holder can
+ * never release another's hold. Android 14+ (the short service type); older versions run without it.
  */
 object IncomingBoost {
+    /** One hold; give it back with [release]. */
+    class Token internal constructor()
+
     private val main = Handler(Looper.getMainLooper())
-    private var holds = 0
+    private val holds = HashSet<Token>()
     private var requested = false
     private var service: IncomingBoostService? = null
 
@@ -41,17 +49,35 @@ object IncomingBoost {
      */
     private const val MAX_HOLD_MS = 60_000L
     private val giveUp = Runnable {
-        holds = 0
+        holds.clear()
         finish()
     }
 
     /** Tests: whether the service is wanted now. */
     @VisibleForTesting
-    internal val active: Boolean get() = holds > 0
+    internal val active: Boolean get() = holds.isNotEmpty()
 
+    /** Tests: drops every hold, e.g. those a failed test left behind. */
+    @VisibleForTesting
     @MainThread
-    fun hold(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+    internal fun releaseAllForTest() {
+        holds.clear()
+        finish()
+    }
+
+    /** A popup can show for a code text: popups are on and Essage may draw over other apps. */
+    private fun popupsPossible(context: Context): Boolean =
+        context.essageApp.settings.current.otpOverlay && Settings.canDrawOverlays(context)
+
+    /**
+     * Asks for foreground priority until the returned token is released. Null (nothing to
+     * release) when it is not needed or not possible: older Android, no popup, or the system
+     * refused the service.
+     */
+    @MainThread
+    fun hold(context: Context): Token? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        if (!popupsPossible(context)) return null
         if (!requested) {
             try {
                 context.startForegroundService(Intent(context, IncomingBoostService::class.java))
@@ -60,27 +86,28 @@ object IncomingBoost {
                 // ForegroundServiceStartNotAllowedException and friends: carry on at background priority.
                 Log.i(TAG, "No foreground priority for this text", e)
                 PopupLog.add(context, "Priority: not allowed ($e)")
-                return
+                return null
             }
         }
-        holds++
+        val token = Token()
+        holds.add(token)
         main.removeCallbacks(giveUp)
         main.postDelayed(giveUp, MAX_HOLD_MS)
+        return token
     }
 
-    /** From any thread; a release without a hold does nothing. */
-    fun release() {
+    /** From any thread; null, or a token already released, does nothing. */
+    fun release(token: Token?) {
+        if (token == null) return
         main.post {
-            if (holds == 0) return@post
-            holds--
-            if (holds == 0) finish()
+            if (holds.remove(token) && holds.isEmpty()) finish()
         }
     }
 
     @MainThread
     internal fun attach(started: IncomingBoostService) {
         service = started
-        if (holds == 0) finish()
+        if (holds.isEmpty()) finish()
     }
 
     @MainThread

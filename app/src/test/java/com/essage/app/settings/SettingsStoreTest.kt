@@ -65,4 +65,35 @@ class SettingsStoreTest {
         assertEquals(TextSize.Large, TextSize.fromName("Larger"))
         assertEquals(TextSize.Large, TextSize.fromName("Largest"))
     }
+
+    @Test
+    fun theVersionIsRecordedAndNoStoredValueChanges() {
+        prefs.edit().putString("text_size", "Large").putBoolean("app_lock", true).commit()
+        val before = prefs.all.toMap()
+        SettingsStore(context)
+        assertEquals(SettingsStore.VERSION, prefs.getInt(SettingsStore.KEY_VERSION, 0))
+        assertEquals(before, prefs.all.toMap() - SettingsStore.KEY_VERSION)
+    }
+
+    @Test
+    fun aNewerVersionIsLeftAlone() {
+        prefs.edit().putInt(SettingsStore.KEY_VERSION, SettingsStore.VERSION + 5).commit()
+        SettingsStore(context)
+        assertEquals(SettingsStore.VERSION + 5, prefs.getInt(SettingsStore.KEY_VERSION, 0))
+    }
+
+    @Test
+    fun updatesFromManyThreadsLeaveTheFileMatchingTheState() {
+        val store = SettingsStore(context)
+        val sizes = TextSize.entries
+        val threads = List(8) { t ->
+            Thread { repeat(50) { i -> store.update { it.copy(textSize = sizes[(t + i) % sizes.size], appLock = (t + i) % 2 == 0) } } }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        val last = store.current
+        val reread = SettingsStore(context).current
+        assertEquals(last.textSize, reread.textSize)
+        assertEquals(last.appLock, reread.appLock)
+    }
 }

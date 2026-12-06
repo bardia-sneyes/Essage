@@ -49,4 +49,10 @@ class ConversationIdsTest {
         assertEquals("essage://bubble/thread/3", ConversationIds.bubbleUri(3))
         assertNotEquals(ConversationIds.bubbleUri(3), ConversationIds.bubbleUri(30))
     }
+
+    @Test
+    fun codeTag_keepsTheOldSmsTagAndSeparatesMms() {
+        assertEquals(Notifier.TAG_CODE, ConversationIds.codeTag(isMms = false))
+        assertNotEquals(ConversationIds.codeTag(false), ConversationIds.codeTag(true))
+    }
 }

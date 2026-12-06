@@ -23,9 +23,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.essage.app.otp.PopupLog
@@ -62,7 +65,12 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.telephony.DefaultSmsRole
 import com.essage.core.telephony.SimCard
+import com.essage.core.telephony.SimCards
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,34 +89,34 @@ fun SettingsScreen(
     val settings by store.settings.collectAsStateWithLifecycle()
     val spacing = EssageTheme.spacing
 
-    // Both can change behind our back in system settings, so re-read them on every resume.
-    var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
-    var unrestricted by remember { mutableStateOf(batteryUnrestricted(context)) }
-    var isDefault by remember { mutableStateOf(app.telephony.role.isDefault()) }
-    var sims by remember { mutableStateOf(emptyList<SimCard>()) }
+    // All of this can change behind our back in system settings, so it is re-read on every resume.
+    // The reads are binder calls (app ops, power, roles, subscriptions), so they run off the main
+    // thread; until the first one lands the optimistic values keep the warnings hidden.
+    var system by remember { mutableStateOf(SystemState()) }
+    val scope = rememberCoroutineScope()
+    val role = app.telephony.role
     LifecycleResumeEffect(Unit) {
-        canOverlay = Settings.canDrawOverlays(context)
-        unrestricted = batteryUnrestricted(context)
-        isDefault = app.telephony.role.isDefault()
-        sims = app.telephony.sims.active()
-        onPauseOrDispose { }
+        val job = scope.launch { system = withContext(Dispatchers.IO) { readSystem(context, app.telephony.role, app.telephony.sims) } }
+        onPauseOrDispose { job.cancel() }
     }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        isDefault = app.telephony.role.isDefault()
+        scope.launch { system = system.copy(isDefault = withContext(Dispatchers.IO) { role.isDefault() }) }
     }
-    val version = remember { versionName(context) }
-    val canLock = remember { AppLock.canLock(context) }
-    var language by remember { mutableStateOf(AppLanguage.current(context)) }
+    val version by produceState("") { value = withContext(Dispatchers.IO) { versionName(context) } }
+    val canLock by produceState(true) { value = withContext(Dispatchers.IO) { AppLock.canLock(context) } }
+    var language by remember { mutableStateOf<AppLanguage?>(null) }
+    LaunchedEffect(Unit) { language = withContext(Dispatchers.IO) { AppLanguage.current(context) } }
     val popupLogCopied = stringResource(R.string.set_popup_log_copied)
+    val cantMakeDefault = stringResource(R.string.set_cant_make_default)
     val lockOnTitle = stringResource(R.string.set_lock_turn_on)
     val lockOffTitle = stringResource(R.string.set_lock_turn_off)
 
     SettingsContent(
         settings = settings,
-        canOverlay = canOverlay,
-        batteryUnrestricted = unrestricted,
-        isDefault = isDefault,
-        sims = sims,
+        canOverlay = system.canOverlay,
+        batteryUnrestricted = system.unrestricted,
+        isDefault = system.isDefault,
+        sims = system.sims,
         version = version,
         onUpdate = store::update,
         onBack = onBack,
@@ -123,7 +131,19 @@ fun SettingsScreen(
             Toast.makeText(context, popupLogCopied, Toast.LENGTH_SHORT).show()
         },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
-        onMakeDefault = { roleLauncher.launch(app.telephony.role.requestIntent()) },
+        onMakeDefault = {
+            // Some builds have no screen for the request; launching blindly would crash.
+            if (role.canRequest()) {
+                try {
+                    roleLauncher.launch(role.requestIntent())
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("Settings", "No screen for the default SMS request", e)
+                    Toast.makeText(context, cantMakeDefault, Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(context, cantMakeDefault, Toast.LENGTH_LONG).show()
+            }
+        },
         canLock = canLock,
         language = language.takeIf { AppLanguage.supported },
         onLanguageChange = { choice ->
@@ -145,6 +165,22 @@ fun SettingsScreen(
         },
     )
 }
+
+/** What the system reports about permissions, power, roles and SIMs; the defaults hide every warning. */
+private data class SystemState(
+    val canOverlay: Boolean = true,
+    val unrestricted: Boolean = true,
+    val isDefault: Boolean = true,
+    val sims: List<SimCard> = emptyList(),
+)
+
+/** Reads [SystemState]; binder calls, so call it off the main thread. */
+private fun readSystem(context: Context, role: DefaultSmsRole, sims: SimCards) = SystemState(
+    canOverlay = Settings.canDrawOverlays(context),
+    unrestricted = batteryUnrestricted(context),
+    isDefault = role.isDefault(),
+    sims = sims.active(),
+)
 
 /** Every settings section, drawn from [settings] and what the system reports. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -442,6 +478,9 @@ internal fun SettingsContent(
                                 enabled = canLock || settings.appLock,
                             )
                         },
+                        checked = settings.appLock,
+                        onCheckedChange = onAppLockChange,
+                        enabled = canLock || settings.appLock,
                     )
                     if (settings.appLock) {
                         ChoiceCardRow(
@@ -576,7 +615,7 @@ private fun Section(title: String, stagger: Stagger, index: Int, content: @Compo
     }
 }
 
-/** A card row with a switch at its end; the switch is the control, the row explains it. */
+/** A card row with a switch at its end; the whole row toggles it, and a screen reader sees one switch. */
 @Composable
 private fun SwitchCardRow(
     title: String,
@@ -592,6 +631,8 @@ private fun SwitchCardRow(
         subtitle = detail,
         leading = { IconTile(glyph, hue = hue) },
         trailing = { EssageSwitch(checked = checked, onCheckedChange = onCheckedChange) },
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         divider = divider,
     )
 }

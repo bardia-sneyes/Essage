@@ -11,16 +11,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 data class InboxUiState(
     val loading: Boolean = true,
@@ -34,8 +40,10 @@ data class InboxUiState(
     val items: List<InboxItem> = emptyList(),
     /** Archived threads, newest first (unfiltered). */
     val archived: List<InboxItem> = emptyList(),
-    /** When the lists were built; rows format their times against it. */
+    /** When the lists were built, and again each local midnight; rows format their times against it. */
     val now: Long = 0L,
+    /** Threads with unread messages across the whole inbox, whatever [filter] is (what the Unread chip lists). */
+    val unreadThreads: Int = 0,
 )
 
 /**
@@ -55,6 +63,8 @@ class InboxViewModel(
     private val onThreadDeleted: (Long) -> Unit = {},
     /** After "Mark all read": drop the threads' notifications. */
     private val onAllRead: () -> Unit = {},
+    /** After one thread was marked read: drop its notification. Runs off the main thread. */
+    private val onThreadRead: (Long) -> Unit = {},
     /** Drafts of deleted threads go with them; null keeps them. */
     private val drafts: Drafts? = null,
 ) : ViewModel() {
@@ -74,7 +84,25 @@ class InboxViewModel(
         Hidden(pending + gone, toArchive, fromArchive)
     }
 
-    val state: StateFlow<InboxUiState> = combine(source.lists.filterNotNull(), selectedFilter, hidden) { lists, selected, hide ->
+    /**
+     * Emits at the start and each time the local date changes, so the state is built again and rows
+     * show "Tue" rather than "09:41" after midnight. Row times only change with the date; checking
+     * every minute (not sleeping until midnight) also catches a changed clock or time zone.
+     */
+    private val dayChanges: Flow<Unit> = flow {
+        var day = LocalDate.now()
+        emit(Unit)
+        while (true) {
+            delay(CLOCK_CHECK_MILLIS)
+            val current = LocalDate.now()
+            if (current != day) {
+                day = current
+                emit(Unit)
+            }
+        }
+    }
+
+    val state: StateFlow<InboxUiState> = combine(source.lists.filterNotNull(), selectedFilter, hidden, dayChanges) { lists, selected, hide, _ ->
         forgetSettled(lists)
         build(lists, selected, hide)
     }
@@ -99,6 +127,7 @@ class InboxViewModel(
             items = InboxClassifier.filter(inbox, filter, lists.hideCodes),
             archived = archived,
             now = System.currentTimeMillis(),
+            unreadThreads = (pinned + inbox).count { InboxClassifier.matches(it, InboxFilter.Unread) },
         )
     }
 
@@ -155,6 +184,14 @@ class InboxViewModel(
         requestDelete(item.threadId)
     }
 
+    private val _deleteFailures = Channel<Long>(Channel.BUFFERED)
+
+    /**
+     * Thread ids whose delete did not happen (the store removed nothing); the screen says so.
+     * A channel, so a failure that lands while no screen is looking waits for the next one.
+     */
+    val deleteFailures: Flow<Long> = _deleteFailures.receiveAsFlow()
+
     /** Delete commits scheduled for after a screen went away, so a returning screen can take them over. */
     private val scheduledCommits = java.util.concurrent.ConcurrentHashMap<Long, Job>()
 
@@ -197,16 +234,26 @@ class InboxViewModel(
         commitScope.launch {
             try {
                 val addresses = (pendingAddresses.remove(threadId)).orEmpty()
-                repository.deleteThread(threadId)
-                prefs.forget(threadId)
-                drafts?.clear(threadId, addresses)
-                onThreadDeleted(threadId)
+                if (repository.deleteThread(threadId)) {
+                    prefs.forget(threadId)
+                    drafts?.clear(threadId, addresses)
+                    onThreadDeleted(threadId)
+                } else {
+                    // Nothing was removed: the thread comes back and the user is told, not shown a deletion.
+                    Log.w(TAG, "Delete removed nothing for thread $threadId")
+                    deleteFailed(threadId)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Delete failed", e)
-                deleted.update { it - threadId }
+                deleteFailed(threadId)
             }
         }
+    }
+
+    private fun deleteFailed(threadId: Long) {
+        deleted.update { it - threadId }
+        _deleteFailures.trySend(threadId)
     }
 
     /** Read <-> unread. */
@@ -215,7 +262,13 @@ class InboxViewModel(
         val unread = item.conversation.unreadCount > 0
         viewModelScope.launch {
             try {
-                if (unread) repository.markThreadRead(threadId) else repository.markThreadUnread(threadId)
+                if (unread) {
+                    repository.markThreadRead(threadId)
+                    // Read here, so its notification has no reason to stay.
+                    withContext(Dispatchers.IO) { onThreadRead(threadId) }
+                } else {
+                    repository.markThreadUnread(threadId)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Read toggle failed", e)
@@ -283,5 +336,6 @@ class InboxViewModel(
 
     private companion object {
         const val TAG = "Inbox"
+        const val CLOCK_CHECK_MILLIS = 60_000L
     }
 }

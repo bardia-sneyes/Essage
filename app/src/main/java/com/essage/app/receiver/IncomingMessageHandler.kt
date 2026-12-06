@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.util.Log
 import com.essage.app.ActiveConversation
 import com.essage.app.EssageApp
+import com.essage.app.notifications.CodePrivacy
+import com.essage.app.notifications.PendingMmsDownloads
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.otp.PopupLog
 import com.essage.app.util.copySensitive
@@ -47,6 +49,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
 
     suspend fun handle(sms: IncomingSms) {
         try {
+            // A picture the user asked for has arrived: its "tap to download" notice is done.
+            if (sms.isMms) PendingMmsDownloads.landed(sms.threadId).forEach { app.notifier.cancel(it.tag, it.id) }
             notify(sms)
         } finally {
             // The widget shows the new thread (or code) whatever happened. After the alert:
@@ -66,6 +70,13 @@ class IncomingMessageHandler(private val app: EssageApp) {
             markRead(sms.messageId, sms.isMms)
             return
         }
+        // A Class 0 ("flash") text is meant to be read at once: shown in full, whatever the spam
+        // verdict, mute or open thread would say about an ordinary text. Blocked senders never get
+        // this far (SmsDeliverReceiver drops them before storing).
+        if (sms.isFlash) {
+            app.notifier.showFlash(sms, sender)
+            return
+        }
         // Spam (the rules or the user's spam lists) arrives silently unless the user asked otherwise.
         // A real one-time code is never spam unless its sender is on the spam numbers list.
         val spam = isSpam(sms.body, sms.address, sms.dateMillis, sender)
@@ -80,6 +91,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
         }
 
         val settings = app.settings.current
+        val privacy = CodePrivacy.of(settings.notificationPreview, settings.appLock, settings.otpHideOnLockScreen)
         // The popup can be dropped as unseen before or after the quiet notification goes out (a cold
         // process on a slow phone can take longer than the popup's 2.5 s check). Whichever side
         // comes second sends the alerting copy, so the code is never left without an alert.
@@ -89,14 +101,14 @@ class IncomingMessageHandler(private val app: EssageApp) {
             sender = sender,
             code = code.code,
             silent = false,
-            hideOnLockScreen = settings.otpHideOnLockScreen,
+            privacy = privacy,
             realert = true,
         )
         val popup = withContext(Dispatchers.Main) {
             val wanted = settings.otpOverlay && Settings.canDrawOverlays(app)
             // Foreground priority for the popup's whole life: let go after its first frame, and
             // One UI may freeze Essage before the card has animated in or can take a tap.
-            if (wanted) IncomingBoost.hold(app)
+            val boost = if (wanted) IncomingBoost.hold(app) else null
             val shown = wanted &&
                 OtpOverlay.show(
                     app, sender.label, code.code,
@@ -109,9 +121,9 @@ class IncomingMessageHandler(private val app: EssageApp) {
                     onUnseen = {
                         if (alert.getAndSet(ALERT_UNSEEN) == ALERT_QUIET && !muted) realert()
                     },
-                    onGone = IncomingBoost::release,
+                    onGone = { IncomingBoost.release(boost) },
                 )
-            if (wanted && !shown) IncomingBoost.release()
+            if (wanted && !shown) IncomingBoost.release(boost)
             if (!wanted) PopupLog.add(app, "Code text, no popup (popup off or not allowed)")
             // After the popup is on its way: the clipboard is a round trip to the system.
             if (settings.otpAutoCopy) copySensitive(app, code.code)
@@ -126,7 +138,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
                 sender = sender,
                 code = code.code,
                 silent = muted || forPopup,
-                hideOnLockScreen = settings.otpHideOnLockScreen,
+                privacy = privacy,
             )
             // The popup was already dropped while the quiet copy was being posted: alert now.
             if (forPopup && !alert.compareAndSet(ALERT_PENDING, ALERT_QUIET) && !muted) realert()
@@ -140,6 +152,9 @@ class IncomingMessageHandler(private val app: EssageApp) {
      * and nothing shows while the thread is on screen, where its Download button already is.
      */
     suspend fun handleWaitingMms(mms: WaitingMms) {
+        // A download the user started from the notification came back as waiting again: say so, and
+        // the notification below is their way to retry.
+        if (PendingMmsDownloads.failed(mms.messageId)) PendingMmsDownloads.showRetryMessage(app)
         val sender = try {
             app.telephony.repository.recipient(mms.address)
         } catch (e: Exception) {

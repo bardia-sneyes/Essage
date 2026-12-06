@@ -51,12 +51,12 @@ class TimeFormatTest {
     }
 
     @Test
-    fun relativeDaysFollowTheLanguage() {
-        val persian = Locale.forLanguageTag("fa-IR")
-        assertEquals("امروز", TimeFormat.dayLabel(at(2026, 10, 11, 0, 1), now, zone, persian))
-        assertEquals("دیروز", TimeFormat.dayLabel(at(2026, 10, 10, 12, 0), now, zone, persian))
-        assertEquals("فردا 09:00", TimeFormat.scheduleLabel(at(2026, 10, 12, 9, 0), now, zone, persian))
-        assertEquals("Tomorrow 09:00", TimeFormat.scheduleLabel(at(2026, 10, 12, 9, 0), now, zone, locale))
+    fun scheduleLabelFollowsTheTwelveHourSetting() {
+        // Newer JDKs put a narrow no-break space before PM.
+        fun twelve(millis: Long) = TimeFormat.scheduleLabel(millis, now, zone, locale, is24Hour = false).replace('\u202F', ' ')
+        assertEquals("Today 5:30 PM", twelve(at(2026, 10, 11, 17, 30)))
+        assertEquals("Tomorrow 9:00 AM", twelve(at(2026, 10, 12, 9, 0)))
+        assertEquals("Tomorrow 17:30", TimeFormat.scheduleLabel(at(2026, 10, 12, 17, 30), now, zone, locale, is24Hour = true))
     }
 
     @Test

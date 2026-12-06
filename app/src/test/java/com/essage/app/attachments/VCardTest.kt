@@ -85,4 +85,62 @@ class VCardTest {
         assertEquals("a b.vcf", VCard.fileName(ContactCard("a/b", emptyList())))
         assertEquals("contact.vcf", VCard.fileName(ContactCard("  ", emptyList())))
     }
+
+    @Test
+    fun numbersWrittenDifferentlyAreOneNumber() {
+        val phones = listOf("+1 (555) 123-0001", "+15551230001", "٠٩١٢ ١٢٣", "0912 123", "*123#")
+        assertEquals(listOf("+1 (555) 123-0001", "٠٩١٢ ١٢٣", "*123#"), VCard.distinctNumbers(phones))
+        val text = VCard.build(ContactCard("Mara", phones))
+        assertEquals(3, Regex("TEL").findAll(text).count())
+        assertEquals(listOf("+1 (555) 123-0001", "٠٩١٢ ١٢٣", "*123#"), VCard.parse(text)?.phones)
+    }
+
+    @Test
+    fun plusKeepsInternationalAndLocalNumbersApart() {
+        assertEquals(2, VCard.distinctNumbers(listOf("+441234", "01234")).size)
+    }
+
+    @Test
+    fun honoursCharsetOfNonQuotedPrintableValues() {
+        val bytes = "BEGIN:VCARD\r\nVERSION:2.1\r\nFN;CHARSET=ISO-8859-1:Jos\u00e9 M\u00fcller\r\nTEL:+1\r\nEND:VCARD\r\n"
+            .toByteArray(Charsets.ISO_8859_1)
+        assertEquals("Jos\u00e9 M\u00fcller", VCard.parse(bytes)?.name)
+    }
+
+    @Test
+    fun bytesWithoutCharsetAreUtf8AndBomIsIgnored() {
+        val text = "BEGIN:VCARD\r\nFN:\u0633\u0627\u0631\u0627\r\nTEL:+98\r\nEND:VCARD\r\n"
+        val bytes = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + text.toByteArray(Charsets.UTF_8)
+        assertEquals(ContactCard("\u0633\u0627\u0631\u0627", listOf("+98")), VCard.parse(bytes))
+        assertEquals("\u0633\u0627\u0631\u0627", VCard.parse("\uFEFF" + text)?.name)
+    }
+
+    @Test
+    fun quotedPrintableBytesUseTheirCharset() {
+        val bytes = "BEGIN:VCARD\r\nFN;ENCODING=QUOTED-PRINTABLE;CHARSET=ISO-8859-1:Jos=E9\r\nEND:VCARD\r\n".toByteArray(Charsets.ISO_8859_1)
+        assertEquals("Jos\u00e9", VCard.parse(bytes)?.name)
+    }
+
+    @Test
+    fun aBigFoldedPhotoDoesNotHideTheNumberAfterIt() {
+        val photo = "A".repeat(300_000).chunked(75).joinToString("\r\n ")
+        val text = "BEGIN:VCARD\r\nFN:Mara\r\nPHOTO;ENCODING=b;TYPE=JPEG:$photo\r\nTEL:+15551230001\r\nEND:VCARD\r\n"
+        assertEquals(ContactCard("Mara", listOf("+15551230001")), VCard.parse(text.toByteArray()))
+    }
+
+    @Test
+    fun familyNameGoesFirstInCjkNames() {
+        assertEquals("\u5c71\u7530\u592a\u90ce", VCard.parse("BEGIN:VCARD\nN:\u5c71\u7530;\u592a\u90ce;;;\nEND:VCARD")?.name)
+        val text = VCard.build(ContactCard("\u5c71\u7530 \u592a\u90ce", listOf("+81")))
+        assertTrue(text.contains("N:\u5c71\u7530;\u592a\u90ce;;;"))
+        assertTrue(VCard.build(ContactCard("Mara Okafor", listOf("+1"))).contains("N:Okafor;Mara;;;"))
+    }
+
+    @Test
+    fun truncationNeverSplitsAnEmoji() {
+        val name = "a".repeat(59) + "\uD83D\uDE00" + "tail"
+        val file = VCard.fileName(ContactCard(name, emptyList()))
+        assertEquals("a".repeat(59) + ".vcf", file)
+        assertEquals("abc", VCard.takeWithoutSplittingPairs("abc", 60))
+    }
 }

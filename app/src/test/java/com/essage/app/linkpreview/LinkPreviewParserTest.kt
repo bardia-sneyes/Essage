@@ -75,4 +75,24 @@ class LinkPreviewParserTest {
         val ms = (System.nanoTime() - start) / 1_000_000
         assertTrue("took $ms ms", ms < 2_000)
     }
+
+    @Test
+    fun clipNeverSplitsASurrogatePair() {
+        val clipped = LinkPreviewParser.clip("a" + "\uD83D\uDE00".repeat(10), 5)
+        assertEquals("a" + "\uD83D\uDE00".repeat(3) + "…", clipped)
+        assertTrue(clipped.codePointCount(0, clipped.length) <= 5)
+    }
+
+    @Test
+    fun clipLeavesShortTextAlone() {
+        assertEquals("hello", LinkPreviewParser.clip("hello", 5))
+    }
+
+    @Test
+    fun bidiOverridesAreRemovedFromRemoteText() {
+        val html = """<meta property="og:title" content="gpj.&#x202E;exe safe&#x2066;"><meta property="og:site_name" content="Pay&#x202E;Pal">"""
+        val preview = LinkPreviewParser.parse(html, "https://example.com")
+        assertEquals("gpj.exe safe", preview.title)
+        assertEquals("PayPal", preview.siteName)
+    }
 }

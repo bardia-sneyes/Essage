@@ -1,42 +1,52 @@
 package com.essage.app.starred
 
 import android.util.Log
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
 import com.essage.app.essageApp
-import com.essage.app.ui.GroupCard
+import com.essage.app.ui.CardRadius
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphIcon
+import com.essage.app.ui.cardFill
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.StarredMessage
+import com.essage.core.data.StarredMessages
 import com.essage.core.designsystem.component.EmptyState
+import com.essage.core.designsystem.component.EssageSnackbarHost
+import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SkeletonRows
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
-import com.essage.core.designsystem.theme.orSnap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -55,11 +65,17 @@ fun StarredScreen(
             emit(emptyList())
         }
     }
-    val starred by flow.collectAsStateWithLifecycle(initialValue = null)
+    val stored by flow.collectAsStateWithLifecycle(initialValue = null)
     val scope = rememberCoroutineScope()
+    val snackbar = remember { EssageSnackbarHostState() }
+    val res = LocalContext.current.resources
+    // Unstarred and waiting on undo: out of the list at once, taken out of the store when the window ends.
+    var pending by remember { mutableStateOf(emptySet<String>()) }
+    val starred = remember(stored, pending) { stored?.filter { it.key !in pending } }
     StarredContent(
         starred = starred,
         now = remember(starred) { System.currentTimeMillis() },
+        snackbar = snackbar,
         onBack = onBack,
         onOpen = { message ->
             scope.launch {
@@ -72,28 +88,43 @@ fun StarredScreen(
                     false
                 }
                 if (gone) {
-                    try {
-                        store.unstar(listOf(message.key))
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        Log.e("Starred", "Unstar failed", e)
-                    }
+                    unstar(store, message.key)
                 } else {
                     onOpenMessage(message)
                 }
             }
         },
         onUnstar = { message ->
+            pending = pending + message.key
             scope.launch {
-                try {
-                    store.unstar(listOf(message.key))
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    Log.e("Starred", "Unstar failed", e)
+                val undone = try {
+                    snackbar.show(
+                        message = res.getString(R.string.media_starred_snack_removed),
+                        actionLabel = res.getString(R.string.inbox_undo),
+                        durationMillis = UNDO_WINDOW_MILLIS,
+                    )
+                } catch (e: CancellationException) {
+                    // The screen went away within the window: the star is still taken off.
+                    app.appScope.launch { unstar(store, message.key) }
+                    throw e
                 }
+                if (!undone) unstar(store, message.key)
+                pending = pending - message.key
             }
         },
     )
+}
+
+/** How long an unstarred message can still be brought back. */
+private const val UNDO_WINDOW_MILLIS = 5_000L
+
+private suspend fun unstar(store: StarredMessages, key: String) {
+    try {
+        store.unstar(listOf(key))
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.e("Starred", "Unstar failed", e)
+    }
 }
 
 /** The list as drawn from [starred] (null while loading). */
@@ -104,13 +135,17 @@ internal fun StarredContent(
     onBack: () -> Unit,
     onOpen: (StarredMessage) -> Unit,
     onUnstar: (StarredMessage) -> Unit,
+    /** Where "Removed from starred, Undo" shows; null shows nothing. */
+    snackbar: EssageSnackbarHostState? = null,
 ) {
     val spacing = EssageTheme.spacing
     val gutter = Modifier.padding(horizontal = EssageTheme.spacing.gutter)
+    val reduced = EssageTheme.reducedMotion
     LargeTitleScaffold(
         title = stringResource(R.string.media_starred_title),
         subtitle = starred?.takeIf { it.isNotEmpty() }?.let { pluralStringResource(R.plurals.media_messages_count, it.size, it.size) },
         onBack = onBack,
+        overlay = { if (snackbar != null) EssageSnackbarHost(state = snackbar) },
     ) { stagger ->
         when {
             starred == null -> item(key = "loading") { SkeletonRows() }
@@ -122,23 +157,38 @@ internal fun StarredContent(
                     modifier = with(stagger) { Modifier.enter("empty", 1) }.padding(top = spacing.xl),
                 )
             }
-            else -> item(key = "list") {
-                GroupCard(
-                    with(stagger) { Modifier.enter("list", 1) }
-                        .then(gutter)
-                        .padding(top = spacing.s)
-                        .animateContentSize(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion)),
-                ) {
-                    starred.forEachIndexed { index, message ->
-                        androidx.compose.runtime.key(message.key) {
-                            StarredRow(
-                                message = message,
-                                now = now,
-                                divider = index > 0,
-                                onClick = { onOpen(message) },
-                                onUnstar = { onUnstar(message) },
+            else -> {
+                item(key = "gap", contentType = "gap") { Spacer(Modifier.height(spacing.s)) }
+                // One lazy item per message (keyed), drawn as the rows of one card.
+                itemsIndexed(
+                    items = starred,
+                    key = { _, message -> "star-${message.key}" },
+                    contentType = { _, _ -> "starred" },
+                ) { index, message ->
+                    val shape = RoundedCornerShape(
+                        topStart = if (index == 0) CardRadius else 0.dp,
+                        topEnd = if (index == 0) CardRadius else 0.dp,
+                        bottomStart = if (index == starred.lastIndex) CardRadius else 0.dp,
+                        bottomEnd = if (index == starred.lastIndex) CardRadius else 0.dp,
+                    )
+                    Box(
+                        with(stagger) { Modifier.enter("star-${message.key}", index.coerceAtMost(EssageMotion.STAGGER_LIMIT) + 1) }
+                            .animateItem(
+                                fadeInSpec = if (reduced) null else EssageMotion.snappy(),
+                                placementSpec = if (reduced) null else EssageMotion.standard(),
+                                fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
                             )
-                        }
+                            .then(gutter)
+                            .clip(shape)
+                            .background(cardFill()),
+                    ) {
+                        StarredRow(
+                            message = message,
+                            now = now,
+                            divider = index > 0,
+                            onClick = { onOpen(message) },
+                            onUnstar = { onUnstar(message) },
+                        )
                     }
                 }
             }

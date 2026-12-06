@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -361,15 +362,20 @@ fun MicButton(
     val brand = Brush.verticalGradient(colors.brandColors)
     val doneLabel = stringResource(R.string.media_done)
     val micLabel = stringResource(if (locked) R.string.media_finish_voice_note else R.string.media_hold_to_record)
+    // The gesture below keeps running across recompositions (the whole hold): it must call the latest callbacks.
+    val currentOnStart by rememberUpdatedState(onStart)
+    val currentOnRelease by rememberUpdatedState(onRelease)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    val currentOnSlide by rememberUpdatedState(onSlide)
     val gesture = if (locked) {
-        Modifier.clickable(role = Role.Button, onClickLabel = doneLabel) { onRelease() }
+        Modifier.clickable(role = Role.Button, onClickLabel = doneLabel) { currentOnRelease() }
     } else {
         Modifier.pointerInput(rtl) {
             val threshold = 96.dp.toPx()
             awaitEachGesture {
                 val down = awaitFirstDown()
                 haptics.press()
-                onStart()
+                currentOnStart()
                 var cancelled = false
                 while (true) {
                     val event = awaitPointerEvent()
@@ -377,17 +383,17 @@ fun MicButton(
                     if (!change.pressed) break
                     val dx = change.position.x - down.position.x
                     val towardStart = if (rtl) dx else -dx
-                    onSlide((towardStart / threshold).coerceIn(0f, 1f))
+                    currentOnSlide((towardStart / threshold).coerceIn(0f, 1f))
                     change.consume()
                     if (towardStart > threshold) {
                         cancelled = true
                         haptics.threshold()
-                        onCancel()
+                        currentOnCancel()
                         break
                     }
                 }
-                onSlide(0f)
-                if (!cancelled) onRelease()
+                currentOnSlide(0f)
+                if (!cancelled) currentOnRelease()
             }
         }
     }

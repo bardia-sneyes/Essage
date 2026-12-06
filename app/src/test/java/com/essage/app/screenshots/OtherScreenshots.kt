@@ -1,7 +1,6 @@
 package com.essage.app.screenshots
 
 import androidx.compose.runtime.remember
-import com.essage.app.catalog.CatalogScreen
 import com.essage.app.compose.ContactNumber
 import com.essage.app.compose.NewMessageContent
 import com.essage.app.compose.NewMessageState
@@ -231,16 +230,5 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             onAllowExact = {},
             onSelect = {},
         )
-    }
-
-    @Test
-    fun catalog() = snap("catalog") {
-        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {})
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h3200dp-xxhdpi")
-    fun catalogAll() = snap("catalog-all") {
-        CatalogScreen(themeMode = ThemeMode.System, onThemeModeChange = {})
     }
 }

@@ -5,11 +5,14 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,8 +47,10 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Everything blocked (system list and Essage's own), with unblock and a field to add one. */
 @Composable
@@ -63,7 +69,8 @@ fun BlockedScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
     var input by rememberSaveable { mutableStateOf("") }
-    val systemList = remember(blocking) { blocking.isSystemListAvailable() }
+    // A provider probe, so not on the main thread; assume the list exists until it says otherwise.
+    val systemList by produceState(true, blocking) { value = withContext(Dispatchers.IO) { blocking.isSystemListAvailable() } }
 
     fun run(failure: String, action: suspend () -> Unit) {
         scope.launch {
@@ -135,6 +142,8 @@ internal fun BlockedContent(
                         onValueChange = onInputChange,
                         placeholder = stringResource(R.string.set_sender_placeholder),
                         shape = EssageTheme.shapes.pill,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { if (input.isNotBlank()) onBlock() }),
                         modifier = Modifier.weight(1f),
                     )
                     EssageButton(
@@ -176,7 +185,7 @@ internal fun BlockedContent(
                                 CardRow(
                                     title = address,
                                     leading = { IconTile(GlyphType.Block) },
-                                    trailing = { Tag(text = unblock, onClick = { onUnblock(address) }) },
+                                    trailing = { Tag(text = unblock, onClick = { onUnblock(address) }, selectable = false) },
                                     divider = index > 0,
                                 )
                             }

@@ -72,6 +72,7 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.LargeTitle
 import com.essage.core.designsystem.component.SkeletonRows
+import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.component.Tag
@@ -104,6 +105,7 @@ internal fun inboxViewModel(): InboxViewModel {
             commitScope = app.appScope,
             onThreadDeleted = app.notifier::onThreadDeleted,
             onAllRead = app.notifier::cancelAllThreads,
+            onThreadRead = app.notifier::cancelThread,
             drafts = app.data.drafts,
         )
     }
@@ -151,6 +153,12 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
         viewModel.reclaimPendingDeletes().forEach { (threadId, title) ->
             // Undispatched, so a cancel right after still reaches awaitDeleteUndo's handler.
             launch(start = CoroutineStart.UNDISPATCHED) { awaitDeleteUndo(viewModel, snackbar, res, threadId, title) }
+        }
+    }
+    // A delete the store did not carry out: say so (the thread is back in the list).
+    LaunchedEffect(viewModel, snackbar) {
+        viewModel.deleteFailures.collect {
+            snackbar.show(res.getString(R.string.inbox_snack_delete_failed), tone = SnackbarTone.Danger)
         }
     }
     return remember(viewModel, snackbar) {
@@ -297,9 +305,8 @@ internal fun InboxContent(
         }
     }
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
-    val unread = remember(state.pinned, state.items) {
-        (state.pinned + state.items).count { it.conversation.unreadCount > 0 }
-    }
+    // Across the whole inbox, not just the chip in effect.
+    val unread = state.unreadThreads
     val filter = state.filter
     val filters = state.filters
     val pinned = state.pinned

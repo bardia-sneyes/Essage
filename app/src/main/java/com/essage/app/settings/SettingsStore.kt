@@ -132,6 +132,11 @@ data class AppSettings(
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    init {
+        migrate()
+    }
+
     private val state = MutableStateFlow(read())
 
     val settings: StateFlow<AppSettings> = state.asStateFlow()
@@ -140,11 +145,28 @@ class SettingsStore(context: Context) {
     val current: AppSettings get() = state.value
 
     fun update(transform: (AppSettings) -> AppSettings) {
-        val next = synchronized(this) {
-            val value = transform(state.value)
-            state.value = value
-            value
+        // The write is inside the lock too: two quick updates must reach the file in the order
+        // they reached the state, or an older snapshot could be the one that stays on disk.
+        synchronized(this) {
+            val next = transform(state.value)
+            state.value = next
+            persist(next)
         }
+    }
+
+    /**
+     * Brings an older settings file up to [VERSION] before it is read. Keep a stored key's name
+     * and meaning stable; when one has to change, add its step here (`stored < 2` and so on)
+     * and raise [VERSION]. Nothing has needed a step yet, so only the version is recorded and
+     * every stored value stays as it was.
+     */
+    private fun migrate() {
+        val stored = prefs.getInt(KEY_VERSION, 0)
+        if (stored >= VERSION) return
+        prefs.edit { putInt(KEY_VERSION, VERSION) }
+    }
+
+    private fun persist(next: AppSettings) {
         prefs.edit {
             putString(KEY_THEME, next.themeMode.name)
             putString(KEY_TEXT_SIZE, next.textSize.name)
@@ -210,30 +232,33 @@ class SettingsStore(context: Context) {
         return enumValues<E>().firstOrNull { it.name == name } ?: default
     }
 
-    private companion object {
-        const val KEY_THEME = "theme_mode"
-        const val KEY_TEXT_SIZE = "text_size"
+    internal companion object {
+        /** The layout of the settings file; see [migrate]. */
+        const val VERSION = 1
+        const val KEY_VERSION = "settings_version"
+        private const val KEY_THEME = "theme_mode"
+        private const val KEY_TEXT_SIZE = "text_size"
 
         /** Written by older versions; never read, removed on the next save. */
-        const val LEGACY_DYNAMIC = "dynamic_color"
-        const val KEY_AUTO_COPY = "otp_auto_copy"
-        const val KEY_OVERLAY = "otp_overlay"
-        const val KEY_HIDE_LOCK = "otp_hide_lock_screen"
-        const val KEY_CLEAR_CLIPBOARD = "otp_clear_clipboard"
-        const val KEY_AUTO_DELETE = "otp_auto_delete"
-        const val KEY_HIDE_FROM_INBOX = "otp_hide_from_inbox"
-        const val KEY_DELIVERY_REPORTS = "delivery_reports"
-        const val KEY_AUTO_DOWNLOAD_MMS = "auto_download_mms"
-        const val KEY_PREFERRED_SUB = "preferred_subscription_id"
-        const val KEY_BACKUP_MEDIA = "backup_include_media"
-        const val KEY_NOTIFY_SPAM = "notify_spam"
-        const val KEY_SPAM_HIDE_EACH = "spam_hide_each_message"
-        const val KEY_SPAM_CHECK_CONTACTS = "spam_check_contacts"
-        const val KEY_APP_LOCK = "app_lock"
-        const val KEY_LOCK_AFTER = "lock_after"
-        const val KEY_NOTIFICATION_PREVIEW = "notification_preview"
-        const val KEY_LINK_PREVIEWS = "link_previews"
-        const val KEY_SPAM_AUTO_DELETE = "spam_auto_delete"
-        const val KEY_OLD_AUTO_DELETE = "old_messages_auto_delete"
+        private const val LEGACY_DYNAMIC = "dynamic_color"
+        private const val KEY_AUTO_COPY = "otp_auto_copy"
+        private const val KEY_OVERLAY = "otp_overlay"
+        private const val KEY_HIDE_LOCK = "otp_hide_lock_screen"
+        private const val KEY_CLEAR_CLIPBOARD = "otp_clear_clipboard"
+        private const val KEY_AUTO_DELETE = "otp_auto_delete"
+        private const val KEY_HIDE_FROM_INBOX = "otp_hide_from_inbox"
+        private const val KEY_DELIVERY_REPORTS = "delivery_reports"
+        private const val KEY_AUTO_DOWNLOAD_MMS = "auto_download_mms"
+        private const val KEY_PREFERRED_SUB = "preferred_subscription_id"
+        private const val KEY_BACKUP_MEDIA = "backup_include_media"
+        private const val KEY_NOTIFY_SPAM = "notify_spam"
+        private const val KEY_SPAM_HIDE_EACH = "spam_hide_each_message"
+        private const val KEY_SPAM_CHECK_CONTACTS = "spam_check_contacts"
+        private const val KEY_APP_LOCK = "app_lock"
+        private const val KEY_LOCK_AFTER = "lock_after"
+        private const val KEY_NOTIFICATION_PREVIEW = "notification_preview"
+        private const val KEY_LINK_PREVIEWS = "link_previews"
+        private const val KEY_SPAM_AUTO_DELETE = "spam_auto_delete"
+        private const val KEY_OLD_AUTO_DELETE = "old_messages_auto_delete"
     }
 }

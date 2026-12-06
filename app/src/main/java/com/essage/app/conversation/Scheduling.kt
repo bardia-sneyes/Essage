@@ -156,7 +156,9 @@ fun SchedulePickerDialog(
     } else {
         val date = Instant.ofEpochMilli(day).atZone(ZoneOffset.UTC).toLocalDate()
         val millis = ScheduleLogic.toEpochMillis(date.atTime(LocalTime.of(timeState.hour, timeState.minute)), zone)
-        val valid = ScheduleLogic.validate(millis, System.currentTimeMillis())
+        // The dialog can stay open past the picked time without recomposing: the click checks again.
+        var passedAt by remember { mutableStateOf<Long?>(null) }
+        val valid = ScheduleLogic.validate(millis, System.currentTimeMillis()) && passedAt != millis
         EssageDialog(
             title = TimeFormat.scheduleLabel(millis, System.currentTimeMillis()),
             message = if (valid) null else stringResource(R.string.conv_time_passed),
@@ -185,7 +187,9 @@ fun SchedulePickerDialog(
                 text = stringResource(R.string.conv_schedule),
                 style = EssageButtonStyle.Accent,
                 enabled = valid,
-                onClick = { onPicked(millis) },
+                onClick = {
+                    if (ScheduleLogic.validate(millis, System.currentTimeMillis())) onPicked(millis) else passedAt = millis
+                },
             )
         }
     }

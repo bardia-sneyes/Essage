@@ -26,6 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -77,6 +81,8 @@ import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.theme.rememberPersianText
+import com.essage.core.designsystem.theme.withPersianFont
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.SearchHit
@@ -91,7 +97,7 @@ fun SearchScreen(
     onOpenConversation: (threadId: Long, title: String, focusKey: String?, query: String?) -> Unit,
 ) {
     val app = LocalContext.current.essageApp
-    val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository, app.data.conversations) }
+    val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository, app.data.conversations, app.data.spam) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     SearchContent(
         state = state,
@@ -113,6 +119,11 @@ internal fun SearchContent(
     val colors = EssageTheme.colors
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // The field edits its own copy and tells the view model: a round trip through the state flow
+    // per key could hand back an older text and drop what was typed meanwhile. Saved across rotation
+    // and process death; a restored text is given to the (new) view model once.
+    var text by rememberSaveable { mutableStateOf(state.query) }
+    LaunchedEffect(Unit) { if (text != state.query) onQueryChange(text) }
     val backdrop = rememberBackdrop()
     val listState = rememberLazyListState()
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
@@ -203,8 +214,11 @@ internal fun SearchContent(
                     Box(Modifier.weight(1f)) {
                         SharedBounds(SharedKeys.SEARCH) { shared ->
                             SearchField(
-                                value = state.query,
-                                onValueChange = onQueryChange,
+                                value = text,
+                                onValueChange = {
+                                    text = it
+                                    onQueryChange(it)
+                                },
                                 placeholder = stringResource(R.string.media_search_placeholder),
                                 modifier = shared.focusRequester(focus),
                             )
@@ -226,6 +240,8 @@ private fun Results(
     contentPadding: PaddingValues,
 ) {
     val now = remember(state.groups) { System.currentTimeMillis() }
+    // Threads whose hits are all listed; the others show the newest few.
+    var expanded by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     var order = 0
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         if (state.people.isNotEmpty()) {
@@ -265,14 +281,23 @@ private fun Results(
                             .padding(bottom = EssageTheme.spacing.m),
                     ) {
                         GroupHeader(group)
-                        group.hits.forEach { hit ->
+                        val showAll = group.threadId in expanded
+                        val shown = if (showAll) group.hits else group.hits.take(COLLAPSED_HITS)
+                        shown.forEach { hit ->
+                            val key = ConversationEntries.keyOf(hit.message)
                             HitRow(
                                 hit = hit,
                                 query = state.resultsFor,
                                 now = now,
-                                onClick = {
-                                    onOpenConversation(hit.threadId, group.title, ConversationEntries.keyOf(hit.message), state.resultsFor)
-                                },
+                                hidden = key in state.hiddenHits,
+                                onClick = { onOpenConversation(hit.threadId, group.title, key, state.resultsFor) },
+                            )
+                        }
+                        if (group.hits.size > COLLAPSED_HITS) {
+                            ShowAllRow(
+                                total = group.hits.size,
+                                showingAll = showAll,
+                                onClick = { expanded = if (showAll) expanded - group.threadId else expanded + group.threadId },
                             )
                         }
                     }
@@ -303,7 +328,7 @@ private fun GroupHeader(group: SearchGroup) {
     ) {
         Monogram(name = group.title, size = 32.dp)
         Text(
-            text = group.title,
+            text = rememberPersianText(group.title),
             style = EssageTheme.typography.bodyStrong.copy(textDirection = TextDirection.ContentOrLtr),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -314,7 +339,7 @@ private fun GroupHeader(group: SearchGroup) {
 }
 
 @Composable
-private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit) {
+private fun HitRow(hit: SearchHit, query: String, now: Long, hidden: Boolean, onClick: () -> Unit) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
@@ -323,8 +348,15 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit
         color = colors.content,
         fontWeight = FontWeight.SemiBold,
     )
-    val text = remember(hit.message.body, query, highlight) {
-        highlighted(SearchText.excerpt(hit.message.body, query), highlight)
+    val persian = type.fonts.persian
+    val hiddenNote = stringResource(R.string.inbox_hidden_snippet)
+    val text = remember(hit.message.body, query, highlight, persian, hidden, hiddenNote) {
+        // A hidden text shows the inbox's note instead, with nothing highlighted.
+        if (hidden) {
+            AnnotatedString(hiddenNote)
+        } else {
+            highlighted(SearchText.excerpt(hit.message.body, query), highlight).withPersianFont(persian)
+        }
     }
     val outgoing = hit.message.direction == Direction.Outgoing
     Column(
@@ -350,11 +382,33 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, onClick: () -> Unit
         Text(
             text = text,
             style = type.body.copy(fontSize = type.body.fontSize * 0.96f),
+            color = if (hidden) colors.contentMuted else Color.Unspecified,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
+
+@Composable
+private fun ShowAllRow(total: Int, showingAll: Boolean, onClick: () -> Unit) {
+    val spacing = EssageTheme.spacing
+    Text(
+        text = stringResource(if (showingAll) R.string.media_search_show_fewer else R.string.media_search_show_all, total),
+        style = EssageTheme.typography.label.copy(
+            fontFamily = EssageTheme.typography.fonts.semiBold,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = EssageTheme.colors.accentText,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = spacing.cardPadding, vertical = spacing.m),
+    )
+}
+
+/** Message hits listed under a thread before "Show all". */
+private const val COLLAPSED_HITS = 3
+
 private fun highlighted(excerpt: Excerpt, style: SpanStyle): AnnotatedString = buildAnnotatedString {
     append(excerpt.text)
     excerpt.matches.forEach { addStyle(style, it.first, it.last + 1) }

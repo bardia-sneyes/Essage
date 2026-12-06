@@ -47,14 +47,28 @@ object ForwardText {
 
     /**
      * Bodies of [messages] in time order, one per line; media-only messages add nothing.
-     * A subject without a body stands in for it.
+     * A subject without a body stands in for it. With [withSubject] (Forward: the text is sent
+     * on as a new message, and MMS sending has no subject of its own) a subject that comes
+     * with a body goes in front of it on its own line, so it isn't lost.
      */
-    fun join(messages: List<Message>): String = messages
+    fun join(messages: List<Message>, withSubject: Boolean = false): String = messages
         .sortedWith(compareBy({ it.dateMillis }, { it.isMms }, { it.id }))
-        .map { it.body.ifEmpty { it.subject.orEmpty() }.trim() }
+        .map { message ->
+            val body = message.body.trim()
+            val subject = message.subject?.trim().orEmpty()
+            when {
+                body.isEmpty() -> subject
+                withSubject && subject.isNotEmpty() && subject != body -> "$subject\n$body"
+                else -> body
+            }
+        }
         .filter { it.isNotEmpty() }
         .joinToString("\n")
 }
+
+/** Whether any of the [selection]'s bubbles carries a one-time code, so a copy of it is sensitive. */
+fun selectionHasCode(entries: List<ConversationEntry>?, selection: MessageSelection): Boolean =
+    selection.isActive && entries.orEmpty().any { it is ConversationEntry.Bubble && it.code != null && it.key in selection }
 
 /** One label / value line of the message details sheet. */
 data class DetailRow(val label: String, val value: String)

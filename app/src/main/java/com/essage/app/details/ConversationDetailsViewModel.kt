@@ -26,16 +26,23 @@ import com.essage.core.telephony.MessagesRepository
 import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A picture, video or file sent in the thread, newest first. */
 data class SharedPart(val attachment: Attachment, val dateMillis: Long, val messageKey: String)
@@ -73,6 +80,30 @@ data class ThreadContent(
         }
     }
 }
+
+/**
+ * Holds back a first emission that may be only the newest window of a long thread (the repository
+ * emits that window before the full history), so the counts and shared media don't show a partial
+ * thread and then jump. The full list normally follows at once and replaces the held one; if none
+ * does within [patience] (the quick look failed or the thread really is that long), it is shown.
+ */
+internal fun Flow<List<Message>>.withoutPartialWindow(window: Int = PARTIAL_WINDOW, patience: Long = PARTIAL_PATIENCE_MILLIS): Flow<List<Message>> {
+    val source = this
+    return flow {
+        var first = true
+        emitAll(
+            source.transformLatest { list ->
+                if (first && list.size >= window) delay(patience)
+                first = false
+                emit(list)
+            },
+        )
+    }
+}
+
+/** The repository's quick first look at a long thread (ProviderMessagesRepository.FIRST_WINDOW). */
+private const val PARTIAL_WINDOW = 60
+private const val PARTIAL_PATIENCE_MILLIS = 3_000L
 
 /** The thread's people and the user's choices for it. */
 data class DetailsHeader(
@@ -117,6 +148,7 @@ class ConversationDetailsViewModel(
     private val header = MutableStateFlow(DetailsHeader(titleHint.orEmpty(), titleHint.orEmpty(), null, emptyList(), emptyList()))
 
     private val messages: StateFlow<List<Message>?> = repository.messages(threadId)
+        .withoutPartialWindow()
         .catch { e ->
             Log.e(TAG, "Could not read thread $threadId", e)
             emit(emptyList())
@@ -218,16 +250,19 @@ class ConversationDetailsViewModel(
     fun block(deleteThread: Boolean, onDeleted: () -> Unit) {
         val address = addresses.singleOrNull() ?: return
         write("Block", R.string.media_details_block_failed) {
-            if (!blocking.block(address)) {
-                _notice.value = AppText.get(R.string.media_details_block_error, address)
-                return@write
-            }
-            if (deleteThread) {
+            // Leaving the screen between the block and the delete must not strand a blocked, undeleted thread.
+            val gone = withContext(NonCancellable) {
+                if (!blocking.block(address)) {
+                    _notice.value = AppText.get(R.string.media_details_block_error, address)
+                    return@withContext false
+                }
+                if (!deleteThread) {
+                    _notice.value = AppText.get(R.string.media_details_blocked, address)
+                    return@withContext false
+                }
                 delete()
-                onDeleted()
-            } else {
-                _notice.value = AppText.get(R.string.media_details_blocked, address)
             }
+            if (gone) onDeleted()
         }
     }
 
@@ -253,16 +288,20 @@ class ConversationDetailsViewModel(
 
     /** Deletes the whole conversation, then [onDeleted] (to leave the screen). */
     fun deleteThread(onDeleted: () -> Unit) = write("Delete", R.string.media_details_delete_failed) {
-        delete()
-        onDeleted()
+        if (withContext(NonCancellable) { delete() }) onDeleted()
     }
 
-    private suspend fun delete() {
+    /** True when the provider removed the thread; otherwise nothing else is touched and the failure notice shows. */
+    private suspend fun delete(): Boolean {
         val people = addresses
-        repository.deleteThread(threadId)
+        if (!repository.deleteThread(threadId)) {
+            _notice.value = AppText.get(R.string.media_details_delete_failed)
+            return false
+        }
         prefs.forget(threadId)
         drafts?.clear(threadId, people)
         onThreadDeleted(threadId)
+        return true
     }
 
     /** Runs [block]; [what] names it in the log, [failed] is the notice when it throws. */

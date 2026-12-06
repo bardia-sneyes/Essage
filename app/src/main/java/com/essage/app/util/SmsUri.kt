@@ -15,7 +15,7 @@ object SmsUri {
     fun parse(encodedSchemeSpecificPart: String?): SmsUriTarget {
         if (encodedSchemeSpecificPart.isNullOrBlank()) return SmsUriTarget(emptyList(), null)
         val ssp = encodedSchemeSpecificPart.removePrefix("//")
-        val queryStart = ssp.indexOf('?')
+        val queryStart = queryStart(ssp)
         val recipientPart = if (queryStart >= 0) ssp.substring(0, queryStart) else ssp
         val query = if (queryStart >= 0) ssp.substring(queryStart + 1) else null
 
@@ -32,6 +32,15 @@ object SmsUri {
             ?.takeIf { it.isNotEmpty() }
 
         return SmsUriTarget(addresses, body)
+    }
+
+    /**
+     * Where the query begins: at "?", or, in the form some web pages write ("+1555&body=hi"), at
+     * the first "&" that is followed by a body parameter.
+     */
+    private fun queryStart(ssp: String): Int {
+        val question = ssp.indexOf('?')
+        return if (question >= 0) question else ssp.indexOf("&body=")
     }
 
     /** Strips visual separators from phone numbers (Persian digits become ASCII); leaves alphanumeric senders alone. */

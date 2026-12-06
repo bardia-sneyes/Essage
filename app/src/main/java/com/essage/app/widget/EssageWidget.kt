@@ -20,6 +20,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -38,6 +39,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -45,13 +48,14 @@ import androidx.glance.unit.ColorProvider
 import com.essage.app.MainActivity
 import com.essage.app.R
 import com.essage.app.essageApp
+import com.essage.app.notifications.CodePrivacy
 import com.essage.app.notifications.Notifier
-import com.essage.app.settings.NotificationPreview
 import com.essage.app.util.TimeFormat
 import com.essage.app.util.copySensitive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -71,21 +75,27 @@ class EssageWidget : GlanceAppWidget() {
         if (!app.canReadMessages()) return WidgetModel.EMPTY
         // The app's own sorted inbox (saved copy first): no spam, the same names and codes.
         val source = app.inbox
-        // Prefer the live inbox (a text that just arrived); fall back to the saved one.
-        val lists = withTimeoutOrNull(LOAD_WAIT_MILLIS) { source.lists.first { it != null && source.live } }
+        // Prefer the live inbox (a text that just arrived); fall back to the saved one. Polled:
+        // when the live lists equal the saved ones the lists flow stays quiet (equal values are
+        // dropped), so waiting on the flow would run out the whole timeout for nothing.
+        val lists = withTimeoutOrNull(LOAD_WAIT_MILLIS) {
+            while (!source.live || source.lists.value == null) delay(LIVE_POLL_MILLIS)
+            source.lists.value
+        }
             ?: source.lists.value
             ?: withTimeoutOrNull(LOAD_WAIT_MILLIS) { source.lists.filterNotNull().first() }
             ?: return WidgetModel.EMPTY
         // The widget sits on the home screen: with the app lock on, or previews hidden, it
         // shows no sender, text or code.
         val settings = app.settings.current
-        val hidden = settings.appLock || settings.notificationPreview == NotificationPreview.Hide
+        val hidden = CodePrivacy.of(settings.notificationPreview, settings.appLock, settings.otpHideOnLockScreen).maskOnHomeScreen
         return WidgetModel.of(lists, System.currentTimeMillis(), hidden)
     }
 
     companion object {
         private const val TAG = "EssageWidget"
         private const val LOAD_WAIT_MILLIS = 4_000L
+        private const val LIVE_POLL_MILLIS = 50L
 
         /** Redraws every Essage widget on the home screen; cheap when there are none. */
         suspend fun refresh(context: Context) {
@@ -131,15 +141,19 @@ private fun Content(model: WidgetModel) {
     Column(
         GlanceModifier
             .fillMaxSize()
+            .appWidgetBackground()
             .background(surface)
             .cornerRadius(24.dp)
             .padding(16.dp),
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Essage",
+                text = context.getString(R.string.app_name),
                 style = TextStyle(color = content, fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))),
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .semantics { contentDescription = context.getString(R.string.notify_widget_open) }
+                    .clickable(actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))),
             )
             if (model.unreadThreads > 0) {
                 Text(
@@ -153,6 +167,7 @@ private fun Content(model: WidgetModel) {
                     .size(32.dp)
                     .background(content)
                     .cornerRadius(16.dp)
+                    .semantics { contentDescription = context.getString(R.string.notify_widget_new_message) }
                     .clickable(actionStartActivity(newMessageIntent(LocalContext.current))),
                 contentAlignment = Alignment.Center,
             ) {
@@ -182,12 +197,14 @@ private fun Content(model: WidgetModel) {
 
 @Composable
 private fun CodeCard(code: WidgetModel.Code) {
+    val context = LocalContext.current
     Row(
         GlanceModifier
             .fillMaxWidth()
             .background(raised)
             .cornerRadius(16.dp)
             .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { contentDescription = context.getString(R.string.notify_widget_code_card, code.code, code.sender) }
             .clickable(actionStartActivity(threadIntent(LocalContext.current, code.threadId))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -200,20 +217,24 @@ private fun CodeCard(code: WidgetModel.Code) {
                 .background(content)
                 .cornerRadius(14.dp)
                 .padding(horizontal = 14.dp, vertical = 7.dp)
+                .semantics { contentDescription = context.getString(R.string.notify_widget_copy_code, code.code) }
                 .clickable(actionRunCallback<CopyCodeAction>(actionParametersOf(CopyCodeAction.CODE_KEY to code.code))),
             contentAlignment = Alignment.Center,
         ) {
-            Text(LocalContext.current.getString(R.string.set_copy), style = TextStyle(color = inverse, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+            Text(context.getString(R.string.set_copy), style = TextStyle(color = inverse, fontSize = 13.sp, fontWeight = FontWeight.Medium))
         }
     }
 }
 
 @Composable
 private fun ThreadRow(row: WidgetModel.Row) {
+    val context = LocalContext.current
     Row(
         GlanceModifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
+            // The unread dot is only a picture: say it in words, and read the row as one thing.
+            .semantics { contentDescription = rowDescription(context, row) }
             .clickable(actionStartActivity(threadIntent(LocalContext.current, row.threadId))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -236,6 +257,12 @@ private fun ThreadRow(row: WidgetModel.Row) {
             if (row.text.isNotEmpty()) Text(row.text, style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
         }
     }
+}
+
+private fun rowDescription(context: Context, row: WidgetModel.Row): String = when {
+    row.text.isEmpty() -> if (row.unread) context.getString(R.string.notify_widget_row_unread_title_only, row.title) else row.title
+    row.unread -> context.getString(R.string.notify_widget_row_unread, row.title, row.text)
+    else -> context.getString(R.string.notify_widget_row, row.title, row.text)
 }
 
 private fun threadIntent(context: Context, threadId: Long): Intent =

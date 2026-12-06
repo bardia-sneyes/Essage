@@ -1,5 +1,14 @@
 package com.essage.app.compose
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,7 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,7 +34,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
 import com.essage.app.essageApp
@@ -41,6 +57,8 @@ import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.theme.EssageTheme
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /**
  * Pick a contact or a recent sender, or type any number, then jump into its thread.
@@ -55,11 +73,41 @@ fun NewMessageScreen(
     val context = LocalContext.current
     val app = context.essageApp
     val viewModel: NewMessageViewModel = viewModel {
-        NewMessageViewModel(app.telephony.repository, ContactSearch(app))
+        NewMessageViewModel(
+            repository = app.telephony.repository,
+            contactSearch = ContactSearch(app),
+            // The inbox the app already holds (its saved copy first), not a read of every conversation.
+            recents = { NewMessageViewModel.recentsOf(app.inbox.lists.filterNotNull().first()) },
+            saved = createSavedStateHandle(),
+        )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    // After a refusal that the system will not ask about again, the button opens the app's settings instead.
+    var needsSettings by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        needsSettings = !granted && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.READ_CONTACTS)
+        viewModel.refreshContactsAccess()
+    }
+    // Back from the app's settings there is no result: look again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshContactsAccess() }
     NewMessageContent(
         state = state,
+        contactsNeedSettings = needsSettings,
+        onRequestContacts = {
+            if (needsSettings) {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    Log.w("NewMessage", "No settings screen", e)
+                }
+            } else {
+                permission.launch(Manifest.permission.READ_CONTACTS)
+            }
+        },
         onBack = onBack,
         onQueryChange = viewModel::setQuery,
         onChoose = { address, label -> viewModel.choose(address, label, onOpenConversation) },
@@ -80,6 +128,9 @@ internal fun NewMessageContent(
     onAdd: (address: String, label: String) -> Unit,
     onRemove: (address: String) -> Unit,
     onOpenPicked: () -> Unit,
+    /** The contacts notice's button: ask for the permission (or open settings, see [contactsNeedSettings]). */
+    onRequestContacts: () -> Unit = {},
+    contactsNeedSettings: Boolean = false,
 ) {
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
@@ -206,6 +257,13 @@ internal fun NewMessageContent(
                     text = stringResource(R.string.media_new_contacts_off),
                     glyph = GlyphType.Search,
                     modifier = gutter.padding(top = spacing.l),
+                    action = {
+                        EssageButton(
+                            text = stringResource(if (contactsNeedSettings) R.string.media_new_contacts_open_settings else R.string.media_new_contacts_allow),
+                            onClick = onRequestContacts,
+                            style = EssageButtonStyle.Outline,
+                        )
+                    },
                 )
             }
         }

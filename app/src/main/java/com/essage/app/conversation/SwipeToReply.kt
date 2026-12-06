@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,15 +56,17 @@ internal fun SwipeToReply(
     val haptics = rememberEssageHaptics()
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
+    // The gesture below outlives recompositions: it must call the latest callback, not the first.
+    val currentOnReply by rememberUpdatedState(onReply)
     Box(
         modifier
             .fillMaxWidth()
-            .pointerInput(enabled, rtl) {
+            .pointerInput(enabled, rtl, reduced) {
                 if (!enabled) return@pointerInput
                 var travel = 0f
                 var armed = false
                 fun release(reply: Boolean) {
-                    if (reply) onReply()
+                    if (reply) currentOnReply()
                     travel = 0f
                     armed = false
                     scope.launch { offset.animateTo(0f, EssageMotion.bouncy<Float>().orSnap(reduced)) }

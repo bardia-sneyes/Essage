@@ -59,7 +59,11 @@ class Notifier(
             .setName(context.getString(R.string.inbox_channel_receiving))
             .setShowBadge(false)
             .build()
-        manager.createNotificationChannelsCompat(listOf(messages, codes, receiving))
+        val flash = NotificationChannelCompat.Builder(CHANNEL_FLASH, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(R.string.notify_channel_flash))
+            .setDescription(context.getString(R.string.notify_channel_flash_description))
+            .build()
+        manager.createNotificationChannelsCompat(listOf(messages, codes, receiving, flash))
     }
 
     /** For [com.essage.app.receiver.IncomingBoostService], while a new text is being handled. */
@@ -100,7 +104,7 @@ class Notifier(
             if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
             // A new message is one of the two moments the shortcut is refreshed (rate limits).
             conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, titleIcon)
-            post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, sms.address, title, style, alert = true, icon = titleIcon, subscriptionId = sms.subscriptionId))
+            post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, title, style, alert = true, icon = titleIcon))
             recentStyles[sms.threadId] = RecentStyle(style, System.currentTimeMillis())
         }
     }
@@ -121,7 +125,7 @@ class Notifier(
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
-    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean, subscriptionId: Int = -1) {
+    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
         val shown = if (preview() == NotificationPreview.Hide) context.getString(R.string.inbox_notif_reply) else body
         val text = if (failed) context.getString(R.string.inbox_notif_not_sent, shown) else shown
         val icon = ConversationAvatar.icon(context, label)
@@ -130,7 +134,7 @@ class Notifier(
             style.addMessage(text, System.currentTimeMillis(), null as Person?)
             // A group's shortcut has no single person behind it.
             if (!failed) conversations.publish(threadId, label, if (style.isGroupConversation) null else address, icon)
-            post(TAG_THREAD, threadId.toInt(), buildThread(threadId, address, label, style, alert = false, icon = icon, subscriptionId = subscriptionId))
+            post(TAG_THREAD, threadId.toInt(), buildThread(threadId, label, style, alert = false, icon = icon))
             recentStyles[threadId] = RecentStyle(style, System.currentTimeMillis())
         }
     }
@@ -169,29 +173,36 @@ class Notifier(
      * Heads-up card for a one-time code: "<code> · <sender>" with a Copy action.
      * [silent] when the overlay already announced it. [realert] when it was posted silently for a
      * popup that then never showed: it is posted afresh so it drops down after all.
+     * [privacy] says where the code may appear ([CodePrivacy.of]).
      */
     fun showCode(
         sms: IncomingSms,
         sender: Recipient,
         code: String,
         silent: Boolean,
-        hideOnLockScreen: Boolean,
+        privacy: CodePrivacy,
         realert: Boolean = false,
     ) {
         val id = sms.messageId.toInt()
+        val tag = ConversationIds.codeTag(sms.isMms)
         // Only-alert-once would keep an update quiet; a new post alerts.
-        if (realert) manager.cancel(TAG_CODE, id)
-        val copy = copyCode(code, sms)
+        if (realert) manager.cancel(tag, id)
+        val masked = CODE_MASK.repeat(code.length.coerceIn(4, 8))
+        val unlockHint = context.getString(R.string.inbox_notif_unlock_to_see)
+        // Hidden previews: the card shows no code, so there is nothing to copy either.
+        val copy = if (privacy.maskInShade) null else copyCode(code, sms, tag)
+        val shownCode = if (privacy.maskInShade) masked else code
+        val expandedCaption = if (privacy.maskInShade) context.getString(R.string.notify_code_hidden) else null
         // Laid out like the code popup, on the shade and the lock screen. The title and text stay
         // for watches, Always On Display and anything else that ignores custom views.
         val builder = NotificationCompat.Builder(context, CHANNEL_CODES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("$code · ${sender.label}")
-            .setContentText(sms.body)
+            .setContentTitle(if (privacy.maskInShade) context.getString(R.string.inbox_notif_code_from, sender.label) else "$code · ${sender.label}")
+            .setContentText(if (privacy.maskInShade) context.getString(R.string.notify_code_hidden) else sms.body)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(codeView(R.layout.notif_code_collapsed, code, sender.label, copy))
-            .setCustomBigContentView(codeView(R.layout.notif_code_expanded, code, sender.label, copy))
-            .setCustomHeadsUpContentView(codeView(R.layout.notif_code_collapsed, code, sender.label, copy))
+            .setCustomContentView(codeView(R.layout.notif_code_collapsed, shownCode, sender.label, copy))
+            .setCustomBigContentView(codeView(R.layout.notif_code_expanded, shownCode, sender.label, copy, expandedCaption))
+            .setCustomHeadsUpContentView(codeView(R.layout.notif_code_collapsed, shownCode, sender.label, copy))
             .setWhen(sms.dateMillis)
             .setShowWhen(true)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
@@ -201,38 +212,71 @@ class Notifier(
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(CODE_TIMEOUT_MS)
             .setContentIntent(openThread(sms.threadId))
-            .addAction(
+        if (copy != null) {
+            builder.addAction(
                 NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_copy), copy)
                     .setShowsUserInterface(false)
                     .build(),
             )
-            .addAction(
-                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_mark_read), markRead(sms.threadId, TAG_CODE, id))
-                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-                    .setShowsUserInterface(false)
-                    .build(),
-            )
-        // Hiding message previews hides codes on the lock screen too.
-        if (hideOnLockScreen || preview() != NotificationPreview.Show) {
+        }
+        builder.addAction(
+            NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_mark_read), markRead(sms.threadId, tag, id))
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                .setShowsUserInterface(false)
+                .build(),
+        )
+        if (privacy.maskOnLockScreen || privacy.maskInShade) {
             // The same card with the code masked; unlocking shows the real one.
-            val masked = CODE_MASK.repeat(code.length.coerceIn(4, 8))
             val publicVersion = NotificationCompat.Builder(context, CHANNEL_CODES)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.inbox_notif_code_from, sender.label))
-                .setContentText(context.getString(R.string.inbox_notif_unlock_to_see))
+                .setContentText(if (privacy.maskInShade) context.getString(R.string.notify_code_hidden) else unlockHint)
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                 .setCustomContentView(codeView(R.layout.notif_code_collapsed, masked, sender.label, null))
-                .setCustomBigContentView(
-                    codeView(R.layout.notif_code_expanded, masked, sender.label, null).apply {
-                        setTextViewText(R.id.notif_caption, context.getString(R.string.inbox_notif_unlock_to_see))
-                    },
-                )
+                .setCustomBigContentView(codeView(R.layout.notif_code_expanded, masked, sender.label, null, expandedCaption ?: unlockHint))
                 .build()
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
         } else {
             builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         }
-        post(TAG_CODE, id, builder.build())
+        post(tag, id, builder.build())
+    }
+
+    /**
+     * A Class 0 ("flash") text: the sender meant it to be read at once, so it drops down in full
+     * on its own high-priority channel, whatever the thread's mute or notification settings say.
+     * Previews follow the privacy setting like any message notification. It is stored like any
+     * other text, so the thread keeps it.
+     */
+    fun showFlash(sms: IncomingSms, sender: Recipient) {
+        val hide = preview() == NotificationPreview.Hide
+        val text = if (hide) hiddenText() else previewText(sms)
+        val builder = NotificationCompat.Builder(context, CHANNEL_FLASH)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(sender.label)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setWhen(sms.dateMillis)
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openThread(sms.threadId))
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_mark_read), markRead(sms.threadId, TAG_FLASH, sms.messageId.toInt()))
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
+        if (preview() != NotificationPreview.Show) {
+            val publicVersion = NotificationCompat.Builder(context, CHANNEL_FLASH)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.notify_flash_title))
+                .setContentText(hiddenText())
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
+        }
+        post(TAG_FLASH, sms.messageId.toInt(), builder.build())
     }
 
     /**
@@ -294,15 +338,13 @@ class Notifier(
 
     private fun buildThread(
         threadId: Long,
-        address: String,
         label: String,
         style: NotificationCompat.MessagingStyle,
         alert: Boolean,
         icon: IconCompat,
-        subscriptionId: Int,
     ): Notification {
         val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel(context.getString(R.string.inbox_notif_reply)).build()
-        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId, address, label, subscriptionId))
+        val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId))
             .addRemoteInput(remoteInput)
             .setAllowGeneratedReplies(true)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
@@ -405,14 +447,12 @@ class Notifier(
         )
     }
 
-    private fun quickReply(threadId: Long, address: String, label: String, subscriptionId: Int): PendingIntent {
+    private fun quickReply(threadId: Long): PendingIntent {
+        // Only the thread id: the intent is mutable, so anything else in it could be overwritten
+        // by whoever fills it in. The receiver looks the address, name and SIM up itself.
         val intent = Intent(context, QuickReplyReceiver::class.java)
             .setAction(QuickReplyReceiver.ACTION_REPLY)
             .putExtra(EXTRA_THREAD_ID, threadId)
-            .putExtra(EXTRA_ADDRESS, address)
-            .putExtra(EXTRA_LABEL, label)
-            // The SIM the text came in on, so the reply goes out on it.
-            .putExtra(EXTRA_SUBSCRIPTION_ID, subscriptionId)
         // Mutable: the system writes the typed reply into it.
         return PendingIntent.getBroadcast(
             context,
@@ -437,23 +477,24 @@ class Notifier(
     }
 
     /** One of the popup-styled code layouts, filled in; tapping the code copies it when [copy] is given. */
-    private fun codeView(layout: Int, code: String, sender: String, copy: PendingIntent?): RemoteViews =
+    private fun codeView(layout: Int, code: String, sender: String, copy: PendingIntent?, caption: String? = null): RemoteViews =
         RemoteViews(context.packageName, layout).apply {
             setTextViewText(R.id.notif_code, code)
             setTextViewText(R.id.notif_sender, sender)
+            if (caption != null) setTextViewText(R.id.notif_caption, caption)
             if (copy != null) setOnClickPendingIntent(R.id.notif_code, copy)
         }
 
-    private fun copyCode(code: String, sms: IncomingSms): PendingIntent {
+    private fun copyCode(code: String, sms: IncomingSms, tag: String): PendingIntent {
         val intent = Intent(context, NotificationActionReceiver::class.java)
             .setAction(NotificationActionReceiver.ACTION_COPY_CODE)
             .putExtra(EXTRA_CODE, code)
             .putExtra(EXTRA_THREAD_ID, sms.threadId)
-            .putExtra(EXTRA_TAG, TAG_CODE)
+            .putExtra(EXTRA_TAG, tag)
             .putExtra(EXTRA_ID, sms.messageId.toInt())
         return PendingIntent.getBroadcast(
             context,
-            "$TAG_CODE:${sms.messageId}:copy".hashCode(),
+            "$tag:${sms.messageId}:copy".hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -463,15 +504,14 @@ class Notifier(
         const val CHANNEL_MESSAGES = "messages"
         const val CHANNEL_CODES = "codes"
         const val CHANNEL_RECEIVING = "receiving"
+        const val CHANNEL_FLASH = "flash"
         const val TAG_THREAD = "thread"
         const val TAG_CODE = "code"
+        const val TAG_FLASH = "flash"
 
         const val ACTION_OPEN_THREAD = "com.essage.action.OPEN_THREAD"
         const val EXTRA_THREAD_ID = "com.essage.extra.THREAD_ID"
-        const val EXTRA_ADDRESS = "com.essage.extra.ADDRESS"
-        const val EXTRA_LABEL = "com.essage.extra.LABEL"
         private const val RECENT_STYLE_MS = 5_000L
-        const val EXTRA_SUBSCRIPTION_ID = "com.essage.extra.SUBSCRIPTION_ID"
         const val EXTRA_CODE = "com.essage.extra.CODE"
         const val EXTRA_TAG = "com.essage.extra.TAG"
         const val EXTRA_ID = "com.essage.extra.ID"

@@ -9,6 +9,8 @@ object ConversationIds {
     private const val SHORTCUT_PREFIX = "thread_"
     private const val CHANNEL_PREFIX = "conversation_"
     const val PENDING_MMS_TAG_PREFIX = "mms_pending:"
+    private const val CODE_TAG = "code"
+    private const val CODE_MMS_TAG = "code:mms"
 
     /** Shortcut id, also the LocusId and the channel's conversation id. */
     fun shortcutId(threadId: Long): String = "$SHORTCUT_PREFIX$threadId"
@@ -30,6 +32,12 @@ object ConversationIds {
 
     /** Notification tag of "picture message waiting" notices in one thread (id = the MMS row). */
     fun pendingMmsTag(threadId: Long): String = "$PENDING_MMS_TAG_PREFIX$threadId"
+
+    /**
+     * Notification tag of a code card. SMS and MMS rows share ids, so an MMS gets its own tag; the
+     * SMS tag stays what it always was, so cards posted before an update are still found.
+     */
+    fun codeTag(isMms: Boolean): String = if (isMms) CODE_MMS_TAG else CODE_TAG
 
     /**
      * Data URI of a thread's bubble activity. Distinct per thread so documentLaunchMode="always"

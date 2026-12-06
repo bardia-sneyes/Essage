@@ -23,7 +23,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         val start = SystemClock.uptimeMillis()
         PopupLog.add(app, "Text received, process ${if (start - Process.getStartUptimeMillis() < COLD_MS) "just started" else "running"}: ${PopupLog.importance()}")
         // First, while the broadcast still allows starting a foreground service.
-        IncomingBoost.hold(app)
+        val boost = IncomingBoost.hold(app)
         val pending = goAsync()
         app.appScope.launch(Dispatchers.IO) {
             try {
@@ -39,7 +39,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
             } finally {
                 PopupLog.add(app, "Text handled in ${SystemClock.uptimeMillis() - start} ms")
                 pending.finish()
-                IncomingBoost.release()
+                IncomingBoost.release(boost)
             }
         }
     }

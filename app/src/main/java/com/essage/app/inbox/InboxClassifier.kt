@@ -204,13 +204,21 @@ object InboxClassifier {
 /**
  * Remembers classifications by thread id and latest message time, so only threads with a new
  * message are classified again. [get]'s `rules` is whatever else the result depends on (the
- * spam lists): a different instance re-classifies every thread. A [seed]ed result (saved from an
- * earlier run, or judged from the latest message alone) stands in, via [provisional], until the
- * thread is classified for real. Safe to use from several threads.
+ * spam lists), compared by equality: a different value (a new rules version) re-classifies every
+ * thread. The [ThreadSample] a result was judged from is kept too, so a change of rules judges the
+ * thread again from memory ([sample]) instead of reading it from the provider again. A [seed]ed
+ * result (saved from an earlier run, or judged from the latest message alone) stands in, via
+ * [provisional], until the thread is classified for real. Safe to use from several threads.
  */
 class ClassificationCache {
     // isContact is part of the key: saving the sender as a contact must re-classify the thread.
-    private class Entry(val dateMillis: Long, val rules: Any?, val value: Classification, val isContact: Boolean)
+    private class Entry(
+        val dateMillis: Long,
+        val rules: Any?,
+        val value: Classification,
+        val isContact: Boolean,
+        val sample: ThreadSample? = null,
+    )
 
     private val entries = HashMap<Long, Entry>()
 
@@ -228,7 +236,7 @@ class ClassificationCache {
     @Synchronized
     fun peek(conversation: Conversation, rules: Any?): Classification? {
         val cached = entries[conversation.threadId] ?: return null
-        return if (cached.dateMillis == conversation.dateMillis && cached.rules === rules &&
+        return if (cached.dateMillis == conversation.dateMillis && cached.rules == rules &&
             cached.isContact == InboxClassifier.isContact(conversation)
         ) {
             cached.value
@@ -237,9 +245,17 @@ class ClassificationCache {
         }
     }
 
+    /** Remembers a real result; [sample] is what it was judged from, kept for [sample]. */
     @Synchronized
-    fun put(conversation: Conversation, rules: Any?, value: Classification) {
-        entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value, InboxClassifier.isContact(conversation))
+    fun put(conversation: Conversation, rules: Any?, value: Classification, sample: ThreadSample? = null) {
+        entries[conversation.threadId] = Entry(conversation.dateMillis, rules, value, InboxClassifier.isContact(conversation), sample)
+    }
+
+    /** What the thread's latest message was last judged from, or null when it was never read (or has a newer message). */
+    @Synchronized
+    fun sample(conversation: Conversation): ThreadSample? {
+        val cached = entries[conversation.threadId] ?: return null
+        return if (cached.dateMillis == conversation.dateMillis) cached.sample else null
     }
 
     /** Remembers a stand-in result; it never replaces a real one for the same message. */

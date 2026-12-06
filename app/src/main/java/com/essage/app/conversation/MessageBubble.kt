@@ -120,7 +120,10 @@ internal fun MessageBubble(
     onQuoteClick: (String) -> Unit = {},
     /** Drag the bubble toward the end edge to reply to it; null turns the gesture off. */
     onSwipeReply: (() -> Unit)? = null,
-    /** Show a card for the first link in the text (off for spam). */
+    /**
+     * Show a card for the first link in the text (off for spam). Whether it loads by itself or waits
+     * for a tap depends on the sender: only saved contacts and the user's own messages load by themselves.
+     */
     linkPreview: Boolean = false,
 ) {
     val colors = EssageTheme.colors
@@ -340,7 +343,13 @@ internal fun MessageBubble(
                 }
                 if (previewUrl != null) {
                     SelectionShield(selectionMode, onToggleSelect, onLongPress) {
-                        LinkCard(url = previewUrl, onLongClick = onLongPress, modifier = Modifier.padding(top = spacing.xs))
+                        LinkCard(
+                            url = previewUrl,
+                            onLongClick = onLongPress,
+                            modifier = Modifier.padding(top = spacing.xs),
+                            address = message.address,
+                            outgoing = outgoing,
+                        )
                     }
                 }
                 if (code != null || entry.chips.isNotEmpty()) {

@@ -15,23 +15,72 @@ data class SearchGroup(
     val newestMillis: Long get() = hits.firstOrNull()?.message?.dateMillis ?: 0L
 }
 
+/**
+ * Text with Persian and Arabic spellings made equal, the way the message search in
+ * core:telephony (`SearchFold`, internal there) folds them: Arabic yeh and kaf become the
+ * Persian letters, Persian and Arabic digits become 0-9, and zero-width non-joiners are dropped.
+ * Keeps where each folded character came from, so matches map back onto the original text.
+ */
+internal class FoldedText private constructor(val text: String, private val origin: IntArray) {
+
+    /** The span of the original text that the folded span [from] until [to] was made from. */
+    fun original(from: Int, to: Int): IntRange = origin[from] until (origin[to - 1] + 1)
+
+    companion object {
+        private const val ZWNJ = '\u200C'
+        private const val ARABIC_YEH = '\u064A'
+        private const val PERSIAN_YEH = '\u06CC'
+        private const val ARABIC_KAF = '\u0643'
+        private const val PERSIAN_KAF = '\u06A9'
+        private const val ARABIC_INDIC_ZERO = '\u0660'
+        private const val PERSIAN_ZERO = '\u06F0'
+
+        /** [text] folded; the result has no more characters than [text]. */
+        fun of(text: String): FoldedText {
+            val out = StringBuilder(text.length)
+            val origin = IntArray(text.length)
+            text.forEachIndexed { i, c ->
+                val folded = when (c) {
+                    ZWNJ -> null
+                    ARABIC_YEH -> PERSIAN_YEH
+                    ARABIC_KAF -> PERSIAN_KAF
+                    in ARABIC_INDIC_ZERO..(ARABIC_INDIC_ZERO + 9) -> '0' + (c - ARABIC_INDIC_ZERO)
+                    in PERSIAN_ZERO..(PERSIAN_ZERO + 9) -> '0' + (c - PERSIAN_ZERO)
+                    else -> c
+                }
+                if (folded != null) {
+                    origin[out.length] = i
+                    out.append(folded)
+                }
+            }
+            return FoldedText(out.toString(), origin)
+        }
+
+        /** Just the folded string. */
+        fun fold(text: String): String = of(text).text
+    }
+}
+
 /** Pure text work behind search: where matches are, what to show, how to group. */
 object SearchText {
     const val ELLIPSIS = "…"
 
     /**
-     * Every case-insensitive, non-overlapping occurrence of [query] in [text], in order.
-     * Blank queries match nothing.
+     * Every case-insensitive, non-overlapping occurrence of [query] in [text], in order, with
+     * Arabic and Persian spellings (yeh, kaf, digits, ZWNJ) counting as equal. Ranges are in
+     * [text]'s own positions. Blank queries match nothing.
      */
     fun ranges(text: String, query: String): List<IntRange> {
-        val needle = query.trim()
+        val needle = FoldedText.fold(query.trim())
         if (needle.isEmpty() || needle.length > text.length) return emptyList()
+        val folded = FoldedText.of(text)
+        val haystack = folded.text
         val out = ArrayList<IntRange>()
         var from = 0
-        while (from <= text.length - needle.length) {
-            val at = text.indexOf(needle, startIndex = from, ignoreCase = true)
+        while (from <= haystack.length - needle.length) {
+            val at = haystack.indexOf(needle, startIndex = from, ignoreCase = true)
             if (at < 0) break
-            out += at until at + needle.length
+            out += folded.original(at, at + needle.length)
             from = at + needle.length
         }
         return out
@@ -83,14 +132,16 @@ object SearchText {
     fun matchConversations(conversations: List<Conversation>, query: String): List<Conversation> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
+        val folded = FoldedText.fold(needle)
+        if (folded.isEmpty()) return emptyList()
         val digits = asciiDigits(needle)
         // A national-format query ("0912 345 6789") drops its trunk zero: addresses are +98 912...
         val local = if (digits.startsWith("0") && digits.length - 1 >= MIN_DIGITS) digits.drop(1) else digits
         val numeric = digits.length >= MIN_DIGITS && needle.all { it.isDigit() || it in PHONE_PUNCTUATION }
         return conversations.filter { conversation ->
-            conversation.title.contains(needle, ignoreCase = true) ||
+            FoldedText.fold(conversation.title).contains(folded, ignoreCase = true) ||
                 conversation.recipients.any { recipient ->
-                    recipient.address.contains(needle, ignoreCase = true) ||
+                    FoldedText.fold(recipient.address).contains(folded, ignoreCase = true) ||
                         (numeric && asciiDigits(recipient.address).contains(local))
                 }
         }

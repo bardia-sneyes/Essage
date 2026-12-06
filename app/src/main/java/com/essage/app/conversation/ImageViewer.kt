@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Size
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import com.essage.core.designsystem.component.GlassSurface
@@ -113,8 +116,17 @@ internal fun ImageViewer(
                             }
                         },
                 ) {
+                    // The one place a picture is decoded at its own size, under a key of its own.
+                    val context = LocalPlatformContext.current
+                    val request = remember(context, attachment.uri) {
+                        ImageRequest.Builder(context)
+                            .data(attachment.uri)
+                            .size(Size.ORIGINAL)
+                            .memoryCacheKey(attachment.uri + "#full")
+                            .build()
+                    }
                     AsyncImage(
-                        model = attachment.uri,
+                        model = request,
                         contentDescription = attachment.name ?: stringResource(R.string.conv_picture),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier

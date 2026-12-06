@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Code notification when previews are hidden -->
+    <string name="notify_code_hidden">برای دیدن کد، پیام را باز کنید</string>
+
+    <!-- Class 0 (flash) texts -->
+    <string name="notify_channel_flash">پیام‌های فوری</string>
+    <string name="notify_channel_flash_description">پیامک‌هایی که فرستنده می‌خواهد همان لحظه بخوانید</string>
+    <string name="notify_flash_title">پیام فوری</string>
+
+    <!-- Picture message download -->
+    <string name="notify_download_failed">پیام تصویری دانلود نشد. برای تلاش دوباره روی اعلان بزنید.</string>
+
+    <!-- Home screen widget -->
+    <string name="notify_widget_open">باز کردن Essage</string>
+    <string name="notify_widget_new_message">پیام جدید</string>
+    <string name="notify_widget_code_card">کد %1$s از %2$s</string>
+    <string name="notify_widget_copy_code">کپی کد %1$s</string>
+    <string name="notify_widget_row">%1$s: %2$s</string>
+    <string name="notify_widget_row_unread">خوانده‌نشده، %1$s: %2$s</string>
+    <string name="notify_widget_row_unread_title_only">خوانده‌نشده، %1$s</string>
+    <string name="notify_widget_preview_code">482913</string>
+    <string name="notify_widget_preview_sender">بانک من</string>
+    <string name="notify_widget_preview_row_one">سارا</string>
+    <string name="notify_widget_preview_row_two">ظهر ناهار بریم؟</string>
+</resources>

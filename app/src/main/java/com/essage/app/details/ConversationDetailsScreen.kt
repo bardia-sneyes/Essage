@@ -43,9 +43,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
@@ -171,10 +173,10 @@ fun ConversationDetailsScreen(
     val snackbar = remember { EssageSnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptics = rememberEssageHaptics()
-    var renaming by remember { mutableStateOf(false) }
-    var muting by remember { mutableStateOf(false) }
-    var blocking by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var muting by rememberSaveable { mutableStateOf(false) }
+    var blocking by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var member by remember { mutableStateOf<Recipient?>(null) }
     var viewing by remember { mutableStateOf<Attachment?>(null) }
 
@@ -206,7 +208,9 @@ fun ConversationDetailsScreen(
 
     val header = state.header
     val single = header.addresses.singleOrNull()
-    val actions = DetailsActions(
+    // Rebuilt every recomposition, but the rows get one stable instance that calls the newest, so
+    // a state change doesn't recompose every row just because its lambdas are new objects.
+    val latestActions = rememberUpdatedState(DetailsActions(
         onCall = { address -> launch(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", address, null))) },
         onContact = { address -> launch(context, contactIntent(address)) },
         onCopy = { address ->
@@ -234,7 +238,8 @@ fun ConversationDetailsScreen(
         onOpenMedia = { part -> if (part.attachment.isImage) viewing = part.attachment else handOff(part.attachment, share = false) },
         onOpenFile = { part -> handOff(part.attachment, share = false) },
         onOpenLink = { link -> launch(context, Intent(Intent.ACTION_VIEW, link.url.toUri())) },
-    )
+    ))
+    val actions = remember { latestActions.stable() }
 
     DetailsContent(
         threadId = threadId,
@@ -337,6 +342,26 @@ internal class DetailsActions(
     val onOpenMedia: (SharedPart) -> Unit,
     val onOpenFile: (SharedPart) -> Unit,
     val onOpenLink: (SharedLink) -> Unit,
+)
+
+/** One instance that never changes but always forwards to the actions [this] currently holds. */
+internal fun State<DetailsActions>.stable() = DetailsActions(
+    onCall = { value.onCall(it) },
+    onContact = { value.onContact(it) },
+    onCopy = { value.onCopy(it) },
+    onRename = { value.onRename() },
+    onToggleMute = { value.onToggleMute() },
+    onTogglePin = { value.onTogglePin() },
+    onToggleArchive = { value.onToggleArchive() },
+    onNotifications = { value.onNotifications() },
+    onBubble = { value.onBubble() },
+    onBlock = { value.onBlock() },
+    onSpam = { value.onSpam() },
+    onDelete = { value.onDelete() },
+    onMember = { value.onMember(it) },
+    onOpenMedia = { value.onOpenMedia(it) },
+    onOpenFile = { value.onOpenFile(it) },
+    onOpenLink = { value.onOpenLink(it) },
 )
 
 /**

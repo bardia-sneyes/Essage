@@ -1,10 +1,12 @@
 package com.essage.app.conversation
 
 import android.util.Log
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.app.R
@@ -17,6 +19,7 @@ import com.essage.core.data.OtpRuleSet
 import com.essage.core.data.OtpSenderRules
 import com.essage.core.data.Drafts
 import com.essage.core.data.StarredMessages
+import com.essage.core.data.ScheduleLogic
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.data.ScheduledMessages
 import com.essage.core.data.SpamLists
@@ -43,6 +46,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,6 +55,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -57,6 +64,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,7 +89,7 @@ data class ConversationHeader(
     val isGroup: Boolean get() = addresses.size > 1
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ConversationViewModel(
     private val threadId: Long,
     private val fallbackAddresses: List<String>,
@@ -104,6 +112,13 @@ class ConversationViewModel(
     private val starred: StarredMessages? = null,
     /** Outlives this screen, so a draft saved on the way out is still written (the app scope). */
     private val persistScope: CoroutineScope? = null,
+    /**
+     * Keeps the reply target and the picked files over process death; null keeps nothing.
+     * What it holds wins over [initialAttachments], which only seed a screen opened fresh.
+     */
+    private val savedState: SavedStateHandle? = null,
+    /** The size in bytes of a shared file, or null when unknown. Called off the main thread. */
+    private val attachmentSize: (OutgoingAttachment) -> Long? = { null },
 ) : ViewModel() {
     private val repository = telephony.repository
 
@@ -122,12 +137,31 @@ class ConversationViewModel(
         if (name == null) header else header.copy(title = name, subtitle = header.recipients.joinToString(", ") { it.label }.ifEmpty { header.subtitle })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, _header.value)
 
-    private val messages: StateFlow<List<Message>?> = repository.messages(threadId)
-        .catch { e ->
-            Log.e(TAG, "Could not load thread $threadId", e)
-            emit(emptyList())
+    private val reload = MutableStateFlow(0)
+    private val _loadFailed = MutableStateFlow(false)
+
+    /** The thread could not be read (the provider keeps failing); the screen offers [reloadThread]. */
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
+
+    /** Reads the thread again after [loadFailed]. */
+    fun reloadThread() {
+        _loadFailed.value = false
+        reload.value += 1
+    }
+
+    // Reads the provider only while someone looks (the screen, or the collectors of [onScreenMessages]),
+    // so a thread in the background stops watching it after a few seconds.
+    private val messages: StateFlow<List<Message>?> = reload
+        .flatMapLatest {
+            repository.messages(threadId)
+                .onEach { _loadFailed.value = false }
+                .catch { e ->
+                    // Not an empty thread: that would read "say hello" over a thread full of messages.
+                    Log.e(TAG, "Could not load thread $threadId", e)
+                    _loadFailed.value = true
+                }
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     /** Newest first, for a reverseLayout list. Null while loading. */
     private val codeRules: Flow<OtpRuleSet> = (otpRules?.changes() ?: flowOf(OtpRuleSet.EMPTY))
@@ -155,7 +189,7 @@ class ConversationViewModel(
         list?.let { HiddenSplit.of(it, header, filter) }
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     /** How many messages are hidden by "Hide each message" (shown or not). */
     val hiddenCount: StateFlow<Int> = split.map { it?.hiddenCount ?: 0 }
@@ -163,6 +197,9 @@ class ConversationViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val listed: Flow<List<Message>?> = combine(split, _showHidden) { s, show -> s?.let { if (show) it.all else it.visible } }
+
+    /** What the code detector found per message, kept while the sender rules stay the same. */
+    private val detectCache = DetectCache()
 
     val entries: StateFlow<List<ConversationEntry>?> = combine(listed, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
         .distinctUntilChanged { old, new ->
@@ -181,7 +218,7 @@ class ConversationViewModel(
                     detect = { body, sender -> OtpDetector.detect(body, sender, rules.ruleFor(sender)) },
                     threshold = OtpDetector.POPUP_THRESHOLD,
                     senderLabel = labels,
-                    extract = ::extractCached,
+                    extract = extractions::get,
                     chips = { message, found ->
                         ExtractionActions.chipsFor(
                             found, message.body, header.title, now, zone, dayFirst, chipLabels,
@@ -189,11 +226,13 @@ class ConversationViewModel(
                         )
                     },
                     you = AppText.get(R.string.conv_you),
-                ).asReversed()
+                    detectCache = detectCache,
+                    detectScope = rules,
+                ).also { built -> extractions.retain(built) }.asReversed()
             }
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     /** "That's not the code": take number [index] from now on, or (null) never detect for [address]. */
     fun setCodeRule(address: String, rule: SenderOtpRule) {
@@ -209,21 +248,13 @@ class ConversationViewModel(
     }
 
     /** Extractions by message key and body; messages re-emit on every provider change. */
-    private val extractionCache = HashMap<String, Pair<String, List<Extraction>>>()
-
-    private fun extractCached(message: Message): List<Extraction> {
-        val key = ConversationEntries.keyOf(message)
-        synchronized(extractionCache) {
-            extractionCache[key]?.let { (body, found) -> if (body == message.body) return found }
-        }
-        val found = try {
+    private val extractions = ExtractionCache { message ->
+        try {
             Intelligence.extract(message.body, message.address)
         } catch (e: Exception) {
             Log.w(TAG, "Extraction failed", e)
             emptyList()
         }
-        synchronized(extractionCache) { extractionCache[key] = message.body to found }
-        return found
     }
 
     /** Until when notifications of this thread are silenced; null when not muted. */
@@ -277,8 +308,14 @@ class ConversationViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Up to three replies to the latest message of a 1:1 thread; empty when none apply. */
-    val replies: StateFlow<List<String>> = combine(messages, _header) { list, header -> replyInput(list.orEmpty(), header) }
+    /**
+     * Up to three replies to the latest message of a 1:1 thread; empty when none apply. The latest
+     * message is the newest one still on screen: a tapback ("Loved ...") folds into the message it
+     * reacts to and isn't answered.
+     */
+    val replies: StateFlow<List<String>> = combine(entries, _header) { list, header ->
+        replyInput(list?.let(::latestBubbleMessage).orEmpty(), header)
+    }
         .distinctUntilChanged()
         .map { input ->
             if (input == null) {
@@ -293,21 +330,27 @@ class ConversationViewModel(
             }
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     /** A short summary of a long thread, or null (short threads, or nothing worth quoting). */
     val summary: StateFlow<ThreadSummary?> = messages
         .filterNotNull()
-        .map { list ->
+        // A burst of changes (a thread loading in two steps, a flurry of tapbacks) is summarised once,
+        // and a change that leaves the words alone (read, delivered) not at all.
+        .debounce(SUMMARY_DEBOUNCE_MILLIS)
+        .map { summaryInputs(it) }
+        .distinctUntilChanged()
+        .map { inputs ->
             try {
-                Intelligence.summarize(summaryInputs(list))
+                Intelligence.summarize(inputs)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.w(TAG, "Summary failed", e)
                 null
             }
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     private val _sims = MutableStateFlow<List<SimCard>>(emptyList())
 
@@ -338,13 +381,22 @@ class ConversationViewModel(
     private var savedDraft: String? = null
     private var draftSave: Job? = null
 
+    /** Every draft write goes through this one queue, so the last thing asked for is the last written. */
+    private val draftWriter = drafts?.let { DraftWriter(it, persistScope ?: viewModelScope) }
+
     /** Messages picked by a long-press; empty when not selecting. */
     var selection by mutableStateOf(MessageSelection.None)
         private set
 
+    private val replyState = mutableStateOf(SavedComposer.decodeReply(savedState?.get<ArrayList<String>>(KEY_REPLY)))
+
     /** The message the next send answers, quoted above the reply; null for a plain message. */
-    var replyTo by mutableStateOf<ReplyTarget?>(null)
-        private set
+    var replyTo: ReplyTarget?
+        get() = replyState.value
+        private set(value) {
+            replyState.value = value
+            savedState?.set(KEY_REPLY, SavedComposer.encode(value))
+        }
 
     /** Quotes [message] in the next send. */
     fun replyTo(message: Message) {
@@ -378,9 +430,33 @@ class ConversationViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    /** Files shared into this screen that are still to be checked against the size cap. */
+    private var sharedToCheck: List<OutgoingAttachment> = emptyList()
+
+    /** Whether more files were shared in than the composer takes. */
+    private val sharedOverCount: Boolean
+
+    private val attachmentState: MutableState<List<OutgoingAttachment>>
+
+    init {
+        val restored = savedState?.get<ArrayList<String>>(KEY_ATTACHMENTS)
+        sharedOverCount = restored == null && initialAttachments.size > MAX_ATTACHMENTS
+        val seed = if (restored != null) {
+            SavedComposer.decodeAttachments(restored)
+        } else {
+            initialAttachments.take(MAX_ATTACHMENTS).also { sharedToCheck = it }
+        }
+        attachmentState = mutableStateOf(seed)
+        if (restored == null && seed.isNotEmpty()) savedState?.set(KEY_ATTACHMENTS, SavedComposer.encode(seed))
+    }
+
     /** Pictures and videos waiting in the composer. */
-    var attachments by mutableStateOf(initialAttachments.take(MAX_ATTACHMENTS))
-        private set
+    var attachments: List<OutgoingAttachment>
+        get() = attachmentState.value
+        private set(value) {
+            attachmentState.value = value
+            savedState?.set(KEY_ATTACHMENTS, SavedComposer.encode(value))
+        }
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
@@ -391,11 +467,21 @@ class ConversationViewModel(
 
     private val visible = MutableStateFlow(false)
 
+    /**
+     * The messages while the thread is on screen. The collectors below listen to this and not to
+     * [messages] itself: one that always listened would keep the provider watched in the background.
+     */
+    private val onScreenMessages: Flow<List<Message>> = visible.flatMapLatest { shown ->
+        if (shown) messages.filterNotNull() else emptyFlow()
+    }
+
     init {
         if (!draftLoaded) viewModelScope.launch { loadDraft() }
+        if (sharedToCheck.isNotEmpty()) viewModelScope.launch { checkSharedSize() }
+        if (sharedOverCount) _notice.value = AppText.get(R.string.conv_shared_trimmed)
         // Selected messages that disappear (deleted, retried) leave the selection.
         viewModelScope.launch {
-            messages.filterNotNull().collect { list ->
+            onScreenMessages.collect { list ->
                 if (selection.isActive) selection = selection.retain(list.mapTo(HashSet()) { ConversationEntries.keyOf(it) })
             }
         }
@@ -411,9 +497,14 @@ class ConversationViewModel(
         viewModelScope.launch {
             // Keyed on which messages are unread, not on "any unread": a second text that arrives
             // while the first is being marked must still trigger another mark.
-            combine(messages.filterNotNull(), visible) { list, isVisible ->
-                if (!isVisible) emptySet<String>()
-                else list.filter { it.direction == Direction.Incoming && !it.read }.mapTo(HashSet<String>()) { ConversationEntries.keyOf(it) }
+            visible.flatMapLatest { isVisible ->
+                if (!isVisible) {
+                    flowOf(emptySet<String>())
+                } else {
+                    messages.filterNotNull().map { list ->
+                        list.filter { it.direction == Direction.Incoming && !it.read }.mapTo(HashSet<String>()) { ConversationEntries.keyOf(it) }
+                    }
+                }
             }
                 .distinctUntilChanged()
                 .collect { unread ->
@@ -429,7 +520,7 @@ class ConversationViewModel(
         }
         // A thread opened from a bare id learns its address from its first message.
         viewModelScope.launch {
-            messages.filterNotNull().collect { list ->
+            onScreenMessages.collect { list ->
                 if (_header.value.addresses.isEmpty() && list.isNotEmpty()) loadHeader(listOf(list.first().address))
             }
         }
@@ -452,21 +543,13 @@ class ConversationViewModel(
 
     /** Writes the composer text to the draft store now (blank text clears it). */
     fun persistDraft() {
-        val store = drafts ?: return
+        val writer = draftWriter ?: return
         if (!draftLoaded) return
         draftSave?.cancel()
         val text = draft
         if (text == savedDraft || (savedDraft == null && text.isBlank())) return
         savedDraft = text
-        val addresses = _header.value.addresses
-        (persistScope ?: viewModelScope).launch {
-            try {
-                store.save(threadId, addresses, text)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.w(TAG, "Could not save draft", e)
-            }
-        }
+        writer.save(threadId, _header.value.addresses, text)
     }
 
     private suspend fun loadDraft() {
@@ -504,20 +587,13 @@ class ConversationViewModel(
         draftSave?.cancel()
         draftLoaded = true
         savedDraft = ""
-        val store = drafts ?: return
-        val addresses = _header.value.addresses
-        (persistScope ?: viewModelScope).launch {
-            try {
-                store.clear(threadId, addresses)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.w(TAG, "Could not clear draft", e)
-            }
-        }
+        draftWriter?.clear(threadId, _header.value.addresses)
     }
 
     override fun onCleared() {
         persistDraft()
+        // Whatever is queued is still written; nothing more will be.
+        draftWriter?.close()
     }
 
     // region Selection
@@ -560,8 +636,9 @@ class ConversationViewModel(
         val picked = selectedMessages()
         clearSelection()
         launchWrite(AppText.get(R.string.conv_delete)) {
-            picked.forEach { repository.deleteMessage(it.id, it.isMms) }
-            starred?.unstar(picked.map { ConversationEntries.keyOf(it) })
+            val removed = picked.filter { repository.deleteMessage(it.id, it.isMms) }
+            if (removed.isNotEmpty()) starred?.unstar(removed.map { ConversationEntries.keyOf(it) })
+            if (removed.size < picked.size) _error.value = AppText.get(R.string.conv_delete_failed)
         }
     }
 
@@ -625,7 +702,12 @@ class ConversationViewModel(
                     return@launch
                 }
                 if (deleteThread) {
-                    repository.deleteThread(threadId)
+                    // False: nothing was removed. When messages are still listed that is a failure, and
+                    // the screen stays; an empty thread was already gone and is left as if deleted.
+                    if (!repository.deleteThread(threadId) && messages.value.orEmpty().isNotEmpty()) {
+                        _error.value = AppText.get(R.string.conv_delete_thread_failed)
+                        return@launch
+                    }
                     // Nothing scheduled to the blocked number may still fire.
                     for (pending in scheduler.forAddresses(listOf(address)).first()) scheduler.cancel(pending.id)
                     // The thread is gone: so is its unsent draft, or it would reappear in the list.
@@ -670,6 +752,11 @@ class ConversationViewModel(
 
     /** Schedules the current draft and attachments for [sendAtMillis] and clears the composer. */
     fun schedule(sendAtMillis: Long) {
+        // The picker checked when it was opened; time has passed since. Before the composer is emptied.
+        if (!ScheduleLogic.validate(sendAtMillis, System.currentTimeMillis())) {
+            _error.value = AppText.get(R.string.conv_time_passed)
+            return
+        }
         val typed = draft.trim()
         val media = attachments
         val addresses = _header.value.addresses
@@ -698,6 +785,10 @@ class ConversationViewModel(
     }
 
     fun reschedule(id: Long, sendAtMillis: Long) {
+        if (!ScheduleLogic.validate(sendAtMillis, System.currentTimeMillis())) {
+            _error.value = AppText.get(R.string.conv_time_passed)
+            return
+        }
         launchWrite(AppText.get(R.string.conv_reschedule)) {
             if (scheduler.update(id, sendAtMillis = sendAtMillis) == null) _error.value = AppText.get(R.string.conv_already_on_way)
         }
@@ -802,7 +893,8 @@ class ConversationViewModel(
                     // Send first: the new MMS reads its media from the failed copy's parts.
                     val media = message.attachments.map { OutgoingAttachment(it.uri.toUri(), it.contentType, it.name) }
                     val addresses = _header.value.addresses.ifEmpty { listOf(message.address) }
-                    telephony.mms.send(addresses, message.body, media, message.subscriptionId)
+                    // Sending has no subject of its own: it goes in front of the text instead of getting lost.
+                    telephony.mms.send(addresses, ForwardText.join(listOf(message), withSubject = true), media, message.subscriptionId)
                     repository.deleteMessage(message.id, isMms = true)
                 } else {
                     // Send first too: if it fails, the failed copy is still there to retry.
@@ -835,11 +927,15 @@ class ConversationViewModel(
     fun delete(message: Message) {
         viewModelScope.launch {
             try {
-                repository.deleteMessage(message.id, message.isMms)
-                starred?.unstar(listOf(ConversationEntries.keyOf(message)))
+                if (repository.deleteMessage(message.id, message.isMms)) {
+                    starred?.unstar(listOf(ConversationEntries.keyOf(message)))
+                } else {
+                    _error.value = AppText.get(R.string.conv_delete_failed)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Delete failed", e)
+                _error.value = AppText.get(R.string.conv_delete_failed)
             }
         }
     }
@@ -899,11 +995,30 @@ class ConversationViewModel(
         }
     }
 
+    /** Takes out of the composer the shared files that together are too large to send. */
+    private suspend fun checkSharedSize() {
+        val shared = sharedToCheck
+        sharedToCheck = emptyList()
+        val kept = withContext(Dispatchers.IO) { SharedAttachmentCap.fit(shared, MAX_SHARED_BYTES, attachmentSize) }
+        val dropped = shared.filter { it !in kept }
+        if (dropped.isEmpty()) return
+        // The user may have removed or added files meanwhile: only the ones checked here are touched.
+        attachments = attachments.filter { it !in dropped }
+        _notice.value = AppText.get(R.string.conv_shared_trimmed)
+    }
+
     companion object {
         /** What the composer accepts per message; carriers cap the total size anyway. */
         const val MAX_ATTACHMENTS = 5
+
+        /** The most shared files may weigh together before the rest are left out of the composer. */
+        const val MAX_SHARED_BYTES = 50L * 1024 * 1024
         const val MAX_REPLIES = 3
         const val DRAFT_DEBOUNCE_MILLIS = 600L
+        const val SUMMARY_DEBOUNCE_MILLIS = 500L
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val KEY_REPLY = "replyTo"
+        private const val KEY_ATTACHMENTS = "attachments"
         /** How long the draft lookup waits for the header's addresses when the screen was opened by id alone. */
         const val HEADER_WAIT_MILLIS = 3000L
         private const val TAG = "Conversation"
@@ -924,6 +1039,15 @@ class ConversationViewModel(
                 timestampMillis = latest.dateMillis,
             )
         }
+
+        /**
+         * The newest message among [entries] (newest first): what a reply answers. Tapbacks have
+         * folded into the message they react to by now, and a quote line is left out of the words.
+         */
+        fun latestBubbleMessage(entries: List<ConversationEntry>): List<Message> =
+            entries.firstNotNullOfOrNull { it as? ConversationEntry.Bubble }
+                ?.let { listOf(it.message.copy(body = it.text)) }
+                .orEmpty()
 
         /**
          * What the spam check judges for a 1:1 thread: its latest incoming text, or just the
@@ -964,4 +1088,131 @@ class ConversationViewModel(
             recipients.firstOrNull { Addresses.same(it.address, address) }?.label ?: address
         }
     }
+}
+
+/**
+ * What [Intelligence.extract] found per message, by message key and body: the provider re-emits
+ * the whole thread on every change, and most messages are the same as a moment ago. Only messages
+ * of the latest build are kept ([retain]), so the cache can't outgrow the thread.
+ */
+internal class ExtractionCache(private val extract: (Message) -> List<Extraction>) {
+    private val found = HashMap<String, Pair<String, List<Extraction>>>()
+
+    fun get(message: Message): List<Extraction> {
+        val key = ConversationEntries.keyOf(message)
+        synchronized(found) {
+            found[key]?.let { (body, extractions) -> if (body == message.body) return extractions }
+        }
+        val extractions = extract(message)
+        synchronized(found) { found[key] = message.body to extractions }
+        return extractions
+    }
+
+    /** Forgets every message that is not among [entries]. */
+    fun retain(entries: List<ConversationEntry>) {
+        val present = HashSet<String>(entries.size * 2)
+        for (entry in entries) if (entry is ConversationEntry.Bubble) present.add(entry.key)
+        synchronized(found) { found.keys.retainAll(present) }
+    }
+
+    val size: Int get() = synchronized(found) { found.size }
+}
+
+/**
+ * Writes drafts one at a time, in the order they were asked for, so that a "clear" after a send
+ * can't be overtaken by an earlier "save" of the same text. Runs in [scope], which for a screen
+ * being left should outlive it: [close] lets the queue drain and then ends the worker.
+ */
+internal class DraftWriter(private val store: Drafts, scope: CoroutineScope) {
+    private sealed interface Write {
+        class Save(val threadId: Long, val addresses: List<String>, val text: String) : Write
+        class Clear(val threadId: Long, val addresses: List<String>) : Write
+    }
+
+    private val queue = Channel<Write>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            for (write in queue) {
+                try {
+                    when (write) {
+                        is Write.Save -> store.save(write.threadId, write.addresses, write.text)
+                        is Write.Clear -> store.clear(write.threadId, write.addresses)
+                    }
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w("Conversation", "Could not write draft", e)
+                }
+            }
+        }
+    }
+
+    fun save(threadId: Long, addresses: List<String>, text: String) {
+        queue.trySend(Write.Save(threadId, addresses, text))
+    }
+
+    fun clear(threadId: Long, addresses: List<String>) {
+        queue.trySend(Write.Clear(threadId, addresses))
+    }
+
+    /** No more writes will be asked for; those queued are still written. */
+    fun close() {
+        queue.close()
+    }
+}
+
+/** Keeps files shared into the composer within what the composer can send. */
+internal object SharedAttachmentCap {
+    /**
+     * The files of [shared], in order, that fit together within [maxTotalBytes]; one that would
+     * pass the limit is left out and later, smaller ones may still fit. A file of unknown size
+     * (or one whose size can't be read) counts as nothing: sending checks it again.
+     */
+    fun fit(
+        shared: List<OutgoingAttachment>,
+        maxTotalBytes: Long,
+        sizeOf: (OutgoingAttachment) -> Long?,
+    ): List<OutgoingAttachment> {
+        var total = 0L
+        val kept = ArrayList<OutgoingAttachment>(shared.size)
+        for (attachment in shared) {
+            val size = try {
+                sizeOf(attachment)?.coerceAtLeast(0L) ?: 0L
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                0L
+            }
+            if (total + size > maxTotalBytes) continue
+            total += size
+            kept += attachment
+        }
+        return kept
+    }
+}
+
+/**
+ * The reply target and picked files as the lists of strings a [SavedStateHandle] can hold, so
+ * they survive the process being killed behind the screen.
+ */
+internal object SavedComposer {
+    fun encode(reply: ReplyTarget?): ArrayList<String>? = reply?.let { arrayListOf(it.key, it.snippet, it.author) }
+
+    fun decodeReply(saved: List<String>?): ReplyTarget? =
+        if (saved == null || saved.size != 3) null else ReplyTarget(saved[0], saved[1], saved[2])
+
+    /** Three strings per file: its URI, its type and its name (empty when it has none). */
+    fun encode(attachments: List<OutgoingAttachment>): ArrayList<String> {
+        val out = ArrayList<String>(attachments.size * 3)
+        for (a in attachments) {
+            out += a.uri.toString()
+            out += a.contentType
+            out += a.name.orEmpty()
+        }
+        return out
+    }
+
+    fun decodeAttachments(saved: List<String>): List<OutgoingAttachment> =
+        saved.chunked(3).filter { it.size == 3 }.map { (uri, type, name) ->
+            OutgoingAttachment(uri.toUri(), type, name.ifEmpty { null })
+        }
 }

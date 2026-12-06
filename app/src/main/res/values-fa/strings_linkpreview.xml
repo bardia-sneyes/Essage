@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linkcard_tap_to_load">برای بارگیری پیش‌نمایش لمس کنید</string>
+    <string name="linkcard_loading">در حال بارگیری پیش‌نمایش…</string>
+    <string name="linkcard_failed">پیش‌نمایشی در دسترس نیست. برای تلاش دوباره لمس کنید</string>
+    <string name="linkcard_needs_wifi">برای بارگیری این پیش‌نمایش به وای‌فای وصل شوید</string>
+</resources>

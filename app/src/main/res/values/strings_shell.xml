@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Day words in dates: inbox rows, day separators, scheduled times. -->
+    <string name="time_today">Today</string>
+    <string name="time_yesterday">Yesterday</string>
+    <string name="time_tomorrow">Tomorrow</string>
+
+    <!-- Shown when a permission was refused or taken back. -->
+    <string name="shell_not_now">Not now</string>
+    <string name="shell_notifications_off_title">Notifications are off</string>
+    <string name="shell_notifications_off_message">Essage can’t tell you when a text or a code arrives. Turn notifications on in the settings.</string>
+    <string name="shell_notification_settings">Notification settings</string>
+    <string name="shell_contacts_off_title">Show names, not numbers</string>
+    <string name="shell_contacts_off_message">Allow contacts and Essage shows the names you saved instead of phone numbers. Your contacts stay on this phone.</string>
+    <string name="shell_allow_contacts">Allow contacts</string>
+    <string name="shell_app_settings">App settings</string>
+</resources>

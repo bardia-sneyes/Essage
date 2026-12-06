@@ -69,4 +69,21 @@ class SmsUriTest {
         assertEquals("09123456789", SmsUri.normalizeAddress("۰۹۱۲ ۳۴۵ ۶۷۸۹"))
         assertEquals("+989123456789", SmsUri.normalizeAddress("+٩٨٩١٢٣٤٥٦٧٨٩"))
     }
+
+    @Test
+    fun bodyAfterAmpersandWithoutQuestionMark() {
+        val target = SmsUri.parse("+15550100&body=Hello%20there")
+        assertEquals(listOf("+15550100"), target.addresses)
+        assertEquals("Hello there", target.body)
+    }
+
+    @Test
+    fun otherAmpersandsStayInTheAddress() {
+        assertEquals(listOf("A&B"), SmsUri.parse("A&B").addresses)
+    }
+
+    @Test
+    fun persianDigitsInTheUriBecomeAscii() {
+        assertEquals(listOf("+989123456789"), SmsUri.parse("+%DB%B9%DB%B8%DB%B9%DB%B1%DB%B2%DB%B3%DB%B4%DB%B5%DB%B6%DB%B7%DB%B8%DB%B9").addresses)
+    }
 }

@@ -110,11 +110,17 @@ class InboxSource(
 
     private val cache = ClassificationCache()
 
-    /** Everything a classification depends on besides the thread itself; one instance per change. */
-    private class Rules(val spam: SpamFilter, val codes: OtpRuleSet)
+    /**
+     * Everything a classification depends on besides the thread itself. The cache is keyed on
+     * [version], which moves on only when the lists really changed.
+     */
+    private class Rules(val version: Long, val spam: SpamFilter, val codes: OtpRuleSet)
+
+    private val rulesVersion = java.util.concurrent.atomic.AtomicLong()
 
     private val rules = combine(
-        spam.changes().map { it.filter }.catch { e ->
+        // Re-saving the same lists (or the options coming in at start-up) must not reclassify everything.
+        spam.changes().distinctUntilChanged().map { it.filter }.catch { e ->
             Log.w(TAG, "Could not read the spam lists", e)
             emit(SpamFilter.EMPTY)
         },
@@ -122,8 +128,7 @@ class InboxSource(
             Log.w(TAG, "Could not read the code rules", e)
             emit(OtpRuleSet.EMPTY)
         },
-        ::Rules,
-    )
+    ) { filter, codes -> Rules(rulesVersion.incrementAndGet(), filter, codes) }
 
     private val classified: Flow<Organized> = access
         .flatMapLatest { if (it.messages) combine(prefs.organize(repository.conversations()), rules, ::Pair) else emptyFlow() }
@@ -227,17 +232,31 @@ class InboxSource(
     private suspend fun FlowCollector<Organized>.classify(organized: OrganizedConversations, rules: Rules) {
         val all = organized.pinned + organized.inbox + organized.archived
         cache.retain(all.mapTo(HashSet()) { it.threadId })
-        val stale = all.filter { cache.peek(it.conversation, rules) == null }.map { it.conversation }
-        val gradual = stale.size > READ_AT_ONCE
+        val stale = all.filter { cache.peek(it.conversation, rules.version) == null }.map { it.conversation }
+        // New lists or rules for threads already read: judged again from the saved reading, no provider query.
+        val (known, unread) = stale.partition { cache.sample(it) != null }
+        known.forEach { conversation ->
+            val sample = cache.sample(conversation)
+            cache.put(conversation, rules.version, full(conversation, rules, sample), sample)
+        }
+        val gradual = unread.size > READ_AT_ONCE
         if (gradual) {
             // Too many to read before showing anything: show now, sorted as well as already known.
-            emit(organized.map { cache.peek(it, rules) ?: cache.provisional(it) ?: quick(it, rules) })
+            emit(organized.map { cache.peek(it, rules.version) ?: cache.provisional(it) ?: quick(it, rules) })
         }
         // False once any thread went unread: its result is a guess, so the lists are not "settled".
         var allRead = true
-        stale.chunked(READ_CHUNK).forEachIndexed { i, chunk ->
+        // Where the user wrote is found once for the whole pass, not once per chunk of threads.
+        val sent = if (unread.isEmpty()) null else try {
+            repository.sentThreadIds()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not find sent threads", e)
+            null
+        }
+        unread.chunked(READ_CHUNK).forEachIndexed { i, chunk ->
             val samples = try {
-                repository.threadSamples(chunk.map { it.threadId }, InboxClassifier.RECENT)
+                repository.threadSamples(chunk.map { it.threadId }, InboxClassifier.RECENT, sent)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.w(TAG, "Could not read threads", e)
@@ -250,14 +269,14 @@ class InboxSource(
                     allRead = false
                     quick(it, rules)
                 } else {
-                    cache.put(it, rules, full(it, rules, sample))
+                    cache.put(it, rules.version, full(it, rules, sample), sample)
                 }
             }
             if (gradual && (i + 1) % EMIT_EVERY_CHUNKS == 0) {
-                emit(organized.map { cache.peek(it, rules) ?: cache.provisional(it) ?: quick(it, rules) })
+                emit(organized.map { cache.peek(it, rules.version) ?: cache.provisional(it) ?: quick(it, rules) })
             }
         }
-        emit(organized.map(settled = allRead) { cache.peek(it, rules) ?: full(it, rules, null) })
+        emit(organized.map(settled = allRead) { cache.peek(it, rules.version) ?: full(it, rules, null) })
     }
 
     /** By the latest message alone; remembered until the full reading replaces it. */
@@ -305,7 +324,8 @@ class InboxSource(
         /** While reading many threads, the list refreshes after this many rounds. */
         const val EMIT_EVERY_CHUNKS = 5
 
-        const val SAVE_DELAY_MILLIS = 1_500L
+        /** The saved copy is only for the next cold start, so it waits for the lists to stay still this long. */
+        const val SAVE_DELAY_MILLIS = 5_000L
     }
 }
 

@@ -23,6 +23,18 @@ object SharedFiles {
     private const val DIR = "shared"
     private const val MAX_AGE_MS = 60 * 60 * 1000L
 
+    private val UNSAFE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")
+
+    /** Types another app may be asked to open; anything else is only offered through Share. */
+    private val openableTypes = setOf(
+        "application/pdf",
+        "text/plain",
+        "text/x-vcard",
+        "text/vcard",
+        "text/x-vcalendar",
+        "text/calendar",
+    )
+
     private val extensions = mapOf(
         "image/jpeg" to "jpg",
         "image/jpg" to "jpg",
@@ -62,14 +74,31 @@ object SharedFiles {
             FileProvider.getUriForFile(context, authority(context), file)
         }
 
+    /** [contentType] in lower case and without parameters ("text/x-vcard; charset=utf-8" is "text/x-vcard"). */
+    fun baseType(contentType: String): String = contentType.substringBefore(';').trim().lowercase()
+
+    /**
+     * Whether Open (rather than Share) is offered for a part of this type: pictures, video, audio,
+     * PDFs, plain text, contact cards and calendar entries. Anything else (web pages, scripts,
+     * archives, installers, vector images that can carry scripts) could be run by the viewer that
+     * picks it up, so it is only handed over through Share.
+     */
+    fun canOpenExternally(contentType: String): Boolean {
+        val type = baseType(contentType)
+        return type in openableTypes ||
+            (type.startsWith("image/") && type != "image/svg+xml") ||
+            type.startsWith("video/") ||
+            type.startsWith("audio/")
+    }
+
     fun viewIntent(uri: Uri, contentType: String): Intent =
         Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, contentType)
+            .setDataAndType(uri, baseType(contentType))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun shareIntent(uri: Uri, contentType: String): Intent {
         val send = Intent(Intent.ACTION_SEND)
-            .setType(contentType)
+            .setType(baseType(contentType).ifEmpty { "*/*" })
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(null, uri)
@@ -80,11 +109,11 @@ object SharedFiles {
     fun fileName(name: String?, contentType: String): String {
         val cleaned = name
             ?.substringAfterLast('/')
-            ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            ?.replace(UNSAFE_NAME_CHARS, "_")
             ?.trim('.', '_')
             ?.takeIf { it.isNotEmpty() }
             ?.take(80)
-        val ext = extensions[contentType.lowercase().substringBefore(';').trim()]
+        val ext = extensions[baseType(contentType)]
         val base = cleaned ?: "attachment"
         return when {
             ext == null -> base

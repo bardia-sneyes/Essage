@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="linkcard_tap_to_load">Tap to load preview</string>
+    <string name="linkcard_loading">Loading preview…</string>
+    <string name="linkcard_failed">No preview available. Tap to try again</string>
+    <string name="linkcard_needs_wifi">Connect to Wi-Fi to load this preview</string>
+</resources>

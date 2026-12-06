@@ -42,7 +42,7 @@ object ContactReader {
                 while (c.moveToNext()) c.getString(0)?.let { phones += it }
             }
             val label = name?.takeIf { it.isNotBlank() } ?: phones.firstOrNull() ?: return@withContext null
-            ContactCard(label, phones.distinct())
+            ContactCard(label, VCard.distinctNumbers(phones))
         } catch (e: SecurityException) {
             Log.w(TAG, "No access to the picked contact", e)
             null

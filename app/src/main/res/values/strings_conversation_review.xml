@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Conversation: failures and notices added by the review improvements -->
+    <string name="conv_delete_failed">Couldn\'t delete. It may already be gone.</string>
+    <string name="conv_delete_thread_failed">Couldn\'t delete the conversation. It may already be gone.</string>
+    <string name="conv_shared_trimmed">Some shared files weren\'t added: there were too many, or they were too large.</string>
+    <string name="conv_forward_trimmed">Only %1$d of %2$d attachments can be forwarded at once.</string>
+    <string name="conv_load_failed">Couldn\'t load this conversation</string>
+    <string name="conv_load_failed_detail">The messages can\'t be read right now.</string>
+    <string name="conv_load_retry">Try again</string>
+</resources>

@@ -4,42 +4,61 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.essage.app.EssageApp
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * What happened to the last few code popups, kept on the phone so a popup that misbehaved can be
  * explained afterwards without a computer: Settings > Codes > Copy popup log. Holds timings and
  * process states only, never a code or a message.
+ *
+ * Only kept while popups are on (the log explains popups); every incoming text adds a handful of
+ * lines, so they are written to disk together a moment later rather than one file write each.
  */
 object PopupLog {
     private const val FILE = "popup-log.txt"
     private const val MAX_LINES = 300
+    private const val WRITE_DELAY_MS = 1_000L
     private val lines = ArrayDeque<String>()
     private var loaded = false
+    private var writeScheduled = false
     private val time = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
 
     // Off the main thread, which may be drawing the popup; in order.
-    private val disk = Executors.newSingleThreadExecutor()
+    private val disk = Executors.newSingleThreadScheduledExecutor()
 
     fun add(context: Context, event: String) {
         Log.i("PopupLog", event)
-        val line = "${synchronized(time) { time.format(Date()) }}  $event"
         val app = context.applicationContext
+        if (!enabled(app)) return
+        val line = "${synchronized(time) { time.format(Date()) }}  $event"
         disk.execute {
             synchronized(this) {
                 load(app)
                 lines.addLast(line)
                 while (lines.size > MAX_LINES) lines.removeFirst()
-                try {
-                    File(app.filesDir, FILE).writeText(lines.joinToString("\n"))
-                } catch (e: Exception) {
-                    Log.w("PopupLog", "Could not save", e)
+                if (!writeScheduled) {
+                    writeScheduled = true
+                    disk.schedule({ write(app) }, WRITE_DELAY_MS, TimeUnit.MILLISECONDS)
                 }
             }
+        }
+    }
+
+    /** With popups off there is nothing to explain. */
+    private fun enabled(app: Context): Boolean = (app as? EssageApp)?.settings?.current?.otpOverlay ?: true
+
+    private fun write(app: Context) = synchronized(this) {
+        writeScheduled = false
+        try {
+            File(app.filesDir, FILE).writeText(lines.joinToString("\n"))
+        } catch (e: Exception) {
+            Log.w("PopupLog", "Could not save", e)
         }
     }
 

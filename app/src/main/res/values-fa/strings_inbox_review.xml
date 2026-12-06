@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_snack_delete_failed">گفت‌وگو حذف نشد</string>
+    <string name="media_search_show_all">نمایش همه (%1$d)</string>
+    <string name="media_search_show_fewer">نمایش کمتر</string>
+    <string name="media_starred_snack_removed">از ستاره‌دارها برداشته شد</string>
+    <string name="media_new_contacts_allow">اجازهٔ دسترسی به مخاطبان</string>
+    <string name="media_new_contacts_open_settings">باز کردن تنظیمات</string>
+</resources>
