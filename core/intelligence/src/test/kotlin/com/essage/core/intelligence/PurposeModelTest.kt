@@ -85,6 +85,11 @@ class PurposeModelTest {
         assertNull(AdsJudge.hides(incoming(bill), AdsFilter.All, model))
         // "Pay your bill with us and win" is an ad, not a bill.
         assertFalse(AdsJudge.looksPersonalAccount("قبض‌هاتو با اپ پرداخت کن و در قرعه‌کشی خودرو شرکت کن"))
+        // A record that quotes the reader's national ID is theirs.
+        assertTrue(AdsJudge.looksPersonalAccount("بیمه‌شده گرامی به کد ملی ۰۰۱۲۳۴۵۶۷۸، سابقه مهرماه شما ثبت شد"))
+        // An amount with an offer is an ad, though it says "deposit"; a deposit with a balance is not.
+        assertFalse(AdsJudge.looksPersonalAccount("واریز ۵۰۰,۰۰۰ تومان و دریافت تا ۳۰٪ سود هدیه"))
+        assertTrue(AdsJudge.looksPersonalAccount("واریز به حساب: ۵۰۰,۰۰۰ ریال\nمانده: ۲,۱۰۰,۰۰۰ ریال"))
         // The user's own texts.
         assertNull(AdsJudge.hides(incoming(ad).copy(isIncoming = false), AdsFilter.All, model))
     }

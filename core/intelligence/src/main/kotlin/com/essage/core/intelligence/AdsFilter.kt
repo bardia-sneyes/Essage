@@ -35,8 +35,8 @@ data class SenderHistory(val replied: Boolean = false, val service: Boolean = fa
 object AdsJudge {
 
     /** How sure the model must be that a text is an ad, per setting. */
-    const val THRESHOLD_ALL = 0.8f
-    const val THRESHOLD_BALANCED = 0.9f
+    const val THRESHOLD_ALL = 0.67f
+    const val THRESHOLD_BALANCED = 0.8f
 
     /** The model (or the owner's teaching) must know at least this share of the text's features... */
     const val MIN_COVERAGE = 0.45f
@@ -58,6 +58,15 @@ object AdsJudge {
     )
     private val AMOUNT = Regex("[0-9][0-9,٬.]*\\s*(?:ریال|ريال|تومان|تومن|rial|irr|\\$|usd|eur)", RegexOption.IGNORE_CASE)
 
+    /** The reader's national ID number, quoted in full. */
+    private val NATIONAL_ID = Regex(
+        "(?:کد\\s*ملی|شماره\\s*ملی|national\\s+(?:id|code|number))\\s*(?:شما|your)?\\s*[:：]?\\s*[0-9]{10}(?![0-9])",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A percentage: "up to 70%", "۲۰ درصد". */
+    private val PERCENT = Regex("[0-9]\\s?[%٪]|[%٪]\\s?[0-9]|[0-9]\\s?درصد")
+
     /** Ads that mention a bill: "pay your bill in our app and win…". Seen with [OWED], the text is still an ad. */
     private val PRIZE = TextNormalizer.keywords(
         "قرعه کشی", "برنده", "جایزه", "هدیه", "شانس", "win", "prize", "gift",
@@ -71,8 +80,12 @@ object AdsJudge {
      */
     fun looksPersonalAccount(body: String): Boolean {
         val text = TextNormalizer.normalize(body)
-        if (OWED.containsMatchIn(text) && !PRIZE.containsMatchIn(text)) return true
-        return ACCOUNT.containsMatchIn(text) && AMOUNT.containsMatchIn(text)
+        // A text that quotes the reader's national ID is about them: an insurance or tax record, a fine.
+        if (NATIONAL_ID.containsMatchIn(text)) return true
+        val prize = PRIZE.containsMatchIn(text)
+        if (OWED.containsMatchIn(text) && !prize) return true
+        // "Deposit 2,000,000 and get up to 70%": an amount with an offer is an ad.
+        return ACCOUNT.containsMatchIn(text) && AMOUNT.containsMatchIn(text) && !prize && !PERCENT.containsMatchIn(text)
     }
 
     /** Why [hides] said yes: `ads:model` (the shared model) or `ads:learned` (the owner's teaching tipped it). */
@@ -82,10 +95,15 @@ object AdsJudge {
         model: PurposeModel?,
         personal: PersonalLayer = PersonalLayer.EMPTY,
     ): String? {
-        if (ads == AdsFilter.Off || !input.isIncoming || input.senderIsContact || input.body.isBlank()) return null
-        val history = input.history
-        if (history?.replied == true) return null
-        if (ads == AdsFilter.Balanced && history?.service == true) return null
+        if (ads == AdsFilter.Off) return null
+        if (ads == AdsFilter.Balanced && input.history?.service == true) return null
+        return hides(input, threshold(ads), model, personal)
+    }
+
+    /** [hides] for any [threshold]; the trainer uses it to print what other thresholds would do. */
+    internal fun hides(input: MessageInput, threshold: Float, model: PurposeModel?, personal: PersonalLayer = PersonalLayer.EMPTY): String? {
+        if (!input.isIncoming || input.senderIsContact || input.body.isBlank()) return null
+        if (input.history?.replied == true) return null
         if (model == null && personal.isEmpty) return null
 
         // The model first: it is cheap, and most texts stop here. The protections below only
@@ -93,7 +111,8 @@ object AdsJudge {
         val found = PurposeFeatures.of(input.body, input.sender)
         val known = found.count { model?.knows(it) == true || personal.knows(it) }
         if (known < MIN_KNOWN || known < MIN_COVERAGE * found.size) return null
-        val base = margin(found, ads, model)
+        val p = model?.guess(found)?.marketing ?: threshold
+        val base = PurposeModel.logit(p) - PurposeModel.logit(threshold)
         val learned = personal.margin(found)
         if (base + learned <= 0f) return null
         val otp = OtpDetector.detect(input.body, input.sender)
@@ -102,13 +121,15 @@ object AdsJudge {
         return if (base > 0f) "ads:model" else "ads:learned"
     }
 
+    private fun threshold(ads: AdsFilter): Float = if (ads == AdsFilter.Balanced) THRESHOLD_BALANCED else THRESHOLD_ALL
+
     /**
      * How far the shared model's ad probability is past the setting's threshold, in log-odds:
      * above zero hides. With [AdsFilter.Off] it is measured against [THRESHOLD_ALL], which is what
      * the owner's teaching is learned against.
      */
     fun margin(found: IntArray, ads: AdsFilter, model: PurposeModel?): Float {
-        val threshold = if (ads == AdsFilter.Balanced) THRESHOLD_BALANCED else THRESHOLD_ALL
+        val threshold = threshold(ads)
         val p = model?.guess(found)?.marketing ?: threshold
         return PurposeModel.logit(p) - PurposeModel.logit(threshold)
     }

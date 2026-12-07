@@ -221,7 +221,7 @@ class SpamFilter private constructor(
 
         /** Purposes that make a sender a service the user uses ([history]). */
         private val SERVICE = setOf(MessagePurpose.Otp, MessagePurpose.Transaction, MessagePurpose.Account, MessagePurpose.Delivery)
-        private const val SERVICE_SURE = 0.6f
+        private const val SERVICE_SURE = 0.5f
 
         private val LETTER = "[\\p{L}\\p{M}\\p{N}]"
 

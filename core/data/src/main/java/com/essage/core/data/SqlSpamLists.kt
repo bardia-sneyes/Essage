@@ -390,7 +390,7 @@ internal class SqlSpamLists(
     private companion object {
         /** Purposes of a service's texts, not learned from when its thread is reported as spam. */
         val SERVICE = setOf(MessagePurpose.Otp, MessagePurpose.Transaction, MessagePurpose.Account, MessagePurpose.Delivery)
-        const val SERVICE_SURE = 0.6f
+        const val SERVICE_SURE = 0.5f
     }
 
 }
