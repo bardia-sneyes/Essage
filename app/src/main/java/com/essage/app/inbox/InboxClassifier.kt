@@ -217,10 +217,11 @@ object InboxClassifier {
     /**
      * Who [sender] is to the user, for the ad filter: whether the user has written in the thread,
      * and (for [AdsFilter.Balanced]) whether its recent texts show a service the user uses. Without
-     * a [recent] sample nothing is known, and the filter judges the text alone.
+     * a [recent] sample the user may have written there: unknown counts as written, so the ad
+     * filter hides nothing until the thread has been read. (Listed words don't look at this.)
      */
     fun history(spam: SpamFilter, recent: ThreadSample?, sender: String?): SenderHistory =
-        spam.history(recent?.hasOutgoing ?: false, recent?.incoming.orEmpty(), sender)
+        if (recent == null) SenderHistory(replied = true) else spam.history(recent.hasOutgoing, recent.incoming, sender)
 
     /** A [ThreadSample] read off a thread's latest messages (newest first), for callers that have those. */
     fun sampleOf(newestFirst: List<Message>): ThreadSample = ThreadSample(

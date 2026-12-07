@@ -81,6 +81,9 @@ class ConversationLogicTest {
         val answered = list + message(Direction.Outgoing, "thanks", 3)
         assertEquals(0, ConversationViewModel.HiddenSplit.of(answered, stranger, all).hiddenCount)
         assertEquals(0, ConversationViewModel.HiddenSplit.of(list, oneToOne, all).hiddenCount)
+        // The user wrote earlier than the loaded messages reach, or that isn't known yet: nothing hidden.
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(list, stranger, all, wrote = true).hiddenCount)
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(list, stranger, all, wrote = null).hiddenCount)
     }
 
     @Test

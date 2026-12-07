@@ -453,6 +453,8 @@ class InboxClassifierTest {
         assertFalse(withLists(conversation("+989990012345", ad), all, sample.copy(hasOutgoing = true)).hidden)
         // Nor is a saved contact's text.
         assertFalse(withLists(conversation("+989990012345", ad, name = "Sam"), all, sample).hidden)
+        // Before the thread is read, whether the user wrote there is unknown: nothing is hidden yet.
+        assertFalse(withLists(conversation("+989990012345", ad), all, recent = null).hidden)
     }
 
     @Test

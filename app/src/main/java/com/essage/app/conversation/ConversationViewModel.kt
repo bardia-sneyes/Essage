@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -187,9 +188,26 @@ class ConversationViewModel(
         _showHidden.value = !_showHidden.value
     }
 
-    /** Messages "Hide each message" takes out of this thread, and the rest. Null while loading. */
-    private val split: StateFlow<HiddenSplit?> = combine(messages, _header, spamFilter) { list, header, filter ->
-        list?.let { HiddenSplit.of(it, header, filter) }
+    /**
+     * Whether the user has sent anything in this thread, from the provider (the message list may
+     * be only its latest window at first). Null until known, and then the ad filter hides nothing.
+     */
+    private val wrote: Flow<Boolean?> = flow {
+        emit(null)
+        emit(
+            try {
+                repository.threadSample(threadId, 1).hasOutgoing
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Could not read where the user wrote", e)
+                null
+            },
+        )
+    }
+
+    /** Messages "Hide each message" or the ad filter take out of this thread, and the rest. Null while loading. */
+    private val split: StateFlow<HiddenSplit?> = combine(messages, _header, spamFilter, wrote) { list, header, filter, wrote ->
+        list?.let { HiddenSplit.of(it, header, filter, wrote) }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
@@ -982,15 +1000,18 @@ class ConversationViewModel(
         val hiddenCount: Int get() = all.size - visible.size
 
         companion object {
-            fun of(messages: List<Message>, header: ConversationHeader, filter: SpamFilter): HiddenSplit {
+            /** [wrote]: the user has sent something in the thread, perhaps beyond [messages]; null if unknown. */
+            fun of(messages: List<Message>, header: ConversationHeader, filter: SpamFilter, wrote: Boolean? = false): HiddenSplit {
                 if (!filter.hidesAnything) return HiddenSplit(messages, messages)
                 // The ad filter never hides texts in a thread the user has written in, nor (Balanced) a service's.
                 val history = if (filter.options.ads == AdsFilter.Off) {
                     null
                 } else {
+                    val sample = InboxClassifier.sampleOf(messages.sortedByDescending { it.dateMillis })
                     InboxClassifier.history(
                         filter,
-                        InboxClassifier.sampleOf(messages.sortedByDescending { it.dateMillis }),
+                        // Unknown and nothing sent in view: as good as written (see InboxClassifier.history).
+                        if (wrote == null && !sample.hasOutgoing) null else sample.copy(hasOutgoing = sample.hasOutgoing || wrote == true),
                         header.recipients.firstOrNull()?.address,
                     )
                 }
