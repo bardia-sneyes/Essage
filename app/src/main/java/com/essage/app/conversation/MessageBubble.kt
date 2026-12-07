@@ -205,8 +205,9 @@ internal fun MessageBubble(
                 }
             }
             // While picking, the bubble sits inside its highlight with room on every side. It moves
-            // in by layout, not by scaling, so its fill, border and shadow stay one shape.
-            .padding(inset)
+            // in by layout, not by scaling, so its fill, border and shadow stay one shape. The spring
+            // dips just below zero on its way back when selecting ends, and padding can't be negative.
+            .padding(inset.coerceAtLeast(0.dp))
             .then(
                 if (selectionMode) {
                     Modifier.combinedClickable(
