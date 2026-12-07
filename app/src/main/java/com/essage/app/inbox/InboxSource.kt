@@ -179,7 +179,13 @@ class InboxSource(
                 _lists.compareAndSet(null, saved)
                 // A saved thread with the same latest message keeps its section until read again.
                 withContext(Dispatchers.Default) {
-                    (saved.pinned + saved.inbox + saved.archived).forEach { cache.seed(it.conversation, Classification(it.code, it.category, it.hidden)) }
+                    (saved.pinned + saved.inbox + saved.archived).forEach { item ->
+                        // A row showing an earlier message in place of a hidden one is keyed by the real latest one.
+                        val latest = item.latestMillis
+                        val preview = latest?.let { Preview(item.conversation.snippet, item.conversation.dateMillis) }
+                        val conversation = if (latest == null) item.conversation else item.conversation.copy(dateMillis = latest)
+                        cache.seed(conversation, Classification(item.code, item.category, item.hidden, preview))
+                    }
                 }
             }
         }
@@ -237,7 +243,7 @@ class InboxSource(
         val (known, unread) = stale.partition { cache.sample(it) != null }
         known.forEach { conversation ->
             val sample = cache.sample(conversation)
-            cache.put(conversation, rules.version, full(conversation, rules, sample), sample)
+            cache.put(conversation, rules.version, judge(conversation, rules, sample), sample)
         }
         val gradual = unread.size > READ_AT_ONCE
         if (gradual) {
@@ -269,7 +275,7 @@ class InboxSource(
                     allRead = false
                     quick(it, rules)
                 } else {
-                    cache.put(it, rules.version, full(it, rules, sample), sample)
+                    cache.put(it, rules.version, judge(it, rules, sample), sample)
                 }
             }
             if (gradual && (i + 1) % EMIT_EVERY_CHUNKS == 0) {
@@ -277,6 +283,23 @@ class InboxSource(
             }
         }
         emit(organized.map(settled = allRead) { cache.peek(it, rules.version) ?: full(it, rules, null) })
+    }
+
+    /**
+     * [full], and for a thread whose latest message is hidden, the newest message that is not, so
+     * the row shows and sorts by that one instead (a few hidden spam texts don't lift the thread).
+     */
+    private suspend fun judge(conversation: Conversation, rules: Rules, sample: ThreadSample?): Classification {
+        val found = full(conversation, rules, sample)
+        if (!found.hidden) return found
+        val recent = try {
+            repository.recentMessages(conversation.threadId, PREVIEW_LOOKBACK)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not read the thread for its preview", e)
+            return found
+        }
+        return found.copy(preview = InboxClassifier.preview(conversation, recent, rules.spam))
     }
 
     /** By the latest message alone; remembered until the full reading replaces it. */
@@ -295,21 +318,13 @@ class InboxSource(
 
     private fun OrganizedConversations.map(settled: Boolean = false, classification: (Conversation) -> Classification): Organized {
         val note = hiddenNote()
-        val items = { list: List<ConversationItem> ->
-            list.map { entry ->
-                val found = classification(entry.conversation)
-                InboxItem(
-                    // The hidden text never shows, here or in the widget.
-                    conversation = if (found.hidden) entry.conversation.copy(snippet = note) else entry.conversation,
-                    code = found.code,
-                    category = found.category,
-                    isPinned = entry.isPinned,
-                    isMuted = entry.isMuted,
-                    hidden = found.hidden,
-                )
-            }
-        }
-        return Organized(items(pinned), items(inbox), items(archived), settled)
+        return Organized(
+            // Pinned threads keep the user's order; the others are newest first by what their rows show.
+            pinned = inboxRows(pinned, note, resort = false, classification),
+            inbox = inboxRows(inbox, note, resort = true, classification),
+            archived = inboxRows(archived, note, resort = true, classification),
+            settled = settled,
+        )
     }
 
     private companion object {
@@ -324,6 +339,9 @@ class InboxSource(
         /** While reading many threads, the list refreshes after this many rounds. */
         const val EMIT_EVERY_CHUNKS = 5
 
+        /** How far back a thread with a hidden latest message is searched for one that shows. */
+        const val PREVIEW_LOOKBACK = 30
+
         /** The saved copy is only for the next cold start, so it waits for the lists to stay still this long. */
         const val SAVE_DELAY_MILLIS = 5_000L
     }
@@ -335,3 +353,38 @@ private const val RETRY_MAX_MILLIS = 30_000L
 /** Pause before the pipeline's [attempt]th restart (0-based): 1 s, doubling, up to 30 s. */
 internal fun retryDelayMillis(attempt: Long): Long =
     minOf(RETRY_MAX_MILLIS, RETRY_FIRST_MILLIS shl attempt.coerceIn(0L, 5L).toInt())
+
+/**
+ * The rows for [entries] as [classification] judged them. A row whose latest message is hidden
+ * shows the newest message that is not ([Classification.preview]) with its time, or [note] when
+ * there is none; the hidden text never shows, here or in the widget. With [resort], rows that
+ * now show an earlier time move down to where that time puts them.
+ */
+internal fun inboxRows(
+    entries: List<ConversationItem>,
+    note: String,
+    resort: Boolean,
+    classification: (Conversation) -> Classification,
+): List<InboxItem> {
+    var moved = false
+    val rows = entries.map { entry ->
+        val found = classification(entry.conversation)
+        val preview = found.preview?.takeIf { found.hidden }
+        if (preview != null) moved = true
+        InboxItem(
+            conversation = when {
+                preview != null -> entry.conversation.copy(snippet = preview.text, dateMillis = preview.dateMillis)
+                found.hidden -> entry.conversation.copy(snippet = note)
+                else -> entry.conversation
+            },
+            code = found.code,
+            category = found.category,
+            isPinned = entry.isPinned,
+            isMuted = entry.isMuted,
+            hidden = found.hidden,
+            latestMillis = if (preview != null) entry.conversation.dateMillis else null,
+        )
+    }
+    // Stable: threads with the same time keep the order they came in.
+    return if (resort && moved) rows.sortedByDescending { it.sortMillis } else rows
+}

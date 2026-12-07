@@ -169,7 +169,7 @@ internal class AnalysisAnnotator(
                 "archived" to thread.archived,
                 "muted" to item.isMuted,
                 "blocked" to item.addresses.any(::isBlocked),
-                "lastMessageMillis" to conversation.dateMillis,
+                "lastMessageMillis" to (item.latestMillis ?: conversation.dateMillis),
             )
         }
     }

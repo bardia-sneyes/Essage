@@ -403,6 +403,9 @@ internal class ProviderMessagesRepository(
             }
         }
 
+    override suspend fun recentMessages(threadId: Long, limit: Int): List<Message> =
+        withContext(Dispatchers.IO) { queryMessages(threadId, newest = limit).asReversed() }
+
     override suspend fun threadSample(threadId: Long, limit: Int): ThreadSample = withContext(Dispatchers.IO) {
         val incoming = resolver.queryList(
             uri = Sms.CONTENT_URI,

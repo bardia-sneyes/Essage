@@ -6,7 +6,10 @@ import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
+import com.essage.app.util.Addresses
 import com.essage.core.telephony.Conversation
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.Message
 import com.essage.core.telephony.ThreadSample
 
 /** The smart inbox chips, in display order. [category] null means "everything but spam". */
@@ -29,9 +32,17 @@ data class Classification(
     /** The code in the latest message, if it reads like a one-time code. */
     val code: String?,
     val category: MessageCategory,
-    /** The latest message is hidden by "Hide each message"; the row shows a note in its place. */
+    /** The latest message is hidden by "Hide each message"; the row shows [preview] or a note in its place. */
     val hidden: Boolean = false,
+    /**
+     * When [hidden]: the newest message of the thread that is not hidden, which the row shows and
+     * sorts by in place of the hidden one. Null shows the note at the hidden message's time.
+     */
+    val preview: Preview? = null,
 )
+
+/** A message a row shows in place of the thread's hidden latest one. */
+data class Preview(val text: String, val dateMillis: Long)
 
 data class InboxItem(
     val conversation: Conversation,
@@ -43,8 +54,13 @@ data class InboxItem(
     val draft: String? = null,
     /** When [draft] was last edited. */
     val draftMillis: Long? = null,
-    /** The latest message is hidden by "Hide each message"; [conversation]'s snippet is a note instead. */
+    /**
+     * The latest message is hidden by "Hide each message": [conversation]'s snippet and date are
+     * those of the newest message that is not hidden ([latestMillis] set), or a note instead.
+     */
     val hidden: Boolean = false,
+    /** The thread's real latest-message time when [conversation] shows an earlier message; else null. */
+    val latestMillis: Long? = null,
 ) {
     val threadId: Long get() = conversation.threadId
 
@@ -165,6 +181,26 @@ object InboxClassifier {
         // A tie goes to the latest message.
         val category = if (scores[latest] == best) latest else scores.entries.first { it.value == best }.key
         return Classification(null, category)
+    }
+
+    /**
+     * The newest of [newestFirst] (a thread's latest messages, newest first) that "Hide each
+     * message" leaves showing, as the thread screen judges it: an incoming text with words on the
+     * spam list is hidden, anything else (the user's own texts, pictures) shows. Null when every
+     * one of them is hidden.
+     */
+    fun preview(conversation: Conversation, newestFirst: List<Message>, spam: SpamFilter): Preview? {
+        fun hidden(m: Message) = m.direction == Direction.Incoming && m.body.isNotBlank() && spam.hides(
+            MessageInput(
+                body = m.body,
+                sender = m.address,
+                senderIsContact = conversation.recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
+                timestampMillis = m.dateMillis,
+            ),
+        )
+        val shown = newestFirst.firstOrNull { !hidden(it) } ?: return null
+        // An MMS without text shows as an attachment (the row's label for a blank snippet).
+        return Preview(shown.body.ifBlank { shown.subject.orEmpty() }, shown.dateMillis)
     }
 
     /**

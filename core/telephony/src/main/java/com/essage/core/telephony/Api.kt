@@ -153,6 +153,12 @@ interface MessagesRepository {
      */
     suspend fun search(query: String, limit: Int = 200): List<SearchHit> = emptyList()
 
+    /**
+     * The newest [limit] messages of a thread, newest first: both directions, SMS and MMS, as the
+     * thread screen shows them (MMS text parts in [Message.body]). Runs on IO.
+     */
+    suspend fun recentMessages(threadId: Long, limit: Int): List<Message> = emptyList()
+
     /** Flags the newest incoming message of a thread as unread again. */
     suspend fun markThreadUnread(threadId: Long) {}
 
