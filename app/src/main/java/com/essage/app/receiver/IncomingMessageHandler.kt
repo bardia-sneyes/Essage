@@ -70,17 +70,18 @@ class IncomingMessageHandler(private val app: EssageApp) {
             markRead(sms.messageId, sms.isMms)
             return
         }
-        // A Class 0 ("flash") text is meant to be read at once: shown in full, whatever the spam
-        // verdict, mute or open thread would say about an ordinary text. Blocked senders never get
-        // this far (SmsDeliverReceiver drops them before storing).
-        if (sms.isFlash) {
-            app.notifier.showFlash(sms, sender)
-            return
-        }
         // Spam (the rules or the user's spam lists) arrives silently unless the user asked otherwise.
         // A real one-time code is never spam unless its sender is on the spam numbers list.
         val spam = isSpam(sms.body, sms.address, sms.dateMillis, sender)
         if (spam && !app.settings.current.notifySpam) return
+        // A Class 0 ("flash") text is meant to be read at once: shown in full, whatever mute or an
+        // open thread would say about an ordinary text. Spam stays silent like any other text, so a
+        // spammer can't use class 0 to get past the spam lists. Blocked senders never get this far
+        // (SmsDeliverReceiver drops them before storing).
+        if (sms.isFlash) {
+            app.notifier.showFlash(sms, sender)
+            return
+        }
         val code = if (spam) null else detectCode(sms)
         val onScreen = ActiveConversation.isShowing(sms.threadId)
         val muted = isMuted(sms)
