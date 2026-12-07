@@ -1,0 +1,105 @@
+# Made-up example texts for the purpose model: every line here was written for this file, none is a real
+# message. Format: purpose<TAB>sender<TAB>count<TAB>text (\n for a line break). See README.md.
+personal	+989121110001	1	سلام خوبی؟ کی میرسی خونه؟
+personal	+989121110002	1	داداش فردا ساعت ۵ میای بریم فوتبال؟
+personal	+989121110003	1	مامان جان رسیدم، نگران نباش
+personal	+989121110004	1	ببخشید دیر جواب دادم، جلسه بودم. شب زنگ میزنم
+personal	+989121110005	1	عزیزم نون یادت نره بگیری
+personal	+989121110006	1	سلام وقت بخیر، فایل‌ها رو تو تلگرام فرستادم
+personal	+989121110007	1	تولدت مبارک رفیق! صد سال زنده باشی
+personal	+989121110008	1	کجایی؟ ما جلوی سینما منتظریم
+personal	+989121110009	1	باشه، پس فردا صبح میبینمت
+personal	+989121110010	1	دستت درد نکنه بابت دیشب، خیلی خوش گذشت
+personal	+989121110011	1	میشه شماره دکتر رو برام بفرستی؟
+personal	+989121110012	1	من تو ترافیکم، ده دقیقه دیگه میرسم
+personal	+15550100001	1	Hey, are we still on for dinner tonight?
+personal	+15550100002	1	Running 10 min late, sorry! Grab a table
+personal	+15550100003	1	Can you pick up the kids at 4? I'm stuck at work
+personal	+15550100004	1	Happy birthday!! Hope you have an amazing day
+personal	+15550100005	1	Thanks for yesterday, it was really fun
+personal	+15550100006	1	Did you see my email about the trip?
+personal	+15550100007	1	Call me when you land
+personal	+15550100008	1	lol that's hilarious. see you tomorrow
+otp	SEEDBANK	1	کد تایید شما: 482913\nاین کد را در اختیار دیگران قرار ندهید
+otp	+98100099001	1	رمز پویای شما 739104 مدت اعتبار ۲ دقیقه
+otp	SEEDAPP	1	کد ورود به برنامه: 5521
+otp	+98300099002	1	کد یکبار مصرف 66102 جهت ورود به حساب کاربری
+otp	SEEDPAY	1	Your verification code is 381920. Do not share it with anyone.
+otp	SEEDMAIL	1	Use 4471 to sign in. It expires in 10 minutes.
+otp	+15550100101	1	G-551023 is your verification code.
+otp	SEEDSHOP	1	Your one-time password is 902211
+transaction	SEEDBANK	1	برداشت از حساب 0101: 1,250,000 ریال\nمانده: 8,400,000 ریال\n1405/02/10 12:30
+transaction	SEEDBANKB	1	واریز به حساب 2202: 5,000,000 ریال مانده 12,750,000
+transaction	SEEDBANKC	1	خرید با کارت 6037: 380,000 ریال موجودی 2,100,000 ریال
+transaction	SEEDPAY	1	پرداخت شما به مبلغ 450,000 تومان با موفقیت انجام شد
+transaction	SEEDBANK	1	Your account was debited $42.10 at GROCERY MART. Balance $1,204.33
+transaction	SEEDCARD	1	Payment of $120.00 received. Thank you.
+transaction	SEEDBANKB	1	A transfer of EUR 250.00 was credited to your account.
+account	SEEDTEL	1	مشترک گرامی صورتحساب این ماه شما 1,534,000 ریال است. مهلت پرداخت تا 15 آذر
+account	SEEDTEL	1	بسته اینترنت 30 روزه شما فعال شد و تا تاریخ 1405/10/01 اعتبار دارد
+account	+98200099003	1	اعتبار حساب شما رو به پایان است. برای جلوگیری از قطع سرویس حساب خود را شارژ کنید
+account	SEEDINS	1	بیمه‌نامه شما صادر شد. شماره بیمه‌نامه 12345
+account	SEEDCLINIC	1	نوبت شما برای دکتر در تاریخ 12 دی ساعت 10 ثبت شد
+account	SEEDGOV	1	درخواست شما با کد رهگیری 99887766 ثبت شد
+account	SEEDSHOP	1	سفارش شما ثبت شد و در حال آماده‌سازی است
+account	SEEDTEL	1	Your bill of $54.20 is due on May 3.
+account	SEEDGYM	1	Your membership renews on June 1. Manage it in the app.
+account	SEEDAIR	1	Your flight AB123 is confirmed. Check-in opens 24h before departure.
+account	SEEDBANK	1	New sign-in to your account from a new device. If this wasn't you, contact us.
+delivery	SEEDPOST	1	مرسوله شما با کد رهگیری 1234567890 تحویل پست شد
+delivery	SEEDCOURIER	1	سفارش شما توسط پیک ارسال شد و تا ساعت ۱۸ تحویل داده می‌شود
+delivery	SEEDPOST	1	بسته شما تحویل داده شد
+delivery	SEEDSHIP	1	Your package is out for delivery today.
+delivery	SEEDSHIP	1	Delivered: your parcel was left at the front door.
+notice	SEEDGOV	1	هموطن گرامی، به دلیل بارش برف، تردد در محور کرج-چالوس ممنوع است
+notice	SEEDPOLICE	1	هشدار: هرگز رمز کارت خود را برای کسی پیامک نکنید. پلیس فتا
+notice	SEEDPOWER	1	قطعی برق منطقه شما فردا از ساعت ۱۰ تا ۱۲ خواهد بود
+notice	SEEDNET	1	به دلیل به‌روزرسانی، سرویس اینترنت امشب از ساعت ۲ تا ۴ در دسترس نیست
+notice	SEEDCITY	1	Water service will be interrupted on Elm St. tomorrow 9am-1pm.
+notice	SEEDGOV	1	Weather alert: heavy rain expected tonight. Avoid low-lying roads.
+marketing	+989990099001	1	🔥فقط امروز ۵۰٪ تخفیف روی همه محصولات🔥 خرید آنلاین: shop.ir لغو11
+marketing	+98900099002	1	جشنواره بزرگ پاییزه 🎁 با هر خرید شانس برنده شدن یک خودرو! لغو11
+marketing	+98500099003	1	واحد ۸۰ متری نوساز با اقساط ۳ ساله، تحویل فوری. مشاوره رایگان 0912 لغو11
+marketing	+98100099004	1	کد تخفیف ویژه شما: OFF30 تا پایان هفته ۳۰٪ تخفیف 🛍️ لغو۱۱
+marketing	SEEDTEL	1	با پرداخت قبض از اپلیکیشن، در قرعه‌کشی گوشی شرکت کنید 🎁
+marketing	SEEDTEL	1	۵ گیگ اینترنت هدیه با خرید بسته‌های بلندمدت! همین حالا فعال کن
+marketing	+989980099005	1	ثبت نام دوره آموزش آنلاین با ۴۰٪ تخفیف فقط برای ۲۰ نفر اول ✅ لغو11
+marketing	SEEDPAY	1	وام فوری تا ۱۰۰ میلیون بدون ضامن! درخواست در اپ 👇 لغو11
+marketing	+98300099006	1	سفر به استانبول ۴ شب فقط ۱۵ میلیون ✈️ رزرو: 021 لغو11
+marketing	SEEDSHOP	1	Flash sale! 40% off everything this weekend only 🛍️ shop.example.com
+marketing	SEEDSHOP	1	Use code SAVE20 for 20% off your next order. Ends Sunday!
+marketing	+15550100201	1	Congrats! You've been selected for an exclusive offer. Reply YES to claim
+marketing	SEEDGYM	1	Bring a friend this month and both get a free month 💪
+marketing	SEEDTEL	1	Upgrade to unlimited data for just $10 more. Text UPGRADE to switch.
+marketing	SEEDFOOD	1	Hungry? 🍕 2-for-1 pizzas tonight. Order now: food.example.com
+delivery	+98100099010	1	پیک رسید. لطفا بسته را از سفیر تحویل بگیرید. پلاک ۱۲ب۳۴۵ تلفن 0912 لغو۱۱
+delivery	+98100099011	1	سفیر پیک در مسیر مبدا است و تا ۱۰ دقیقه دیگر می‌رسد
+delivery	SEEDCOURIER	1	راننده شما رسید. خودرو سفید پلاک ۱۱ج۲۲۲
+delivery	+98300099012	1	مرسوله پستی شما به شماره 2233445566 در اداره پست آماده تحویل است لغو11
+delivery	SEEDSHIP	1	Your courier has arrived. Please collect your order at the gate.
+delivery	SEEDSHIP	1	Your driver is 5 minutes away.
+notice	+989440099013	1	مشترک عزیز به دلیل قطعی برق منطقه‌ای ممکن است سرویس اینترنت شما با اختلال مواجه شود. از شکیبایی شما سپاسگزاریم
+notice	+98200099014	1	اختلال در سرویس پرداخت برطرف شد. از صبوری شما متشکریم
+notice	SEEDBANK	1	به اطلاع می‌رساند به دلیل ارتقای سامانه، خدمات بانکداری اینترنتی جمعه از ساعت ۲ تا ۶ در دسترس نخواهد بود
+notice	+989990099015	1	اطلاعیه مهم: لینک ارسال شده در پیامک قبلی جعلی و فیشینگ است. روی آن کلیک نکنید
+notice	SEEDPOLICE	1	هموطن گرامی مراقب پیامک‌های جعلی ابلاغیه و یارانه باشید. هرگز برنامه ناشناس نصب نکنید
+notice	SEEDGOV	1	زمان ثبت‌نام آزمون سراسری تا ۲۰ بهمن تمدید شد
+notice	SEEDCITY	1	هموطن گرامی، طرح ترافیک از شنبه در ساعات ۶ تا ۱۸ اجرا می‌شود
+notice	SEEDNET	1	Service alert: some customers may see slow internet tonight due to maintenance.
+notice	SEEDBANK	1	Warning: we will never ask for your PIN by text. Do not click unknown links.
+account	SEEDCALL	1	09120000000 با شما تماس گرفته است
+account	SEEDCALL	1	شما یک تماس از دست رفته از 0912 دارید
+account	SEEDCALL	1	You have a missed call from +15550100300 at 14:05.
+account	SEEDTEL	1	اعتبار بسته ۳۰ روزه اینترنت شما کمتر از ۲۴ ساعت آینده به اتمام می‌رسد
+account	SEEDTEL	1	۸۰ درصد حجم بسته اینترنت شما مصرف شده است
+account	SEEDCLUB	1	باشگاه مشتریان: واریز ۲۰ امتیاز بابت خرید شما. موجودی امتیاز: ۱۲۰
+account	SEEDPAY	1	بدهی شما ۲,۴۰۰,۰۰۰ تومان است. لطفا تا تاریخ ۵ دی تسویه کنید
+account	SEEDPAY	1	کاربر عزیز سررسید قسط شما فردا است. برای جلوگیری از جریمه دیرکرد پرداخت کنید
+account	SEEDTEL	1	Your data plan expires in 2 days. Your balance is $3.10.
+account	SEEDCLOUD	1	از ابتدای ماه آینده تعرفه سرویس ابری تغییر می‌کند. جزئیات در پنل کاربری
+marketing	SEEDTEL	1	قبض‌هاتو با اپلیکیشن پرداخت کن و شانس بردن خودرو داشته باش 🚗
+marketing	+98900099016	1	بزرگترین حراج سال! تا ۷۰٪ تخفیف فقط تا جمعه 💥 لغو11
+marketing	+98500099017	1	اقساطی بخر! ۲۰ میلیون اعتبار خرید بدون ضامن با کد PAY20 لغو11
+marketing	SEEDSHOP	1	۵۰۰ هزار تومان اعتبار هدیه برای خرید بعدی شما تا پایان ماه
+marketing	+989990099018	1	سرمایه‌گذاری با سود روزشمار ۳۵٪ سالانه 📈 همین حالا فعال کن لغو11
+marketing	+98100099019	1	تور کیش ۳ شب هتل ۵ ستاره با پرواز فقط ۹ میلیون ✈️ لغو11

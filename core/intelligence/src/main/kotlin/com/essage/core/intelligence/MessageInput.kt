@@ -61,6 +61,8 @@ enum class SenderKind {
  * @param isIncoming false for messages the user sent.
  * @param timestampMillis when it was sent/received; used only for ordering and recency.
  * @param spamRules false skips the scam scoring (the sender is on the user's "not spam" list).
+ * @param history what the caller knows about the sender's past in the thread, for [AdsFilter];
+ *  null when it doesn't know.
  */
 data class MessageInput(
     val body: String,
@@ -69,6 +71,7 @@ data class MessageInput(
     val isIncoming: Boolean = true,
     val timestampMillis: Long = 0L,
     val spamRules: Boolean = true,
+    val history: SenderHistory? = null,
 ) {
     val senderKind: SenderKind = SenderKind.of(sender, body)
     val senderIsAlphanumeric: Boolean get() = senderKind == SenderKind.Alphanumeric
