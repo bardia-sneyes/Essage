@@ -10,6 +10,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.app.R
+import com.essage.app.inbox.InboxClassifier
+import com.essage.app.inbox.learnFromThread
 import com.essage.app.util.Addresses
 import com.essage.app.util.AppText
 import com.essage.app.util.TimeFormat
@@ -23,6 +25,7 @@ import com.essage.core.data.ScheduleLogic
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.data.ScheduledMessages
 import com.essage.core.data.SpamLists
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.Extraction
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
@@ -741,6 +744,7 @@ class ConversationViewModel(
         val wasSpam = isSpam.value == true
         launchWrite(AppText.get(if (wasSpam) R.string.conv_not_spam else R.string.conv_report_spam)) {
             if (wasSpam) spam.markNotSpam(address) else spam.reportSpam(address)
+            spam.learnFromThread(repository, threadId, address, hide = !wasSpam)
             _notice.value = AppText.get(if (wasSpam) R.string.conv_marked_not_spam else R.string.conv_reported_spam, address)
         }
     }
@@ -979,7 +983,17 @@ class ConversationViewModel(
 
         companion object {
             fun of(messages: List<Message>, header: ConversationHeader, filter: SpamFilter): HiddenSplit {
-                if (!filter.options.hideEachMessage || filter.words.isEmpty()) return HiddenSplit(messages, messages)
+                if (!filter.hidesAnything) return HiddenSplit(messages, messages)
+                // The ad filter never hides texts in a thread the user has written in, nor (Balanced) a service's.
+                val history = if (filter.options.ads == AdsFilter.Off) {
+                    null
+                } else {
+                    InboxClassifier.history(
+                        filter,
+                        InboxClassifier.sampleOf(messages.sortedByDescending { it.dateMillis }),
+                        header.recipients.firstOrNull()?.address,
+                    )
+                }
                 val visible = messages.filterNot { m ->
                     m.direction == Direction.Incoming && m.body.isNotBlank() && filter.hides(
                         MessageInput(
@@ -987,6 +1001,7 @@ class ConversationViewModel(
                             sender = m.address,
                             senderIsContact = header.recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
                             timestampMillis = m.dateMillis,
+                            history = history,
                         ),
                     )
                 }

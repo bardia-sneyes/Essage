@@ -640,7 +640,7 @@ private fun SwitchCardRow(
 /** A card row whose choices sit under it as pills, like the theme picker. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoiceCardRow(
+internal fun <T> ChoiceCardRow(
     title: String,
     detail: String,
     glyph: GlyphType,

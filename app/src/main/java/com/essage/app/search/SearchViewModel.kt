@@ -4,14 +4,17 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.app.conversation.ConversationEntries
+import com.essage.app.inbox.InboxClassifier
 import com.essage.app.util.Addresses
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.SpamLists
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessagesRepository
+import com.essage.core.telephony.ThreadSample
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -50,7 +54,13 @@ data class SearchUiState(
     val hitCount: Int get() = groups.sumOf { it.hits.size }
 }
 
-private data class BodyResults(val query: String, val groups: List<SearchGroup>?, val searching: Boolean)
+private data class BodyResults(
+    val query: String,
+    val groups: List<SearchGroup>?,
+    val searching: Boolean,
+    /** A look into the hit threads, for the ad filter's sender history; empty when it isn't on. */
+    val samples: Map<Long, ThreadSample> = emptyMap(),
+)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class SearchViewModel(
@@ -101,7 +111,8 @@ class SearchViewModel(
                 Log.e(TAG, "Search failed", e)
                 emptyList()
             }
-            emit(BodyResults(q, SearchText.group(hits), searching = false))
+            val groups = SearchText.group(hits)
+            emit(BodyResults(q, groups, searching = false, samples = samplesFor(groups)))
         }
         .runningFold(BodyResults("", emptyList(), searching = false)) { previous, next ->
             if (next.groups == null) previous.copy(searching = true) else next
@@ -124,7 +135,7 @@ class SearchViewModel(
             people = matchedPeople,
             groups = groups.map { g -> names[g.threadId]?.let { g.copy(title = it) } ?: g },
             resultsFor = results.query,
-            hiddenHits = hiddenHits(groups, all, spamFilter),
+            hiddenHits = hiddenHits(groups, all, spamFilter, results.samples),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUiState())
 
@@ -133,12 +144,22 @@ class SearchViewModel(
     }
 
     /** The hits whose text "Hide each message" hides (incoming texts with a filtered word). */
-    private fun hiddenHits(groups: List<SearchGroup>, all: List<Conversation>, filter: SpamFilter): Set<String> {
-        if (!filter.options.hideEachMessage || filter.words.isEmpty()) return emptySet()
+    private fun hiddenHits(
+        groups: List<SearchGroup>,
+        all: List<Conversation>,
+        filter: SpamFilter,
+        samples: Map<Long, ThreadSample>,
+    ): Set<String> {
+        if (!filter.hidesAnything) return emptySet()
         val byThread = all.associateBy { it.threadId }
         val hidden = HashSet<String>()
         groups.forEach { group ->
             val recipients = byThread[group.threadId]?.recipients.orEmpty()
+            val history = if (filter.options.ads == AdsFilter.Off) {
+                null
+            } else {
+                InboxClassifier.history(filter, samples[group.threadId], recipients.firstOrNull()?.address)
+            }
             group.hits.forEach { hit ->
                 val m = hit.message
                 if (m.direction == Direction.Incoming && m.body.isNotBlank() && filter.hides(
@@ -147,6 +168,7 @@ class SearchViewModel(
                             sender = m.address,
                             senderIsContact = recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
                             timestampMillis = m.dateMillis,
+                            history = history,
                         ),
                     )
                 ) {
@@ -157,7 +179,28 @@ class SearchViewModel(
         return hidden
     }
 
+    /** Whether the user wrote in each hit thread, and its recent texts: only read while the ad filter is on. */
+    private suspend fun samplesFor(groups: List<SearchGroup>): Map<Long, ThreadSample> {
+        val ads = try {
+            spam?.changes()?.first()?.filter?.options?.ads
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            null
+        }
+        if (ads == null || ads == AdsFilter.Off || groups.isEmpty()) return emptyMap()
+        return try {
+            repository.threadSamples(groups.map { it.threadId }.distinct().take(MAX_SAMPLED_THREADS), InboxClassifier.RECENT)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not read the hit threads", e)
+            emptyMap()
+        }
+    }
+
     companion object {
+        /** Hit threads read for the ad filter's sender history; hits past them are judged by their text. */
+        private const val MAX_SAMPLED_THREADS = 40
+
         /** One letter would match most of the message store; names still match from one. */
         const val MIN_BODY_QUERY = 2
         private const val DEBOUNCE_MILLIS = 250L

@@ -28,8 +28,10 @@ import com.essage.app.receiver.IncomingMessageHandler
 import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
 import com.essage.core.data.EssageData
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageIntelligence
+import com.essage.core.intelligence.PurposeModel
 import com.essage.core.intelligence.RuleCategorizer
 import com.essage.core.intelligence.SpamAwareCategorizer
 import com.essage.core.intelligence.SpamFilter
@@ -45,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Process-wide singletons, wired by hand. */
 @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -159,9 +162,13 @@ class EssageApp : Application() {
                 CodeCleanup.run(this@EssageApp)
             }
         }
-        // "Hide each message" and "Check saved contacts" apply at once.
+        // "Hide each message", "Check saved contacts" and the ad filter apply at once. With the ad
+        // filter on, its model is read off the main thread now rather than by the first text judged.
         appScope.launch {
-            settings.settings.map { it.spamOptions }.distinctUntilChanged().collectGuarded("Spam options") { data.spam.setOptions(it) }
+            settings.settings.map { it.spamOptions }.distinctUntilChanged().collectGuarded("Spam options") {
+                data.spam.setOptions(it)
+                if (it.ads != AdsFilter.Off) withContext(Dispatchers.IO) { PurposeModel.bundled }
+            }
         }
         // A new "Delete spam" age applies at once (the sweep also runs each time Essage opens).
         appScope.launch {

@@ -1,5 +1,6 @@
 package com.essage.app.inbox
 
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SenderPattern
@@ -430,5 +431,38 @@ class InboxClassifierTest {
         val r = withLists(conversation("+15550100", gift, name = "Sam"), both)
         assertTrue(r.hidden)
         assertEquals(MessageCategory.Personal, r.category)
+    }
+
+    // ------------------------------------------------------------------ ad filter
+
+    // Made up, in the shape of a bulk-sent Persian ad.
+    private val ad = "🔥فقط امروز ۷۰٪ تخفیف روی همه کالاها🔥 حراج بزرگ پایان فصل، خرید اقساطی بدون ضامن با کد PAY70 👇 shop.ir/off لغو11"
+
+    @Test
+    fun theAdFilterHidesAStrangersAdButNotWhereTheUserWrote() {
+        val off = SpamFilter()
+        val all = SpamFilter(options = SpamOptions(ads = AdsFilter.All))
+        val sample = ThreadSample(incoming = listOf(ad), hasOutgoing = false)
+        assertFalse(withLists(conversation("+989990012345", ad), off, sample).hidden)
+        val hidden = withLists(conversation("+989990012345", ad), all, sample)
+        assertTrue(hidden.hidden)
+        // Nothing but ads from this sender: the thread goes to Spam, like "Hide each message".
+        assertEquals(MessageCategory.Spam, hidden.category)
+
+        // A thread the user has written in is a conversation: nothing in it is hidden as an ad.
+        assertFalse(withLists(conversation("+989990012345", ad), all, sample.copy(hasOutgoing = true)).hidden)
+        // Nor is a saved contact's text.
+        assertFalse(withLists(conversation("+989990012345", ad, name = "Sam"), all, sample).hidden)
+    }
+
+    @Test
+    fun balancedKeepsAdsFromAServiceTheUserUses() {
+        val balanced = SpamFilter(options = SpamOptions(ads = AdsFilter.Balanced))
+        val all = SpamFilter(options = SpamOptions(ads = AdsFilter.All))
+        val stranger = ThreadSample(incoming = listOf(ad), hasOutgoing = false)
+        val service = ThreadSample(incoming = listOf(ad, "کد تایید شما 482913 است"), hasOutgoing = false)
+        assertTrue(withLists(conversation("+989990012345", ad), balanced, stranger).hidden)
+        assertFalse(withLists(conversation("+989990012345", ad), balanced, service).hidden)
+        assertTrue(withLists(conversation("+989990012345", ad), all, service).hidden)
     }
 }

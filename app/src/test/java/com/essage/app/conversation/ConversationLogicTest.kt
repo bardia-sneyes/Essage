@@ -1,6 +1,7 @@
 package com.essage.app.conversation
 
 import com.essage.app.util.TimeFormat
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.intelligence.SpamOptions
 import com.essage.core.telephony.Direction
@@ -63,6 +64,23 @@ class ConversationLogicTest {
         assertEquals(0, ConversationViewModel.HiddenSplit.of(list, oneToOne, on).hiddenCount)
         val contacts = on.withOptions(SpamOptions(hideEachMessage = true, checkContacts = true))
         assertEquals(2, ConversationViewModel.HiddenSplit.of(list, oneToOne, contacts).hiddenCount)
+    }
+
+    @Test
+    fun theAdFilterHidesAdsOnlyInThreadsTheUserNeverWroteIn() {
+        val stranger = oneToOne.copy(recipients = listOf(Recipient("+15550100", null, null)))
+        val ad = "🔥فقط امروز ۷۰٪ تخفیف روی همه کالاها🔥 حراج بزرگ پایان فصل، خرید اقساطی بدون ضامن با کد PAY70 👇 shop.ir/off لغو11"
+        val list = listOf(
+            message(Direction.Incoming, ad, 1),
+            message(Direction.Incoming, "see you at 8", 2),
+        )
+        val all = SpamFilter(options = SpamOptions(ads = AdsFilter.All))
+        assertEquals(listOf(2L), ConversationViewModel.HiddenSplit.of(list, stranger, all).visible.map { it.id })
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(list, stranger, SpamFilter()).hiddenCount)
+
+        val answered = list + message(Direction.Outgoing, "thanks", 3)
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(answered, stranger, all).hiddenCount)
+        assertEquals(0, ConversationViewModel.HiddenSplit.of(list, oneToOne, all).hiddenCount)
     }
 
     @Test

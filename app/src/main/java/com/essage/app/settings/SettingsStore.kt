@@ -3,6 +3,7 @@ package com.essage.app.settings
 import android.content.Context
 import androidx.core.content.edit
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,6 +118,8 @@ data class AppSettings(
     val spamHideEachMessage: Boolean = false,
     /** Saved contacts go through the spam checks too (off: only the spam numbers list applies to them). */
     val spamCheckContacts: Boolean = false,
+    /** Which ads the on-device model hides, message by message (Settings > Spam filters). */
+    val spamAds: AdsFilter = AdsFilter.Off,
     /** Ask for the fingerprint, face or screen lock to open Essage. */
     val appLock: Boolean = false,
     val lockAfter: LockAfter = LockAfter.OneMinute,
@@ -126,7 +129,7 @@ data class AppSettings(
     val oldMessagesAutoDelete: OldMessagesAutoDelete = OldMessagesAutoDelete.Off,
 ) {
     /** How the spam lists are applied, for core:data's [com.essage.core.data.SpamLists]. */
-    val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts)
+    val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts, ads = spamAds)
 }
 
 /** SharedPreferences-backed settings, observable as one [StateFlow]. */
@@ -184,6 +187,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_NOTIFY_SPAM, next.notifySpam)
             putBoolean(KEY_SPAM_HIDE_EACH, next.spamHideEachMessage)
             putBoolean(KEY_SPAM_CHECK_CONTACTS, next.spamCheckContacts)
+            putString(KEY_SPAM_ADS, next.spamAds.name)
             putBoolean(KEY_APP_LOCK, next.appLock)
             putString(KEY_LOCK_AFTER, next.lockAfter.name)
             putString(KEY_NOTIFICATION_PREVIEW, next.notificationPreview.name)
@@ -218,6 +222,7 @@ class SettingsStore(context: Context) {
             notifySpam = prefs.getBoolean(KEY_NOTIFY_SPAM, defaults.notifySpam),
             spamHideEachMessage = prefs.getBoolean(KEY_SPAM_HIDE_EACH, defaults.spamHideEachMessage),
             spamCheckContacts = prefs.getBoolean(KEY_SPAM_CHECK_CONTACTS, defaults.spamCheckContacts),
+            spamAds = enumOf(KEY_SPAM_ADS, defaults.spamAds),
             appLock = prefs.getBoolean(KEY_APP_LOCK, defaults.appLock),
             lockAfter = enumOf(KEY_LOCK_AFTER, defaults.lockAfter),
             notificationPreview = enumOf(KEY_NOTIFICATION_PREVIEW, defaults.notificationPreview),
@@ -254,6 +259,7 @@ class SettingsStore(context: Context) {
         private const val KEY_NOTIFY_SPAM = "notify_spam"
         private const val KEY_SPAM_HIDE_EACH = "spam_hide_each_message"
         private const val KEY_SPAM_CHECK_CONTACTS = "spam_check_contacts"
+        private const val KEY_SPAM_ADS = "spam_ads"
         private const val KEY_APP_LOCK = "app_lock"
         private const val KEY_LOCK_AFTER = "lock_after"
         private const val KEY_NOTIFICATION_PREVIEW = "notification_preview"

@@ -150,16 +150,25 @@ class InboxViewModel(
         unarchiving.update { ids -> ids.filterTo(HashSet()) { it in archivedIds } }
     }
 
-    /** "Report spam": the sender goes on the spam numbers list; the inbox re-sorts on its own. */
+    /**
+     * "Report spam": the sender goes on the spam numbers list, and the ad filter learns the thread's
+     * texts as ones to hide; the inbox re-sorts on its own.
+     */
     fun reportSpam(item: InboxItem) {
         val address = item.addresses.singleOrNull() ?: return
-        write("Report spam") { spam.reportSpam(address) }
+        write("Report spam") {
+            spam.reportSpam(address)
+            spam.learnFromThread(repository, item.threadId, address, hide = true)
+        }
     }
 
-    /** "Not spam": the sender goes on the allow list and off the spam numbers list. */
+    /** "Not spam": the sender goes on the allow list and off the spam numbers list; the ad filter learns to keep its texts. */
     fun markNotSpam(item: InboxItem) {
         val address = item.addresses.singleOrNull() ?: return
-        write("Not spam") { spam.markNotSpam(address) }
+        write("Not spam") {
+            spam.markNotSpam(address)
+            spam.learnFromThread(repository, item.threadId, address, hide = false)
+        }
     }
 
     fun setFilter(value: InboxFilter) {

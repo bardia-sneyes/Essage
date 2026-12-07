@@ -54,6 +54,7 @@ import com.essage.core.designsystem.component.SwipeActionsBox
 import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.SenderPattern
 import com.essage.core.intelligence.label
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,9 @@ internal class SpamFilterActions(
     val onNotifySpamChange: (Boolean) -> Unit = {},
     val onHideEachChange: (Boolean) -> Unit = {},
     val onCheckContactsChange: (Boolean) -> Unit = {},
+    val onAdsChange: (AdsFilter) -> Unit = {},
+    /** Drops everything the ad filter learned from the user's reports. */
+    val onForgetLearned: () -> Unit = {},
     /** Each add calls its `onAdded` only once the entry is on the list, so the field is cleared only then. */
     val onAddWord: (String, onAdded: () -> Unit) -> Unit = { _, _ -> },
     val onRemoveWord: (SpamWord) -> Unit = {},
@@ -121,12 +125,20 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
         notifySpam = settings.notifySpam,
         hideEachMessage = settings.spamHideEachMessage,
         checkContacts = settings.spamCheckContacts,
+        ads = settings.spamAds,
         snackbar = snackbar,
         onBack = onBack,
         actions = SpamFilterActions(
             onNotifySpamChange = { on -> app.settings.update { it.copy(notifySpam = on) } },
             onHideEachChange = { on -> app.settings.update { it.copy(spamHideEachMessage = on) } },
             onCheckContactsChange = { on -> app.settings.update { it.copy(spamCheckContacts = on) } },
+            onAdsChange = { ads -> app.settings.update { it.copy(spamAds = ads) } },
+            onForgetLearned = {
+                run(resources.getString(R.string.set_ads_couldnt_forget)) {
+                    lists.forgetLearned()
+                    snackbar.show(resources.getString(R.string.set_ads_forgot))
+                }
+            },
             onAddWord = { word, onAdded -> add(resources.getString(R.string.set_spam_couldnt_add_word, word), onAdded) { lists.addWord(word) } },
             onRemoveWord = { word ->
                 run(resources.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
@@ -174,6 +186,7 @@ internal fun SpamFiltersContent(
     notifySpam: Boolean,
     hideEachMessage: Boolean = false,
     checkContacts: Boolean = false,
+    ads: AdsFilter = AdsFilter.Off,
     snackbar: EssageSnackbarHostState,
     onBack: () -> Unit,
     actions: SpamFilterActions,
@@ -229,6 +242,39 @@ internal fun SpamFiltersContent(
             }
         }
 
+        item(key = "ads") {
+            Section(stagger, "ads", 2) {
+                GroupCard {
+                    ChoiceCardRow(
+                        title = stringResource(R.string.set_ads_title),
+                        detail = stringResource(R.string.set_ads_detail),
+                        glyph = GlyphType.Sparkle,
+                        hue = 0.55f,
+                        options = listOf(
+                            AdsFilter.Off to stringResource(R.string.set_ads_off),
+                            AdsFilter.Balanced to stringResource(R.string.set_ads_balanced),
+                            AdsFilter.All to stringResource(R.string.set_ads_all),
+                        ),
+                        selected = ads,
+                        onSelect = actions.onAdsChange,
+                    )
+                    val learned = state?.learned ?: 0
+                    if (learned > 0) {
+                        CardRow(
+                            title = pluralStringResource(R.plurals.set_ads_learned, learned, learned),
+                            leading = { IconTile(GlyphType.Undo) },
+                            trailing = { Tag(text = stringResource(R.string.set_ads_forget), onClick = actions.onForgetLearned, selectable = false) },
+                            divider = true,
+                        )
+                    }
+                }
+                Muted(
+                    stringResource(R.string.set_ads_explainer),
+                    Modifier.padding(start = spacing.xs, end = spacing.xs, top = spacing.s),
+                )
+            }
+        }
+
         if (state == null) {
             item(key = "loading") { SkeletonRows(count = 4) }
             return@LargeTitleScaffold
@@ -236,7 +282,7 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- words
         item(key = "words") {
-            Section(stagger, "words", 2, stringResource(R.string.set_spam_words), count(state.words.size)) {
+            Section(stagger, "words", 3, stringResource(R.string.set_spam_words), count(state.words.size)) {
                 AddRow(
                     value = word,
                     onValueChange = { word = it },
@@ -280,7 +326,7 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- senders
         item(key = "senders") {
-            Section(stagger, "senders", 3, stringResource(R.string.set_spam_senders), count(state.senders.size)) {
+            Section(stagger, "senders", 4, stringResource(R.string.set_spam_senders), count(state.senders.size)) {
                 AddRow(
                     value = sender,
                     onValueChange = { sender = it },
@@ -309,7 +355,7 @@ internal fun SpamFiltersContent(
 
         // ---------------------------------------------------------------- allow list
         item(key = "allowed") {
-            Section(stagger, "allowed", 4, stringResource(R.string.set_spam_never), count(state.allowed.size)) {
+            Section(stagger, "allowed", 5, stringResource(R.string.set_spam_never), count(state.allowed.size)) {
                 AddRow(
                     value = allowed,
                     onValueChange = { allowed = it },

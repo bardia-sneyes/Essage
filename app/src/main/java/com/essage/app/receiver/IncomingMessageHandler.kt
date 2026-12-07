@@ -1,6 +1,7 @@
 package com.essage.app.receiver
 
 import kotlinx.coroutines.launch
+import com.essage.app.inbox.InboxClassifier
 import com.essage.app.widget.EssageWidget
 import android.app.KeyguardManager
 import android.os.PowerManager
@@ -13,6 +14,7 @@ import com.essage.app.notifications.PendingMmsDownloads
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.otp.PopupLog
 import com.essage.app.util.copySensitive
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
@@ -66,7 +68,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
             Log.w(TAG, "Contact lookup failed", e)
             Recipient(sms.address, displayName = null, photoUri = null)
         }
-        if (hides(sms.body, sms.address, sms.dateMillis, sender)) {
+        if (hides(sms.body, sms.address, sms.dateMillis, sender, sms.threadId)) {
             markRead(sms.messageId, sms.isMms)
             return
         }
@@ -162,7 +164,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
             Log.w(TAG, "Contact lookup failed", e)
             Recipient(mms.address, displayName = null, photoUri = null)
         }
-        if (hides(mms.subject.orEmpty(), mms.address, mms.dateMillis, sender)) {
+        if (hides(mms.subject.orEmpty(), mms.address, mms.dateMillis, sender, mms.threadId)) {
             markRead(mms.messageId, isMms = true)
             return
         }
@@ -223,10 +225,27 @@ class IncomingMessageHandler(private val app: EssageApp) {
         timestampMillis = dateMillis,
     )
 
-    /** "Hide each message" is on and [body] has a filtered word or phrase. */
-    private fun hides(body: String, address: String, dateMillis: Long, sender: Recipient): Boolean = try {
-        body.isNotBlank() && app.data.spam.filter().hides(input(body, address, dateMillis, sender))
+    /**
+     * [body] is hidden on its own: "Hide each message" is on and it has a filtered word or phrase,
+     * or the ad filter takes it for an ad. The ad filter first looks into the thread: it never hides
+     * a text where the user has written, and (Balanced) not one from a service the user uses.
+     */
+    private suspend fun hides(body: String, address: String, dateMillis: Long, sender: Recipient, threadId: Long): Boolean = try {
+        val filter = app.data.spam.filter()
+        if (body.isBlank() || !filter.hidesAnything) {
+            false
+        } else {
+            val history = if (filter.options.ads == AdsFilter.Off || sender.displayName != null) {
+                null
+            } else {
+                // If the thread can't be read, nothing is hidden (see the catch below).
+                val sample = app.telephony.repository.threadSample(threadId, InboxClassifier.RECENT)
+                InboxClassifier.history(filter, sample, address)
+            }
+            filter.hides(input(body, address, dateMillis, sender).copy(history = history))
+        }
     } catch (e: Exception) {
+        if (e is CancellationException) throw e
         Log.w(TAG, "Spam check failed", e)
         false
     }

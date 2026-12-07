@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_ads_title">Hide ads</string>
+    <string name="set_ads_detail">A small model on your phone reads what each text is for. Hidden ads arrive silently, already read, and stay in their conversation behind “hidden”.</string>
+    <string name="set_ads_off">Off</string>
+    <string name="set_ads_balanced">From strangers</string>
+    <string name="set_ads_all">All ads</string>
+    <string name="set_ads_explainer">Never hidden: saved contacts, conversations you’ve written in, codes, and texts about your own bill or balance. “From strangers” keeps ads from services that also send you codes, payments or bills. Reporting a conversation as spam, or marking it not spam, teaches the filter.</string>
+    <plurals name="set_ads_learned">
+        <item quantity="one">Learned from %d text you judged</item>
+        <item quantity="other">Learned from %d texts you judged</item>
+    </plurals>
+    <string name="set_ads_forget">Forget</string>
+    <string name="set_ads_forgot">The ad filter forgot what you taught it</string>
+    <string name="set_ads_couldnt_forget">Couldn’t forget what the ad filter learned</string>
+</resources>

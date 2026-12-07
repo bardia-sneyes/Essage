@@ -2,8 +2,10 @@ package com.essage.app.inbox
 
 import androidx.annotation.StringRes
 import com.essage.app.R
+import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SenderHistory
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpMatch
 import com.essage.app.util.Addresses
@@ -111,12 +113,15 @@ object InboxClassifier {
         val listed = !conversation.isGroup && spam.allowedEntry(sender) == null && spam.listedEntry(sender) != null
         val code = if (listed) null else detect(conversation.snippet, sender)?.takeIf { it.confidence >= threshold }?.code
         val isContact = isContact(conversation)
+        // Who the sender is to the user, for the ad filter: worked out once, and only when it can hide.
+        val history by lazy { history(spam, recent, sender) }
 
         fun input(body: String) = MessageInput(
             body = body,
             sender = sender,
             senderIsContact = isContact,
             timestampMillis = conversation.dateMillis,
+            history = if (spam.options.ads == AdsFilter.Off) null else history,
         )
 
         if (listed) return Classification(null, MessageCategory.Spam)
@@ -189,19 +194,43 @@ object InboxClassifier {
      * spam list is hidden, anything else (the user's own texts, pictures) shows. Null when every
      * one of them is hidden.
      */
-    fun preview(conversation: Conversation, newestFirst: List<Message>, spam: SpamFilter): Preview? {
+    fun preview(conversation: Conversation, newestFirst: List<Message>, spam: SpamFilter, recent: ThreadSample? = null): Preview? {
+        val history = if (spam.options.ads == AdsFilter.Off) {
+            null
+        } else {
+            history(spam, recent ?: sampleOf(newestFirst), conversation.recipients.firstOrNull()?.address)
+        }
         fun hidden(m: Message) = m.direction == Direction.Incoming && m.body.isNotBlank() && spam.hides(
             MessageInput(
                 body = m.body,
                 sender = m.address,
                 senderIsContact = conversation.recipients.any { it.displayName != null && Addresses.same(it.address, m.address) },
                 timestampMillis = m.dateMillis,
+                history = history,
             ),
         )
         val shown = newestFirst.firstOrNull { !hidden(it) } ?: return null
         // An MMS without text shows as an attachment (the row's label for a blank snippet).
         return Preview(shown.body.ifBlank { shown.subject.orEmpty() }, shown.dateMillis)
     }
+
+    /**
+     * Who [sender] is to the user, for the ad filter: whether the user has written in the thread,
+     * and (for [AdsFilter.Balanced]) whether its recent texts show a service the user uses. Without
+     * a [recent] sample nothing is known, and the filter judges the text alone.
+     */
+    fun history(spam: SpamFilter, recent: ThreadSample?, sender: String?): SenderHistory =
+        spam.history(recent?.hasOutgoing ?: false, recent?.incoming.orEmpty(), sender)
+
+    /** A [ThreadSample] read off a thread's latest messages (newest first), for callers that have those. */
+    fun sampleOf(newestFirst: List<Message>): ThreadSample = ThreadSample(
+        incoming = newestFirst.asSequence()
+            .filter { it.direction == Direction.Incoming && it.body.isNotBlank() }
+            .take(RECENT)
+            .map { it.body }
+            .toList(),
+        hasOutgoing = newestFirst.any { it.direction != Direction.Incoming },
+    )
 
     /**
      * Whether [item] belongs under [filter]. "All" hides likely spam unless the user pinned it

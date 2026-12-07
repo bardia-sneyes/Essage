@@ -299,7 +299,7 @@ class InboxSource(
             Log.w(TAG, "Could not read the thread for its preview", e)
             return found
         }
-        return found.copy(preview = InboxClassifier.preview(conversation, recent, rules.spam))
+        return found.copy(preview = InboxClassifier.preview(conversation, recent, rules.spam, sample))
     }
 
     /** By the latest message alone; remembered until the full reading replaces it. */

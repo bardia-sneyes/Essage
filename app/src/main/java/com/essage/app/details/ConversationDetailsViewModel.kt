@@ -9,6 +9,7 @@ import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationHeader
 import com.essage.app.conversation.ConversationViewModel
 import com.essage.app.conversation.MuteDuration
+import com.essage.app.inbox.learnFromThread
 import com.essage.app.util.Addresses
 import com.essage.app.util.AppText
 import com.essage.app.util.Links
@@ -282,6 +283,7 @@ class ConversationDetailsViewModel(
             if (wasSpam) R.string.media_details_not_spam_failed else R.string.media_details_report_spam_failed,
         ) {
             if (wasSpam) spamLists.markNotSpam(address) else spamLists.reportSpam(address)
+            spamLists.learnFromThread(repository, threadId, address, hide = !wasSpam)
             _notice.value = AppText.get(if (wasSpam) R.string.media_details_marked_not_spam else R.string.media_details_reported_spam)
         }
     }

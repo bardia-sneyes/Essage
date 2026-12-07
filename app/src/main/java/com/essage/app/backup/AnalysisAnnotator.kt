@@ -10,13 +10,15 @@ import com.essage.core.intelligence.Categorizer
 import com.essage.core.intelligence.CategoryResult
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.PurposeModel
 import com.essage.core.intelligence.SpamDecision
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.otp.OtpDetector
 
 /**
  * The spam verdict the app would reach for one incoming message, and why. [reason] is one of
- * `blocked_sender`, `allow_list`, `user_spam_sender`, `user_spam_word`, `builtin_classifier`, `none`;
+ * `blocked_sender`, `allow_list`, `user_spam_sender`, `user_spam_word`, `ads_model` (the ad filter's
+ * model), `ads_learned` (the same, tipped by what the user taught it), `builtin_classifier`, `none`;
  * [details] are the categorizer's own machine-readable tags (`number-list:+98990*`, `word-list:win`, ...).
  */
 internal data class SpamAnalysis(val isSpam: Boolean, val reason: String, val details: List<String>) {
@@ -33,7 +35,11 @@ internal data class SpamAnalysis(val isSpam: Boolean, val reason: String, val de
                 SpamDecision.NotSpam -> SpamAnalysis(false, "allow_list", verdict.reasons)
                 SpamDecision.Spam -> SpamAnalysis(
                     true,
-                    if (first.startsWith("number-list:")) "user_spam_sender" else "user_spam_word",
+                    when {
+                        first.startsWith("number-list:") -> "user_spam_sender"
+                        first.startsWith("ads:") -> "ads_" + first.removePrefix("ads:")
+                        else -> "user_spam_word"
+                    },
                     verdict.reasons,
                 )
                 SpamDecision.Rules -> {
@@ -115,6 +121,14 @@ internal class AnalysisAnnotator(
         val otp = OtpDetector.detect(body, address, otpRules.ruleFor(address))
         fields["otpDetected"] = otp != null && otp.confidence >= OtpDetector.POPUP_THRESHOLD
         fields["otpConfidence"] = otp?.confidence
+
+        // What the on-device purpose model reads the text as, whatever the ad filter is set to.
+        PurposeModel.bundled?.guess(body, address)?.let { guess ->
+            fields["purpose"] = guess.purpose.name
+            fields["purposeConfidence"] = guess.probabilities[guess.purpose.ordinal]
+            fields["purposeMarketing"] = guess.marketing
+            fields["purposeCoverage"] = guess.coverage
+        }
 
         val blockedSender = isBlocked(address)
         val verdict = SpamAnalysis.of(spam, rules, input, blockedSender)

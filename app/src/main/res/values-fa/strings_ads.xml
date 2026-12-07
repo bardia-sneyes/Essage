@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_ads_title">پنهان کردن تبلیغ‌ها</string>
+    <string name="set_ads_detail">یک مدل کوچک روی خود گوشی تشخیص می‌دهد هر پیامک برای چیست. تبلیغ‌های پنهان‌شده بی‌صدا و خوانده‌شده می‌رسند و در گفتگوی خودشان پشت «پنهان» می‌مانند.</string>
+    <string name="set_ads_off">خاموش</string>
+    <string name="set_ads_balanced">از ناشناس‌ها</string>
+    <string name="set_ads_all">همه تبلیغ‌ها</string>
+    <string name="set_ads_explainer">هیچ‌وقت پنهان نمی‌شوند: مخاطبان ذخیره‌شده، گفتگوهایی که در آن‌ها پیام داده‌اید، کدها و پیامک‌های قبض یا موجودی خودتان. «از ناشناس‌ها» تبلیغ سرویس‌هایی را که برایتان کد، پرداخت یا قبض هم می‌فرستند نگه می‌دارد. گزارش یک گفتگو به‌عنوان هرزنامه، یا زدن «هرزنامه نیست»، به این فیلتر یاد می‌دهد.</string>
+    <plurals name="set_ads_learned">
+        <item quantity="one">از %d پیامکی که داوری کردید یاد گرفته</item>
+        <item quantity="other">از %d پیامکی که داوری کردید یاد گرفته</item>
+    </plurals>
+    <string name="set_ads_forget">فراموش کن</string>
+    <string name="set_ads_forgot">فیلتر تبلیغ‌ها آنچه یادش داده بودید را فراموش کرد</string>
+    <string name="set_ads_couldnt_forget">فراموش کردن آموخته‌های فیلتر تبلیغ‌ها ممکن نشد</string>
+</resources>
