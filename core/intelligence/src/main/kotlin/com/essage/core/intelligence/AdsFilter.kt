@@ -87,20 +87,19 @@ object AdsJudge {
         if (history?.replied == true) return null
         if (ads == AdsFilter.Balanced && history?.service == true) return null
         if (model == null && personal.isEmpty) return null
-        val otp = OtpDetector.detect(input.body, input.sender)
-        if (otp != null && otp.confidence >= OtpDetector.POPUP_THRESHOLD) return null
-        if (looksPersonalAccount(input.body)) return null
 
+        // The model first: it is cheap, and most texts stop here. The protections below only
+        // run for a text it would hide.
         val found = PurposeFeatures.of(input.body, input.sender)
         val known = found.count { model?.knows(it) == true || personal.knows(it) }
         if (known < MIN_KNOWN || known < MIN_COVERAGE * found.size) return null
         val base = margin(found, ads, model)
         val learned = personal.margin(found)
-        return when {
-            base > 0f && base + learned > 0f -> "ads:model"
-            base + learned > 0f -> "ads:learned"
-            else -> null
-        }
+        if (base + learned <= 0f) return null
+        val otp = OtpDetector.detect(input.body, input.sender)
+        if (otp != null && otp.confidence >= OtpDetector.POPUP_THRESHOLD) return null
+        if (looksPersonalAccount(input.body)) return null
+        return if (base > 0f) "ads:model" else "ads:learned"
     }
 
     /**

@@ -75,6 +75,7 @@ internal class DataDatabase(context: Context) :
         createSpamTables(db)
         createOtpRuleTable(db)
         createMessageTables(db)
+        createSpamFeedbackTable(db)
     }
 
     /**
@@ -96,6 +97,22 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 5 && !hasColumn(db, Prefs.TABLE, Prefs.NAME)) db.execSQL("ALTER TABLE ${Prefs.TABLE} ADD COLUMN ${Prefs.NAME} TEXT")
         if (oldVersion < 6) db.delete(SpamWords.TABLE, "${SpamWords.IS_DEFAULT} = 1", null)
         if (oldVersion < 7) rewriteNonAsciiKeys(db)
+        if (oldVersion < 8) createSpamFeedbackTable(db)
+    }
+
+    /** Version 8: texts the user judged ("Spam" / "Not spam"), which the ad filter learns from. */
+    private fun createSpamFeedbackTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${SpamFeedback.TABLE} (
+                ${SpamFeedback.ID} INTEGER PRIMARY KEY AUTOINCREMENT,
+                ${SpamFeedback.BODY} TEXT NOT NULL,
+                ${SpamFeedback.SENDER} TEXT,
+                ${SpamFeedback.HIDE} INTEGER NOT NULL,
+                ${SpamFeedback.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     /**
@@ -273,6 +290,15 @@ internal class DataDatabase(context: Context) :
         const val CREATED_AT = "created_at"
     }
 
+    object SpamFeedback {
+        const val TABLE = "spam_feedback"
+        const val ID = "_id"
+        const val BODY = "body"
+        const val SENDER = "sender"
+        const val HIDE = "hide"
+        const val CREATED_AT = "created_at"
+    }
+
     object OtpRules {
         const val TABLE = "otp_sender_rules"
         const val KEY = "sender_key"
@@ -308,7 +334,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 7
+        const val VERSION = 8
     }
 }
 

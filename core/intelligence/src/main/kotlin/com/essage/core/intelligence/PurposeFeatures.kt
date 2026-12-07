@@ -40,18 +40,27 @@ object PurposeFeatures {
         val found = HashSet<Int>()
         val text = clean(body)
         val padded = " $text "
-        val points = padded.codePoints().toArray()
-        val sb = StringBuilder(12)
-        for (n in 2..4) {
-            for (i in 0..points.size - n) {
-                sb.setLength(0)
-                sb.append("c:")
-                var blank = true
-                for (j in i until i + n) {
-                    sb.appendCodePoint(points[j])
-                    if (points[j] != ' '.code) blank = false
+        // Letter patterns of two to four characters (code points), hashed in place: the same
+        // value as hash("c:" + pattern), without building the strings.
+        val starts = IntArray(padded.codePointCount(0, padded.length) + 1)
+        var at = 0
+        var k = 0
+        while (at < padded.length) {
+            starts[k++] = at
+            at += Character.charCount(padded.codePointAt(at))
+        }
+        starts[k] = padded.length
+        for (i in 0 until k) {
+            var h = PATTERN
+            var blank = true
+            for (n in 1..4) {
+                if (i + n > k) break
+                for (u in starts[i + n - 1] until starts[i + n]) {
+                    val c = padded[u]
+                    if (c != ' ') blank = false
+                    h = (h xor c.code) * PRIME
                 }
-                if (!blank) found += hash(sb)
+                if (n >= 2 && !blank) found += h
             }
         }
         for (word in text.split(WORD_BREAK)) {
@@ -75,13 +84,16 @@ object PurposeFeatures {
 
     /** 32-bit FNV-1a over the UTF-16 units of [s]: the same on every JVM and on Android. */
     fun hash(s: CharSequence): Int {
-        var h = -0x7ee3623b // 2166136261
-        for (i in s.indices) {
-            h = h xor s[i].code
-            h *= 16_777_619
-        }
+        var h = OFFSET
+        for (i in s.indices) h = (h xor s[i].code) * PRIME
         return h
     }
+
+    private const val OFFSET = -0x7ee3623b // 2166136261
+    private const val PRIME = 16_777_619
+
+    /** The hash of `"c:"`, where every letter pattern's hash starts. */
+    private val PATTERN = hash("c:")
 
     private fun isEmoji(cp: Int): Boolean =
         cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF || cp == 0xFE0F

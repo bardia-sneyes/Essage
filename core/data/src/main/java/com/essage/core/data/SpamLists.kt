@@ -1,5 +1,6 @@
 package com.essage.core.data
 
+import com.essage.core.intelligence.PersonalLayer
 import com.essage.core.intelligence.SenderPattern
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.intelligence.SpamOptions
@@ -8,15 +9,23 @@ import kotlinx.coroutines.flow.Flow
 /** One entry of the spam words list, as the user typed it (trimmed and single-spaced). */
 data class SpamWord(val phrase: String)
 
+/** A text the user judged, to teach the ad filter ([SpamLists.learn]). */
+data class FeedbackText(val body: String, val sender: String?)
+
 /** The three spam lists at one moment, newest entries first, and how they are applied. */
 data class SpamListsState(
     val words: List<SpamWord> = emptyList(),
     val senders: List<SenderPattern> = emptyList(),
     val allowed: List<SenderPattern> = emptyList(),
     val options: SpamOptions = SpamOptions(),
+    /** What the ad filter learned from the user's "Spam" and "Not spam" ([SpamLists.learn]). */
+    val personal: PersonalLayer = PersonalLayer.EMPTY,
 ) {
+    /** How many judged texts [personal] was learned from. */
+    val learned: Int get() = personal.examples
+
     /** The lists compiled for matching; built once per state. */
-    val filter: SpamFilter by lazy { SpamFilter(words.map { it.phrase }, senders, allowed, options) }
+    val filter: SpamFilter by lazy { SpamFilter(words.map { it.phrase }, senders, allowed, options, personal) }
 }
 
 /**
@@ -67,4 +76,21 @@ interface SpamLists {
     /** "Not spam": [address] goes on the allow list and off the spam numbers list. */
     suspend fun markNotSpam(address: String): Boolean =
         SenderPattern.parse(address)?.copy(isPrefix = false)?.let { addAllowed(it) } ?: false
+
+    /**
+     * Teaches the ad filter that texts like [texts] should be hidden ([hide]) or kept. Texts it may
+     * never hide anyway (codes, the user's own bills) are not learned from, and with [hide], neither
+     * are texts that read like a service's codes, payments or deliveries: reporting a shop's thread
+     * must not teach the phone to hide its receipts. The filter is retrained on everything learned
+     * so far; the newest [MAX_FEEDBACK] texts are kept.
+     */
+    suspend fun learn(texts: List<FeedbackText>, hide: Boolean) {}
+
+    /** Forgets everything [learn] taught. */
+    suspend fun forgetLearned() {}
+
+    companion object {
+        /** Judged texts kept for learning; older ones are dropped. */
+        const val MAX_FEEDBACK = 1_000
+    }
 }

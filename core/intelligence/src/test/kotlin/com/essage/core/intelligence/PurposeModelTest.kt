@@ -34,6 +34,23 @@ class PurposeModelTest {
     }
 
     @Test
+    fun patternsHashedInPlaceMatchTheSpelledOutPatterns() {
+        for (body in listOf(ad, "Hi 👋🏽 see you at 8", "کد تایید: ۱۲۳۴ \n www.example.com", "a", "")) {
+            val padded = " " + PurposeFeatures.clean(body) + " "
+            val points = padded.codePoints().toArray()
+            val expected = HashSet<Int>()
+            for (n in 2..4) {
+                for (i in 0..points.size - n) {
+                    val gram = String(points, i, n)
+                    if (gram.isNotBlank()) expected += PurposeFeatures.hash("c:$gram")
+                }
+            }
+            val actual = PurposeFeatures.of(body, null).toSet()
+            assertTrue("missing patterns for <$body>", actual.containsAll(expected))
+        }
+    }
+
+    @Test
     fun aModelSurvivesWritingAndReading() {
         val out = ByteArrayOutputStream()
         model.write(out)

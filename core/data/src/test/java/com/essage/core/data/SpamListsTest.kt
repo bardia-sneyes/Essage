@@ -41,7 +41,7 @@ class SpamListsTest {
 
     private fun database() = DataDatabase(context).also { opened += it }
 
-    private fun lists(db: DataDatabase = database(), clock: () -> Long = System::currentTimeMillis) = SqlSpamLists(db, clock)
+    private fun lists(db: DataDatabase = database(), clock: () -> Long = System::currentTimeMillis) = SqlSpamLists(db, clock = clock)
 
     /** The schema exactly as version 1 shipped it. */
     private class V1(context: Context) : SQLiteOpenHelper(context, DataDatabase.NAME, null, 1) {
@@ -127,7 +127,7 @@ class SpamListsTest {
                 for (table in listOf("otp_sender_rules", "message_drafts", "starred_messages")) {
                     db.readableDatabase.query(table, null, null, null, null, null, null).use { c -> assertEquals(0, c.count) }
                 }
-                assertTrue(SqlSpamLists(db, System::currentTimeMillis).current().words.isEmpty())
+                assertTrue(SqlSpamLists(db, clock = System::currentTimeMillis).current().words.isEmpty())
             }
         }
     }

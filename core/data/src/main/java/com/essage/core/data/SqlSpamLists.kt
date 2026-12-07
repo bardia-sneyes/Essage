@@ -3,11 +3,20 @@ package com.essage.core.data
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import com.essage.core.data.DataDatabase.SpamAllowed
+import com.essage.core.data.DataDatabase.SpamFeedback
 import com.essage.core.data.DataDatabase.SpamSenders
 import com.essage.core.data.DataDatabase.SpamWords
+import com.essage.core.intelligence.AdsFilter
+import com.essage.core.intelligence.AdsJudge
+import com.essage.core.intelligence.Feedback
+import com.essage.core.intelligence.MessagePurpose
+import com.essage.core.intelligence.PersonalLayer
+import com.essage.core.intelligence.PurposeFeatures
+import com.essage.core.intelligence.PurposeModel
 import com.essage.core.intelligence.SenderPattern
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.intelligence.SpamOptions
+import com.essage.core.otp.OtpDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +33,8 @@ import kotlinx.coroutines.withContext
  */
 internal class SqlSpamLists(
     private val db: DataDatabase,
+    /** The ad model the user's feedback is learned against. */
+    private val model: () -> PurposeModel? = { PurposeModel.bundled },
     private val clock: () -> Long = System::currentTimeMillis,
 ) : SpamLists {
 
@@ -93,6 +104,30 @@ internal class SqlSpamLists(
 
     override suspend fun removeAllowed(pattern: SenderPattern) {
         write { deleteAllowed(pattern.key) }
+    }
+
+    override suspend fun learn(texts: List<FeedbackText>, hide: Boolean) {
+        val m = model()
+        val kept = texts.filter { it.body.isNotBlank() && learnable(it, hide, m) }.distinctBy { it.body }
+        if (kept.isEmpty()) return
+        write {
+            kept.forEach { insertFeedback(it, hide) }
+            trimFeedback()
+        }
+    }
+
+    override suspend fun forgetLearned() {
+        write { clearFeedback() }
+    }
+
+    /** Whether the filter may learn from [text]; see [SpamLists.learn]. */
+    private fun learnable(text: FeedbackText, hide: Boolean, m: PurposeModel?): Boolean {
+        val otp = OtpDetector.detect(text.body, text.sender)
+        if (otp != null && otp.confidence >= OtpDetector.POPUP_THRESHOLD) return false
+        if (AdsJudge.looksPersonalAccount(text.body)) return false
+        if (!hide) return true
+        val guess = m?.guess(text.body, text.sender) ?: return true
+        return !(guess.purpose in SERVICE && guess.probabilities[guess.purpose.ordinal] >= SERVICE_SURE)
     }
 
     // region Backup support
@@ -168,8 +203,37 @@ internal class SqlSpamLists(
         private val words = LinkedHashMap(start.words)
         private val senders = LinkedHashMap(start.senders)
         private val allowed = LinkedHashMap(start.allowed)
+        private var feedback = start.feedback
+        private val learnedBefore = start
 
-        fun rows() = Rows(words, senders, allowed)
+        // What was learned is only retrained when the feedback changed.
+        fun rows() = Rows(words, senders, allowed, feedback, model, if (feedback === learnedBefore.feedback) learnedBefore.personal else null)
+
+        fun insertFeedback(text: FeedbackText, hide: Boolean) {
+            val at = clock()
+            val values = ContentValues().apply {
+                put(SpamFeedback.BODY, text.body)
+                put(SpamFeedback.SENDER, text.sender)
+                put(SpamFeedback.HIDE, if (hide) 1 else 0)
+                put(SpamFeedback.CREATED_AT, at)
+            }
+            val id = database.insert(SpamFeedback.TABLE, null, values)
+            if (id != -1L) feedback = feedback + FeedbackRow(id, text.body, text.sender, hide)
+        }
+
+        /** Keeps the newest [SpamLists.MAX_FEEDBACK] texts. */
+        fun trimFeedback() {
+            if (feedback.size <= SpamLists.MAX_FEEDBACK) return
+            val drop = feedback.sortedBy { it.id }.take(feedback.size - SpamLists.MAX_FEEDBACK)
+            val cutoff = drop.last().id
+            database.delete(SpamFeedback.TABLE, "${SpamFeedback.ID} <= ?", arrayOf(cutoff.toString()))
+            feedback = feedback.filter { it.id > cutoff }
+        }
+
+        fun clearFeedback() {
+            database.delete(SpamFeedback.TABLE, null, null)
+            feedback = emptyList()
+        }
 
         fun insertWord(phrase: String, key: String): Boolean {
             val at = clock()
@@ -237,18 +301,36 @@ internal class SqlSpamLists(
 
     private class Stamped<T>(val value: T, val createdAt: Long)
 
-    /** The three tables as they are stored, keyed by their key column. */
+    private class FeedbackRow(val id: Long, val body: String, val sender: String?, val hide: Boolean)
+
+    /** The tables as they are stored, keyed by their key column. */
     private class Rows(
         val words: Map<String, Stamped<String>>,
         val senders: Map<String, Stamped<SenderPattern>>,
         val allowed: Map<String, Stamped<SenderPattern>>,
+        val feedback: List<FeedbackRow>,
+        private val model: () -> PurposeModel?,
+        /** [personal] when it is already known (the feedback did not change). */
+        private val known: PersonalLayer? = null,
     ) {
+        /** What the feedback teaches; trained once per set of feedback, off the main thread (writes run on IO). */
+        val personal: PersonalLayer by lazy {
+            known ?: run {
+                val m = model()
+                PersonalLayer.train(feedback.map { Feedback(PurposeFeatures.of(it.body, it.sender), it.hide) }) {
+                    // Learned against "hide all ads", the setting's own threshold aside.
+                    AdsJudge.margin(it, AdsFilter.All, m)
+                }
+            }
+        }
+
         /** Newest first, ties by name: the order the tables used to be read in. */
         fun toState() = SpamListsState(
             words = words.values.sortedWith(compareByDescending<Stamped<String>> { it.createdAt }.thenBy { it.value })
                 .map { SpamWord(it.value) },
             senders = sortedPatterns(senders.values) { it.value },
             allowed = sortedPatterns(allowed.values) { storedAllowed(it) },
+            personal = personal,
         )
 
         private fun sortedPatterns(
@@ -284,7 +366,20 @@ internal class SqlSpamLists(
                 allowed[c.getString(0)] = Stamped(pattern, c.getLong(2))
             }
         }
-        return Rows(words, senders, allowed)
+        val feedback = ArrayList<FeedbackRow>()
+        database.query(
+            SpamFeedback.TABLE, arrayOf(SpamFeedback.ID, SpamFeedback.BODY, SpamFeedback.SENDER, SpamFeedback.HIDE),
+            null, null, null, null, SpamFeedback.ID,
+        ).use { c ->
+            while (c.moveToNext()) feedback += FeedbackRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0)
+        }
+        return Rows(words, senders, allowed, feedback, model)
+    }
+
+    private companion object {
+        /** Purposes of a service's texts, not learned from when its thread is reported as spam. */
+        val SERVICE = setOf(MessagePurpose.Otp, MessagePurpose.Transaction, MessagePurpose.Account, MessagePurpose.Delivery)
+        const val SERVICE_SURE = 0.6f
     }
 
 }
