@@ -19,7 +19,8 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *     "conversations": [ { "key": "<participant key>", "pinnedAt", "archivedAt", "mutedUntil", "name" } ],
  *     "blocked": [ "<address>" ],
  *     "spam": { "words": [ "<phrase>" ],
- *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ] },
+ *               "senders": [ { "pattern", "prefix" } ], "allowed": [ { "pattern", "prefix" } ],
+ *               "learned": [ { "body", "sender", "hide" } ] },  (learned: the texts the ad filter learned from; optional)
  *     "drafts": [ { "addresses": [ ... ], "text", "updatedAt" } ],            (optional, only when present)
  *     "scheduled": [ { "addresses": [ ... ], "text", "sendAt", "createdAt" } ], (optional; pending, text only)
  *     "otpRules": [ { "key": "<normalized sender>", "kind": "never" | "pick", "index", "length" } ] (optional)
@@ -65,11 +66,16 @@ internal data class PrefRecord(
 
 internal data class SpamSenderRecord(val pattern: String, val isPrefix: Boolean)
 
+/** A text the user judged ("Spam" or "Not spam"), which the ad filter learned from. */
+internal data class LearnedRecord(val body: String, val sender: String?, val hide: Boolean)
+
 /** The spam lists. (Older backups also carry "removedDefaults", from when there were curated words; ignored.) */
 internal data class BackupSpam(
     val words: List<String> = emptyList(),
     val senders: List<SpamSenderRecord> = emptyList(),
     val allowed: List<SpamSenderRecord> = emptyList(),
+    /** Oldest first. Empty in backups made before the ad filter. */
+    val learned: List<LearnedRecord> = emptyList(),
 )
 
 internal data class DraftRecord(val addresses: List<String>, val text: String, val updatedAtMillis: Long)
@@ -193,6 +199,17 @@ internal class BackupWriter(private val json: JsonWriter) {
             senders(spam.senders)
             json.name("allowed")
             senders(spam.allowed)
+            if (spam.learned.isNotEmpty()) {
+                json.name("learned").beginArray()
+                spam.learned.forEach { l ->
+                    json.beginObject()
+                    json.name("body").value(l.body)
+                    json.optional("sender", l.sender)
+                    json.name("hide").value(l.hide)
+                    json.endObject()
+                }
+                json.endArray()
+            }
             json.endObject()
         }
         if (prefs.drafts.isNotEmpty()) {
@@ -585,11 +602,29 @@ internal class BackupReader(private val json: JsonReader) {
                 "words" -> spam = spam.copy(words = readStrings())
                 "senders" -> spam = spam.copy(senders = readArray(::readSpamSender).filterNotNull())
                 "allowed" -> spam = spam.copy(allowed = readArray(::readSpamSender).filterNotNull())
+                "learned" -> spam = spam.copy(learned = readArray(::readLearned).filterNotNull())
                 else -> json.skipValue()
             }
         }
         json.endObject()
         return spam
+    }
+
+    private fun readLearned(): LearnedRecord? {
+        var body: String? = null
+        var sender: String? = null
+        var hide: Boolean? = null
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "body" -> body = nullableString()
+                "sender" -> sender = nullableString()
+                "hide" -> hide = json.nextBoolean()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return if (body.isNullOrBlank() || hide == null) null else LearnedRecord(body, sender, hide)
     }
 
     private fun readSpamSender(): SpamSenderRecord? {

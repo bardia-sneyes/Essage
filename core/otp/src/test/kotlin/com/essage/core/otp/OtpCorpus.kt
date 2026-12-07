@@ -222,6 +222,13 @@ internal object OtpCorpus {
 
     /** Texts that must give null or stay below the popup threshold. */
     val negatives: List<String> = listOf(
+        // Made up: a short phone number and "without area code" are not codes.
+        "نیاز به تعمیرکار دارید؟ همین حالا تماس ۲۰۲۰ بدون کد\nلغو11",
+        "مشاوره رایگان: تلفن ۹۰۹۰ (بدون کد از سراسر کشور)",
+        "Need a mover? Call 4040 from any city, without area code.",
+        "پشتیبانی ۲۴ ساعته: ۳۳۳۳ کد شهر تهران ۰۲۱",
+        "آهنگ پیشواز دلخواهت رو فعال کن! فعال‌سازی: ارسال کد آهنگ به ۷۷۷۷، هزینه ماهانه ۵ هزار تومان",
+        "To join, send code JOIN to 5566. Standard rates apply.",
         // ---- bank debits / credits / balances
         "INR 2,500.00 debited from A/c XX4821 on 05-Mar-24 to VPA shop@bank. Not you? Never share OTP/PIN. Call 18002586161",
         "Rs.1500 credited to your a/c XX1234 on 11/10/2026. Avl Bal Rs.45,210.55",

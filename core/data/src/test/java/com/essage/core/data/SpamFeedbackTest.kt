@@ -59,6 +59,22 @@ class SpamFeedbackTest {
     }
 
     @Test
+    fun whatWasLearnedGoesIntoBackupsAndComesBackOnce() = runTest {
+        val lists = SqlSpamLists(db)
+        lists.learn(listOf(FeedbackText(seminar, sender)), hide = false)
+        lists.learn(listOf(FeedbackText("$seminar!", sender)), hide = true)
+        val backup = lists.backup()
+        assertEquals(listOf(seminar to false, "$seminar!" to true), backup.learned.map { it.body to it.hide })
+
+        lists.forgetLearned()
+        assertEquals(2, lists.restore(backup))
+        assertEquals(2, lists.current().learned)
+        // Restoring the same backup again adds nothing.
+        assertEquals(0, lists.restore(backup))
+        assertEquals(2, lists.current().learned)
+    }
+
+    @Test
     fun codesAndBillsAreNeverLearnedFrom() = runTest {
         val lists = SqlSpamLists(db)
         lists.learn(

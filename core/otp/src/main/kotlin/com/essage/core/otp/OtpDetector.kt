@@ -230,13 +230,14 @@ object OtpDetector {
 
     /** Phrases where an OTP keyword means something else ("promo code", "zip code"). */
     private val KEYWORD_EXCLUSIONS = Regex(
-        "(?<![\\p{L}])(promo|coupon|discount|voucher|referral|invite|gift|redeem|zip|postal|post|area|country|" +
+        "(?<![\\p{L}])(promo|coupon|discount|voucher|referral|invite|gift|redeem|zip|postal|post|area|country|without|بدون|send|ارسال|" +
             "qr|bar|dress|gate|door|lock|locker|alarm|garage|wifi|wi-fi|building|entry|safe|source|error|status|reason|product|item|tracking|booking|confirmation number|" +
             "promotional|offer|cupón|cupom|gutschein|rabatt|indirim|kupon|promosyon|промокод|کد تخفیف|" +
             "کد پستی|کد ملی|کد رهگیری|کد پیگیری|کد سفارش|کد معرف|کد اشتراک|كود الخصم|كود الخصم|كوبون|" +
             "رمز البريد|优惠|邮编|兑换|取件|取货)" +
             "[\\s\\-]?(code|codes|código|codigo|code|kode|kod|codice|کد|كود)?(?![\\p{L}])|promocode|pincode|" +
-            "barcode|postcode|zipcode|kode pos|kod pos|código postal|codigo postal|code postal|posta kodu|почтовый индекс|取件码|取货码|兑换码|优惠码|邀请码|提货码"
+            "کد شهر|کد شهرستان|کد منطقه|کد تلفن|" +
+        "barcode|postcode|zipcode|kode pos|kod pos|código postal|codigo postal|code postal|posta kodu|почтовый индекс|取件码|取货码|兑换码|优惠码|邀请码|提货码"
     )
 
     /** Tatweel and the Arabic vowel marks: they do not change the word, so keyword matching skips them. */
@@ -413,6 +414,7 @@ object OtpDetector {
             "chassis|vehicle|model|version|year|case|claim|complaint|request|application|serial|imei|batch|" +
             "lot|bay|platform|code postal|zip|pincode|plot|block|street|road|st\\.?|ave|suite|po box|box|" +
             "شماره|حساب|کارت|سفارش|پیگیری|مرجع|مانده|رهگیری|بسته|مرسوله|قبض|اشتراک|پلاک|واحد|سال|" +
+            "تماس|تلفن|تلفن گویا|پشتیبانی|واتساپ|داخلی|" +
             "بطاقة|طلب|طلبك|حسابك|الحساب|البطاقة|رقم|الرقم|الشحنة|فاتورة|" +
             "заказ\\p{L}*|сч[её]т\\p{L}*|карт\\p{L}*|номер\\p{L}*|посылк\\p{L}*|трек\\p{L}*|" +
             "pedido|número|numero|cuenta|tarjeta|conta|cartão|cartao|encomenda|seguimiento|rastreio|" +

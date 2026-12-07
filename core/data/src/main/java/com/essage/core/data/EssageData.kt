@@ -23,9 +23,13 @@ class EssageData private constructor(context: Context) {
     /** Background work that must outlive a screen (receivers, start-up re-arm). */
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val prefsImpl = SqlConversationPrefs(database)
-    private val blockingImpl = SystemBlocking(appContext, database)
     private val spamImpl = SqlSpamLists(database)
+    private val prefsImpl = SqlConversationPrefs(
+        database,
+        // Hidden spam arriving in an archived thread leaves it archived.
+        wakes = { waking -> ArchiveWake.wakes(telephony().repository, spamImpl.filter(), waking) },
+    )
+    private val blockingImpl = SystemBlocking(appContext, database)
     private val otpRulesImpl = SqlOtpRules(database)
 
     val conversations: ConversationPrefs get() = prefsImpl

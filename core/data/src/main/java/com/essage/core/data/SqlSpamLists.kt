@@ -138,6 +138,7 @@ internal class SqlSpamLists(
             words = s.words.map { it.phrase },
             senders = s.senders.map { SpamSenderRecord(it.value, it.isPrefix) },
             allowed = s.allowed.map { SpamSenderRecord(it.value, it.isPrefix) },
+            learned = synchronized(dataLock) { loaded().feedback }.sortedBy { it.id }.map { LearnedRecord(it.body, it.sender, it.hide) },
         )
     }
 
@@ -161,6 +162,14 @@ internal class SqlSpamLists(
             val p = SenderPattern(r.pattern, r.isPrefix)
             if (p.key.isNotEmpty() && insertAllowed(p)) changed++
         }
+        // What the ad filter learned, unless this phone already has the same judgement of the text.
+        val known = feedbackKeys()
+        for (r in backup.learned) {
+            if (r.body.isBlank() || !known.add(r.body to r.hide)) continue
+            insertFeedback(FeedbackText(r.body, r.sender), r.hide)
+            changed++
+        }
+        trimFeedback()
         changed
     }
 
@@ -222,6 +231,8 @@ internal class SqlSpamLists(
         }
 
         /** Keeps the newest [SpamLists.MAX_FEEDBACK] texts. */
+        fun feedbackKeys(): HashSet<Pair<String, Boolean>> = feedback.mapTo(HashSet()) { it.body to it.hide }
+
         fun trimFeedback() {
             if (feedback.size <= SpamLists.MAX_FEEDBACK) return
             val drop = feedback.sortedBy { it.id }.take(feedback.size - SpamLists.MAX_FEEDBACK)

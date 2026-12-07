@@ -26,6 +26,12 @@ import kotlinx.coroutines.withContext
 internal class SqlConversationPrefs(
     private val db: DataDatabase,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Whether an archived thread's messages since it was archived include one the user would see;
+     * false when all of them are hidden spam, which then leaves the thread archived. Null when
+     * that can't be told (the thread comes back, as with any new message).
+     */
+    private val wakes: suspend (Waking) -> Boolean? = { true },
 ) : ConversationPrefs {
 
     private val state = MutableStateFlow<List<PrefEntry>>(emptyList())
@@ -114,8 +120,23 @@ internal class SqlConversationPrefs(
     override suspend fun reconcile(conversations: List<Conversation>) {
         if (conversations.isEmpty()) return
         val threads = conversations.map { it.toThreadInfo() }
-        modify { ConversationPrefsLogic.reconcile(it, threads, clock()) }
+        ensureLoadedOnIo()
+        // Rare (an archived thread got a new message), and judged outside the write lock: it reads the thread.
+        val quiet = ConversationPrefsLogic.waking(state.value, threads, clock())
+            .filter { waking ->
+                try {
+                    wakes(waking) == false
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(TAG, "Could not tell whether an archived thread's new texts are hidden", e)
+                    false
+                }
+            }
+            .associate { it.threadId to it.dateMillis }
+        modify { ConversationPrefsLogic.reconcile(it, threads, clock(), quiet = quiet) }
     }
+
+    private suspend fun ensureLoadedOnIo() = withContext(Dispatchers.IO) { ensureLoaded() }
 
     /** Snapshot for backups. */
     internal suspend fun snapshot(): List<PrefEntry> = withContext(Dispatchers.IO) {

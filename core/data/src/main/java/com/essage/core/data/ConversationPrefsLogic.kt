@@ -26,6 +26,9 @@ internal data class ThreadInfo(val threadId: Long, val participantKey: String, v
 internal fun Conversation.toThreadInfo() =
     ThreadInfo(threadId, ParticipantKey.of(recipients.map { it.address }), dateMillis)
 
+/** An archived conversation with messages newer than its archiving, which would bring it back. */
+internal data class Waking(val threadId: Long, val archivedAtMillis: Long, val dateMillis: Long)
+
 /** What [ConversationPrefsLogic.restore] made of the stored entries and a backup's. */
 internal class RestoreOutcome(val entries: List<PrefEntry>, val changed: Int)
 
@@ -87,28 +90,53 @@ internal object ConversationPrefsLogic {
 
     fun forget(entries: List<PrefEntry>, threadId: Long) = entries.filterNot { it.threadId == threadId }
 
-    /** See [ConversationPrefs.reconcile]. */
+    /** Live threads by id and by participant key, to match stored entries against. */
+    private class Matcher(threads: List<ThreadInfo>) {
+        val byId = threads.associateBy { it.threadId }
+
+        // Several threads can share a key (e.g. "+1555..." and "555..."); prefer the newest.
+        private val byKey = threads.filter { it.participantKey.isNotEmpty() }
+            .groupBy { it.participantKey }
+            .mapValues { (_, list) -> list.maxBy { it.dateMillis } }
+
+        fun match(entry: PrefEntry): ThreadInfo? {
+            val sameId = byId[entry.threadId]
+            return when {
+                sameId != null && (entry.participantKey.isEmpty() || sameId.participantKey == entry.participantKey) -> sameId
+                entry.participantKey.isNotEmpty() -> byKey[entry.participantKey]
+                else -> null
+            }
+        }
+    }
+
+    /** Archived, unmuted conversations that [reconcile] would bring back for a newer message. */
+    fun waking(entries: List<PrefEntry>, threads: List<ThreadInfo>, now: Long): List<Waking> {
+        val matcher = Matcher(threads)
+        return entries.mapNotNull { entry ->
+            val archivedAt = entry.archivedAtMillis ?: return@mapNotNull null
+            val match = matcher.match(entry) ?: return@mapNotNull null
+            if (match.dateMillis > archivedAt && !entry.isMutedAt(now)) Waking(match.threadId, archivedAt, match.dateMillis) else null
+        }
+    }
+
+    /**
+     * See [ConversationPrefs.reconcile]. [quiet] holds the threads (by id) whose messages since
+     * they were archived are all hidden spam, each with its latest message time: those stay
+     * archived, and count as archived as of that message, so the same texts aren't judged again.
+     */
     fun reconcile(
         entries: List<PrefEntry>,
         threads: List<ThreadInfo>,
         now: Long,
         orphanGraceMillis: Long = ORPHAN_GRACE_MILLIS,
+        quiet: Map<Long, Long> = emptyMap(),
     ): List<PrefEntry> {
-        val byId = threads.associateBy { it.threadId }
-        // Several threads can share a key (e.g. "+1555..." and "555..."); prefer the newest.
-        val byKey = threads.filter { it.participantKey.isNotEmpty() }
-            .groupBy { it.participantKey }
-            .mapValues { (_, list) -> list.maxBy { it.dateMillis } }
-
+        val matcher = Matcher(threads)
         val merged = LinkedHashMap<Long, PrefEntry>()
         val orphans = ArrayList<PrefEntry>()
         for (entry in entries) {
-            val sameId = byId[entry.threadId]
-            val match = when {
-                sameId != null && (entry.participantKey.isEmpty() || sameId.participantKey == entry.participantKey) -> sameId
-                entry.participantKey.isNotEmpty() -> byKey[entry.participantKey]
-                else -> null
-            }
+            val sameId = matcher.byId[entry.threadId]
+            val match = matcher.match(entry)
             if (match == null) {
                 val since = entry.orphanedAtMillis ?: now
                 if (now - since <= orphanGraceMillis) {
@@ -119,8 +147,13 @@ internal object ConversationPrefsLogic {
             var live = entry.copy(threadId = match.threadId, participantKey = match.participantKey, orphanedAtMillis = null)
             val archivedAt = live.archivedAtMillis
             if (archivedAt != null && match.dateMillis > archivedAt && !live.isMutedAt(now)) {
-                // A newer message: back to the inbox, like other messaging apps do.
-                live = live.copy(archivedAtMillis = null)
+                live = if (quiet[match.threadId]?.let { it >= match.dateMillis } == true) {
+                    // Only hidden spam since: it stays archived.
+                    live.copy(archivedAtMillis = match.dateMillis)
+                } else {
+                    // A newer message: back to the inbox, like other messaging apps do.
+                    live.copy(archivedAtMillis = null)
+                }
             }
             merged[match.threadId] = merged[match.threadId]?.let { mergeEntries(it, live) } ?: live
         }
