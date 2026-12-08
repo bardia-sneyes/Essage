@@ -1,71 +1,250 @@
+<div align="center">
+
 # Essage
 
-Essage is an SMS and MMS app for Android, built to replace Google Messages and Samsung Messages. It is quiet,
-fast and strictly black and white. Its signature feature is a popup that shows only the sender and the
-one-time code, the moment a code arrives.
+**Quiet, fast, black-and-white messaging for Android.**<br>
+SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad filter that runs entirely on your phone.
 
-Essage is **closed source for now**. This repository is private, and nothing in it is licensed for reuse yet.
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-black.svg)](LICENSE)
+![Android 10+](https://img.shields.io/badge/Android-10%2B-black.svg)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4-black.svg)
+![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-black.svg)
+![No trackers](https://img.shields.io/badge/trackers-none-black.svg)
+
+<br>
+
+<img src="docs/images/inbox.webp" width="200" alt="The inbox, sorted into categories, with a code chip and a spam label">&nbsp;
+<img src="docs/images/code-popup.webp" width="200" alt="The one-time code popup over the inbox, in dark mode">&nbsp;
+<img src="docs/images/persian.webp" width="200" alt="A conversation in Persian and English, laid out right to left">&nbsp;
+<img src="docs/images/spam-filters.webp" width="200" alt="Spam filters, with the on-device ad filter">
+
+<sub>Inbox · Code popup · Persian, right to left · Spam and ad filters</sub>
+
+</div>
+
+---
+
+Essage replaces Google Messages or Samsung Messages as your phone's default SMS app. It is built around
+three ideas:
+
+- **Get out of the way.** No accent colors, no badges shouting for attention, no feeds. Black, white and
+  one muted red for errors. Spring motion and glass where they help you read, nowhere else.
+- **Codes first.** When a one-time code arrives, a small card shows the sender and the code, with a
+  Copy button. You don't have to open the notification, find the thread and select six digits.
+- **Your messages stay yours.** Sorting, spam rules, fact extraction and the ad model all run on the
+  phone. There is no account, no analytics, no crash reporting and no Google Play services.
 
 ## Features
 
-- **SMS and MMS:** send and receive texts, pictures, video and group messages, with delivery reports,
-  dual-SIM choice and an optional auto-download of incoming MMS.
-- **Attachments:** pictures, camera, files, contact cards, voice messages and location, next to the usual
-  gallery picker.
-- **Reactions** on messages.
-- **OTP popup and code options:** a small overlay with the code and a Copy button. Options: auto-copy, hide
-  codes on the lock screen, clear the clipboard after a minute, delete old codes, keep codes out of the inbox,
-  and per-sender rules ("this number never sends codes", "pick this number").
-- **Smart inbox:** threads are sorted into All, Codes, Transactions, Promotions and Spam on the phone, with
-  key facts (links, amounts, dates, parcels) lifted into chips. Nothing leaves the device.
-- **Spam filters:** a curated word and phrase list, spam senders (exact or "starts with"), and a never-spam list,
-  all stored on the phone. Spam goes quietly to its own tab and is never deleted. It can optionally notify.
-- **Drafts:** unsent text is saved per conversation and restored.
-- **Multi-select, forward and star:** select several messages to copy, forward or delete; star the ones you
-  want to keep and find them in one list.
-- **Notifications:** every thread is a system conversation with its own shortcut, channel and mute, and can
-  open as a bubble. Replies and "mark as read" work from the notification.
-- **Scheduled messages:** send a text later, at an exact time.
-- **Backup and restore:** export messages and settings to a file, import them on another phone, skipping
-  duplicates. Media is optional.
-- **Persian and RTL:** the whole app lays out right to left, Vazirmatn covers Persian and Arabic letters, and
-  spam words match across Persian and Arabic letter forms.
-- **Black and white design:** light, dark or follow the system, five text sizes on top of the phone's font
-  size, Framer-style glass and spring motion, and no accent colors except a muted red for errors.
+### Messaging
+- **SMS and MMS:** texts, pictures, video, group messages, delivery reports and dual-SIM choice,
+  with optional auto-download of incoming MMS.
+- **Attachments:** gallery, camera, files, contact cards, voice notes and your location as a map link.
+- **Reactions, replies, drafts and scheduled messages**, with drafts kept per conversation and
+  scheduled texts sent at the exact minute.
+- **Multi-select:** copy, forward, delete or star several messages at once. Starred messages are
+  collected in one list.
+- **Search** across every conversation, including messages the spam filters hid.
+- **Notifications** that are real Android conversations, each with its own shortcut, channel and
+  mute. They can open as bubbles, and you can reply or mark as read from the notification.
+- **Home screen widget** with your latest code.
 
-Not supported: **RCS**. Google offers no public API for it, so Essage cannot send or receive RCS chats.
+### One-time codes
+- A **popup card** over whatever you're doing, with the sender, the code and a Copy button.
+- Options to **auto-copy**, **hide codes on the lock screen**, **clear the clipboard** after a
+  minute, **delete old codes** and **keep codes out of the inbox**.
+- **Per-sender rules:** "this number never sends codes", or "pick this number".
+- A detector tuned against real-world false positives, such as call-center numbers, ringtone
+  short codes and "no code needed" offers.
 
-## Modules
+### An inbox that sorts itself
+- Conversations fall into **All, Codes, Transactions, Promotions and Spam**, on the phone.
+- **Key facts are lifted into chips:** links, amounts, dates, parcels. Tap a date to add it to
+  your calendar. Bank timestamps and balances are recognised and get no chip.
+- **Archive, pin, mute and block.** An archived conversation only comes back for a message that
+  isn't hidden spam.
+
+### Spam and ads
+- **Your own lists:** words and phrases, spam senders (exact or "starts with"), and a never-spam
+  list. Persian and Arabic letter forms and any spacing match the same word.
+- **Hide ads** with an on-device text classifier, at two levels: **From strangers** or **All ads**.
+  See [How the ad filter works](#how-the-ad-filter-works).
+- **It learns from you.** "Spam" and "Not spam" train a small personal layer on your phone.
+- **Nothing is deleted.** Hidden texts wait one tap away, and spam goes quietly to its own tab.
+
+### Look and feel
+- **Light, dark or system** theme, and five text sizes on top of the phone's font size.
+- **Persian and right-to-left throughout:** Vazirmatn for Persian and Arabic text, Inter for Latin,
+  and mixed-script lines that each run their own way.
+- **App lock** with fingerprint, face or screen lock.
+
+### Your data
+- **Backup and restore** to a file you keep: messages, settings, spam lists and what the filter
+  learned, with media optional. Restoring skips duplicates.
+- **Clean up** old messages and old codes automatically.
+
+**Not supported: RCS.** Google offers no public API for it, so no third-party app can send or receive
+RCS chats.
+
+## Privacy
+
+Essage has no servers. Everything it knows about your messages it works out on the phone.
+
+| What | Where it goes |
+| --- | --- |
+| Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
+| Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
+| Link previews | The only network use. Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
+| Backups | A file written where you choose. Essage never uploads it. |
+
+Android's own backup is turned off for Essage (`allowBackup="false"`), so your messages are not copied
+to a cloud backup behind your back.
+
+### Permissions
+
+| Permission | Why |
+| --- | --- |
+| SMS and MMS (send, receive, read) | To be your messages app. Android grants these with the default SMS role. |
+| Contacts | To show names instead of numbers, and to never filter a saved contact. |
+| Phone state and numbers | To tell your SIMs apart on dual-SIM phones. |
+| Notifications | To tell you about new messages. |
+| Display over other apps | Only if you turn on the code popup. |
+| Microphone | Only when you record a voice note. |
+| Location | Only when you share where you are. |
+| Alarms and reminders | Only for scheduled messages, so they go out on the minute. |
+| Ignore battery optimizations | Only if you ask for it, so some phones never delay a code. |
+| Internet | Link previews. |
+
+## Install
+
+Signed releases will be published on the [Releases](../../releases) page. Until then, build it yourself
+(see below).
+
+**Installing an APK by hand on Android 13 or later:** Android blocks some sensitive settings for apps
+that weren't installed from an app store. If making Essage your SMS app is greyed out or shows
+"Restricted setting", open **Settings → Apps → Essage → ⋮ → Allow restricted settings**, then try again.
+
+## Building from source
+
+You need **JDK 17 or newer** and the **Android SDK** (Android Studio installs both). If your environment
+doesn't set the SDK path, put it in `local.properties` as `sdk.dir=...`.
+
+```sh
+./gradlew assembleDebug          # debug APK: app/build/outputs/apk/debug/
+./gradlew :app:assemblePreview   # optimized build that installs over the debug app
+./gradlew testDebugUnitTest      # unit and screenshot tests
+./gradlew lintDebug              # Android lint
+```
+
+| Build type | Package | Signed with | Use it for |
+| --- | --- | --- | --- |
+| `debug` | `com.essage.debug` | the shared debug key in `app/debug.keystore` | development |
+| `preview` | `com.essage.debug` | the same debug key | judging speed: R8, not debuggable, baseline profile |
+| `release` | `com.essage` | your own key, see below | distribution |
+
+Each APK build takes its `versionCode` from `version.properties` and then raises the number in that file,
+so every build installs over the last one. Setting `ESSAGE_VERSION_CODE` overrides it and leaves the file
+alone. CI uses this.
+
+### Signing a release
+
+Release keys never go in the repository. The build reads them from Gradle properties, for example in
+`~/.gradle/gradle.properties`:
+
+```properties
+essage.release.storeFile=/absolute/path/to/your-release.jks
+essage.release.storePassword=...
+essage.release.keyAlias=...
+essage.release.keyPassword=...
+```
+
+or from the environment variables `ESSAGE_RELEASE_STORE_FILE`, `ESSAGE_RELEASE_STORE_PASSWORD`,
+`ESSAGE_RELEASE_KEY_ALIAS` and `ESSAGE_RELEASE_KEY_PASSWORD`. To make a key:
+
+```sh
+keytool -genkeypair -keystore your-release.jks -storetype PKCS12 \
+  -alias essage -keyalg RSA -keysize 4096 -validity 10950
+```
+
+Without a key, `./gradlew :app:assembleRelease` still builds, but the APK is unsigned.
+
+## Architecture
+
+Essage is a single-activity Jetpack Compose app over a set of plain Kotlin and Android library modules.
+The intelligence lives in modules with no Android UI, so it is fast to test on the JVM.
+
+```mermaid
+graph TD
+  app[":app<br/>screens, navigation, notifications, popup, widget"]
+  ds[":core:designsystem<br/>theme, type, motion, components"]
+  tel[":core:telephony<br/>SMS/MMS provider, sending, SIMs, contacts"]
+  mms[":core:mms<br/>MMS PDU encode/decode"]
+  otp[":core:otp<br/>code detection, sender rules"]
+  intel[":core:intelligence<br/>categories, facts, spam rules, ad model"]
+  data[":core:data<br/>SQLite: spam lists, drafts, stars, schedules, backup"]
+  app --> ds & data
+  data --> tel & intel & mms
+  tel --> mms
+  intel --> otp
+```
 
 | Module | What lives there |
 | --- | --- |
-| `app` | Activities, navigation, screens (inbox, conversation, settings, onboarding), notifications, OTP overlay. |
-| `core:designsystem` | `EssageTheme`, color, type, motion, haptics and the shared components. |
-| `core:telephony` | SMS and MMS through the system provider, sending, SIM selection, contact lookup. |
+| `app` | Activities, navigation, screens (inbox, conversation, search, settings, onboarding), notifications, the code popup and the widget. |
+| `core:designsystem` | `EssageTheme`: color, type, motion, haptics and the shared components. |
+| `core:telephony` | SMS and MMS through the system provider, sending, SIM selection and contact lookup. |
 | `core:mms` | MMS PDU encoding and decoding. |
 | `core:otp` | One-time code detection and per-sender rules. |
-| `core:intelligence` | Categories, spam rules, extraction of key facts, smart replies and summaries. |
-| `core:data` | The app's own SQLite storage: spam lists, drafts, stars, schedules, per-thread settings, backup. |
+| `core:intelligence` | Categories, extraction of key facts, spam rules and the message purpose model. |
+| `core:data` | Essage's own SQLite storage: spam lists, learned feedback, drafts, stars, schedules, per-thread settings and backup. |
 
-## Build
+### Tests
 
-You need JDK 17 or newer and the Android SDK (Android Studio installs both). Put the SDK path in
-`local.properties` as `sdk.dir=...` if your environment does not set it.
-
-```sh
-./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew test                 # unit tests, and the screenshot tests compose every screen
-./gradlew lintDebug            # Android lint
-```
-
-Screenshots are rendered on the JVM with Roborazzi and Robolectric, in light and dark:
+Every screen is rendered on the JVM with [Roborazzi](https://github.com/takahirom/roborazzi) and
+Robolectric, in light and dark, Persian and English:
 
 ```sh
 ./gradlew :app:recordRoborazziDebug   # PNGs in app/build/outputs/roborazzi/
 ```
 
-Each APK build takes its `versionCode` from `version.properties` and then raises the number there by one, so
-every build installs over the previous one. Setting `ESSAGE_VERSION_CODE` overrides it and leaves the file alone.
+All test data is made up.
 
-Debug builds are signed with the committed debug key (`app/debug.keystore`) and install as
-`com.essage.debug`, so they can sit next to a release build and update in place.
+## How the ad filter works
+
+Hiding ads without ever hiding a text you need is the hard part, so the filter is built in layers:
+
+1. **Hard rules come first.** Nothing from a saved contact, nothing in a conversation you've written
+   in, no one-time code, nothing about your own bill, debt or balance, and nothing that quotes your
+   national ID number is ever hidden by the model.
+2. **A purpose model** reads what a text is for: personal, code, transaction, account, delivery,
+   notice or marketing. It is a linear classifier over hashed letter patterns, words, word pairs and
+   facts about the text (an amount, a link, a percentage), never their values. It is about 1.3 MB,
+   loads in tens of milliseconds and reads a text in well under a millisecond.
+3. **If unsure, keep it.** A text the model mostly hasn't seen before, such as another language,
+   is never hidden.
+4. **Your feedback** trains a personal layer on the phone, on top of the shared model.
+
+The model stores feature hashes, not text. Real training texts only count where at least three
+different senders used a feature, digits are collapsed and the trainer refuses to ship a model that
+knows any listed name or number. On the developer's own labelled messages, judged by senders the model
+had not seen, "All ads" hid none of the texts that were needed and caught about nine ads in ten. That
+set is small and the thresholds were tuned on it, so expect less on your phone. "Not spam" fixes a miss
+and teaches the filter.
+
+Training data, the trainer and the full details are in
+[`core/intelligence/training`](core/intelligence/training/README.md).
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. To report a
+security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Essage is free software: you can redistribute it and modify it under the terms of the
+[GNU General Public License v3.0](LICENSE) or, at your option, any later version.
+
+Copyright © 2026 Bardia Hamedmohseni.
+
+The bundled fonts, [Inter](third_party/fonts/inter/OFL.txt) and
+[Vazirmatn](third_party/fonts/vazirmatn/OFL.txt), are under the SIL Open Font License 1.1.
