@@ -33,6 +33,20 @@ tasks.matching { it.name.matches(Regex("(assemble|install)(Debug|Preview|Release
     finalizedBy(bumpVersionCode)
 }
 
+// Release signing comes from outside the repo: Gradle properties (for example in ~/.gradle/gradle.properties)
+// or environment variables, for CI. Without them, assembleRelease still builds, unsigned.
+//   essage.release.storeFile      ESSAGE_RELEASE_STORE_FILE
+//   essage.release.storePassword  ESSAGE_RELEASE_STORE_PASSWORD
+//   essage.release.keyAlias       ESSAGE_RELEASE_KEY_ALIAS
+//   essage.release.keyPassword    ESSAGE_RELEASE_KEY_PASSWORD
+fun releaseSigning(name: String): String? =
+    providers.gradleProperty("essage.release.$name")
+        .orElse(providers.environmentVariable("ESSAGE_RELEASE_" + name.replace(Regex("([A-Z])"), "_$1").uppercase()))
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = releaseSigning("storeFile")
+
 composeCompiler {
     // Marks the immutable models of the non-Compose core modules as stable (see the file).
     stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stability.conf"))
@@ -68,6 +82,17 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseSigning("storePassword")
+                keyAlias = releaseSigning("keyAlias")
+                keyPassword = releaseSigning("keyPassword")
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
@@ -83,6 +108,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
         }
         // A release build (R8, not debuggable, baseline profile) that installs over the debug app:
         // same package and key, so it is how the app should be judged for speed on a phone.

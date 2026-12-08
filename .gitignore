@@ -16,7 +16,10 @@ captures/
 
 # Signing (the committed app/debug.keystore is intentional; release keys never go in the repo)
 *.jks
+*.p12
 release.keystore
+keystore.properties
+signing.properties
 
 # Message dumps exported from the phone (personal data, never commit)
 essage-*.json
