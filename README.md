@@ -97,8 +97,10 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | Link previews | The only network use. Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
 | Backups | A file written where you choose. Essage never uploads it. |
 
-Android's own backup is turned off for Essage (`allowBackup="false"`), so your messages are not copied
-to a cloud backup behind your back.
+Essage turns off Android's app backup for its own data (`allowBackup="false"`), so your spam lists,
+settings and what the filter learned are not copied to a cloud backup. Your texts themselves live in
+Android's shared message store, which your phone's own backup (Google or Samsung) may include,
+whichever messages app you use.
 
 ### Permissions
 
@@ -182,8 +184,8 @@ graph TD
   otp[":core:otp<br/>code detection, sender rules"]
   intel[":core:intelligence<br/>categories, facts, spam rules, ad model"]
   data[":core:data<br/>SQLite: spam lists, drafts, stars, schedules, backup"]
-  app --> ds & data
-  data --> tel & intel & mms
+  app --> ds & data & tel & intel & otp
+  data --> tel & intel & otp & mms
   tel --> mms
   intel --> otp
 ```
