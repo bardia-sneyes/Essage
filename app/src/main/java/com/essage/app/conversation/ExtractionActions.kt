@@ -170,7 +170,7 @@ object ExtractionActions {
     private val LONG_DIGITS = Regex("[0-9\\u06F0-\\u06F9\\u0660-\\u0669]{6,}")
     private val WHITESPACE = Regex("\\s+")
 
-    /** Worth a Copy chip: six characters at most, letters and digits only (no 100,000 or 828-800). */
+    /** Worth a Copy chip: six characters at most, letters and digits only (no 100,000 or 123-456). */
     fun copyable(text: String): Boolean = text.length <= MAX_COPY && text.all { it.isLetterOrDigit() }
 
     private const val MAX_COPY = 6
