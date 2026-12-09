@@ -11,6 +11,7 @@ all on your phone.
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-black.svg)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-black.svg)
 ![No trackers](https://img.shields.io/badge/trackers-none-black.svg)
+[![Support on Reymit](https://img.shields.io/badge/support-Reymit-black.svg)](https://reymit.ir/sneyes)
 
 **English** · [فارسی](README.fa.md)
 
@@ -23,7 +24,7 @@ all on your phone.
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/code-popup-animated-dark.webp">
-  <img src="docs/images/code-popup-animated-light.webp" width="412" alt="The code popup slides in, the digits roll into place, and one tap on Copy turns it into Copied">
+  <img src="docs/images/code-popup-animated-light.webp" width="560" alt="The code popup slides in, the digits roll into place, and one tap on Copy turns it into Copied">
 </picture>
 </div>
 
@@ -284,6 +285,12 @@ and teaches the filter.
 
 Training data, the trainer and the full details are in
 [`core/intelligence/training`](core/intelligence/training/README.md).
+
+## Support Essage
+
+Essage is free, with no ads, no tracking and nothing to unlock. If it saves you time, you can support its
+development on [Reymit](https://reymit.ir/sneyes). A star on the repository, a good bug report or a
+translation helps too.
 
 ## Contributing
 

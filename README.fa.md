@@ -15,6 +15,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-black.svg)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-black.svg)
 ![No trackers](https://img.shields.io/badge/trackers-none-black.svg)
+[![Support on Reymit](https://img.shields.io/badge/support-Reymit-black.svg)](https://reymit.ir/sneyes)
 
 [English](README.md) · **فارسی**
 
@@ -29,7 +30,7 @@
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/code-popup-animated-dark.webp">
-  <img src="docs/images/code-popup-animated-light.webp" width="412" alt="پنجرهٔ کد وارد صفحه می‌شود، رقم‌ها سر جایشان می‌نشینند و با یک ضربه روی «کپی»، دکمه به «کپی شد» تغییر می‌کند">
+  <img src="docs/images/code-popup-animated-light.webp" width="560" alt="پنجرهٔ کد وارد صفحه می‌شود، رقم‌ها سر جایشان می‌نشینند و با یک ضربه روی «کپی»، دکمه به «کپی شد» تغییر می‌کند">
 </picture>
 </div>
 
@@ -321,6 +322,12 @@ graph TD
 
 داده‌های آموزش، برنامهٔ آموزش و همهٔ جزئیات در
 [`core/intelligence/training`](core/intelligence/training/README.md) آمده است (به انگلیسی).
+
+## حمایت از Essage
+
+Essage رایگان است؛ نه تبلیغ دارد، نه ردیاب و نه امکانی که پولی باشد. اگر به کارتان می‌آید، می‌توانید از راه
+[ری‌میت](https://reymit.ir/sneyes) از ادامهٔ ساختش حمایت کنید. ستاره دادن به مخزن، یک گزارش مشکل خوب یا کمک به
+ترجمه هم کمک بزرگی است.
 
 ## مشارکت
 
