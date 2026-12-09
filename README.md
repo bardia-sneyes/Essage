@@ -3,7 +3,8 @@
 # Essage
 
 **Quiet, fast, black-and-white messaging for Android.**<br>
-SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad filter that runs entirely on your phone.
+SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad filter that reads Persian,
+all on your phone.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-black.svg)](LICENSE)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-black.svg)
@@ -11,7 +12,57 @@ SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad fi
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-black.svg)
 ![No trackers](https://img.shields.io/badge/trackers-none-black.svg)
 
-<br>
+**English** · [فارسی](README.fa.md)
+
+</div>
+
+---
+
+## A code is one tap away
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/code-popup-animated-dark.webp">
+  <img src="docs/images/code-popup-animated-light.webp" width="412" alt="The code popup slides in, the digits roll into place, and one tap on Copy turns it into Copied">
+</picture>
+</div>
+
+When a one-time code arrives, a small card slides over whatever app you're in. It shows who sent it and
+the code, with a Copy button. You don't have to pull down the notification, open the thread and select
+six digits while the timer runs.
+
+- **Copy it for you**, if you like, and **clear the clipboard** a minute later.
+- **Keep it private:** codes can be hidden on the lock screen, and kept out of the inbox altogether.
+- **Few false alarms:** call-center numbers, ringtone short codes and "no code needed" offers don't
+  set it off. When a text holds more than one number, you pick the code once and Essage remembers it
+  for that sender.
+
+## An ad filter that reads Persian
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ad-filter-en-dark.webp">
+  <img src="docs/images/ad-filter-en-light.webp" width="860" alt="Four made-up Persian ads that the model hides, with ad scores from 0.90 to 1.00, next to a code, a bank withdrawal, an electricity bill and a power-cut notice that it keeps, with ad scores of 0.01 or less">
+</picture>
+</div>
+
+Iranian phones get bulk ads from numbers that keep changing, so blocking senders hardly helps.
+Essage reads what each text is *for* instead: a code, a payment, a bill, a parcel, a notice, a friend, or
+an ad. The model was trained on about **6,300 Persian texts**: some 900 real message templates labelled by
+hand, and 5,400 more written for training around the hard cases, such as a bill with a promotion
+attached, or a bank ad next to a bank alert.
+
+- **It runs on the phone.** A 1.3 MB model reads a text in well under a millisecond. Nothing is uploaded.
+- **What you need is never hidden:** codes, your own bills and balances, saved contacts, and any
+  conversation you've written in are protected by rules the model can't override.
+- **If unsure, it keeps the text.** A text in a style it hasn't seen is left alone.
+- **It learns from you.** "Report spam" and "Not spam" train a small personal layer on your phone.
+
+[How the ad filter works](#how-the-ad-filter-works) has the details and what it scored in testing.
+
+## More of Essage
+
+<div align="center">
 
 <img src="docs/images/inbox.webp" width="200" alt="The inbox, sorted into categories, with a code chip and a spam label">&nbsp;
 <img src="docs/images/code-popup.webp" width="200" alt="The one-time code popup over the inbox, in dark mode">&nbsp;
@@ -21,8 +72,6 @@ SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad fi
 <sub>Inbox · Code popup · Persian, right to left · Spam and ad filters</sub>
 
 </div>
-
----
 
 Essage replaces Google Messages or Samsung Messages as your phone's default SMS app. It is built around
 three ideas:
