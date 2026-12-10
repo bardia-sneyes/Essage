@@ -70,7 +70,7 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = versionCodeOverride ?: nextVersionCode.get()
-        versionName = "0.0.1"
+        versionName = "0.0.2"
     }
 
     signingConfigs {
