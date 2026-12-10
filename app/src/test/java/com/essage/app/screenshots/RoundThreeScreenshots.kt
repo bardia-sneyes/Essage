@@ -14,11 +14,6 @@ import com.essage.app.details.DetailsHeader
 import com.essage.app.details.DetailsState
 import com.essage.app.details.ThreadContent
 import com.essage.app.lock.LockScreen
-import com.essage.app.settings.AppLanguage
-import com.essage.app.settings.AppSettings
-import com.essage.app.settings.BackupSectionContent
-import com.essage.app.settings.BackupState
-import com.essage.app.settings.SettingsContent
 import com.essage.core.data.ConversationFlags
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.otp.OtpDetector
@@ -126,35 +121,6 @@ class RoundThreeScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     @Config(qualifiers = "fa-ldrtl$PIXEL_SUFFIX")
     fun lockPersian() = snap("lock-fa", rtl = true) { LockScreen(onUnlock = {}) }
-
-    private fun settings(name: String, rtl: Boolean) = snap(name, rtl = rtl) {
-        SettingsContent(
-            settings = AppSettings(appLock = true),
-            canOverlay = true,
-            isDefault = true,
-            sims = emptyList(),
-            version = "0.0.1-dev",
-            onUpdate = {},
-            onBack = {},
-            onOpenBlocked = {},
-            onOpenScheduled = {},
-            onAllowOverlay = {},
-            onTestPopup = {},
-            onMakeDefault = {},
-            backupSection = {
-                BackupSectionContent(state = BackupState.Idle, includeMedia = false, onIncludeMediaChange = {}, onExport = {}, onImport = {}, onCancel = {}, onDismiss = {})
-            },
-            language = AppLanguage.System,
-        )
-    }
-
-    @Test
-    @Config(qualifiers = "w412dp-h4200dp-xxhdpi")
-    fun settingsAll() = settings("settings-round3", rtl = false)
-
-    @Test
-    @Config(qualifiers = "fa-ldrtl-w412dp-h4200dp-xxhdpi")
-    fun settingsPersian() = settings("settings-round3-fa", rtl = true)
 }
 
 private const val TALL_SUFFIX = "-w412dp-h2400dp-xxhdpi"

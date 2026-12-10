@@ -42,6 +42,7 @@ import com.essage.app.inbox.InboxScreen
 import com.essage.app.search.SearchScreen
 import com.essage.app.settings.BlockedScreen
 import com.essage.app.settings.ScheduledScreen
+import com.essage.app.settings.SettingsPage
 import com.essage.app.settings.SettingsScreen
 import com.essage.app.onboarding.SetupFlow
 import com.essage.app.onboarding.SetupMode
@@ -70,6 +71,7 @@ object Routes {
     const val SCHEDULED = "settings/scheduled"
     const val SPAM_FILTERS = "settings/spam"
     const val SETUP = "settings/setup"
+    const val SETTINGS_PAGE = "settings/page/{page}?row={row}"
     const val STARRED = "starred"
     const val DETAILS = "details/{threadId}?title={title}&members={members}"
 
@@ -111,6 +113,10 @@ object Routes {
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
+
+    /** A settings page; [row] is a row on it that search found, scrolled to and flashed. */
+    fun settingsPage(page: SettingsPage, row: String? = null): String =
+        "settings/page/${page.route}" + (row?.let { "?row=" + Uri.encode(it) } ?: "")
 
     fun newMessage(draft: String? = null, shared: Boolean = false): String = buildString {
         append("new")
@@ -330,10 +336,29 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onBack = nav::back,
             onOpenBlocked = { nav.open(Routes.BLOCKED) },
             onOpenScheduled = { nav.open(Routes.SCHEDULED) },
+            onOpenPage = { page, row -> nav.open(Routes.settingsPage(page, row)) },
             onOpenSpamFilters = { nav.open(Routes.SPAM_FILTERS) },
             onOpenStarred = { nav.open(Routes.STARRED) },
             onOpenSetup = { nav.open(Routes.SETUP) },
         )
+    }
+    screen(
+        Routes.SETTINGS_PAGE,
+        arguments = listOf(navArgument("page") { type = NavType.StringType }, optionalString("row")),
+    ) { entry ->
+        val page = SettingsPage.fromRoute(entry.arguments?.getString("page"))
+        if (page == null) {
+            LaunchedEffect(Unit) { nav.back() }
+        } else {
+            SettingsScreen(
+                page = page,
+                focusRow = entry.arguments?.getString("row"),
+                onBack = nav::back,
+                onOpenBlocked = { nav.open(Routes.BLOCKED) },
+                onOpenScheduled = { nav.open(Routes.SCHEDULED) },
+                onOpenSpamFilters = { nav.open(Routes.SPAM_FILTERS) },
+            )
+        }
     }
     screen(Routes.SETUP) {
         SetupFlow(mode = SetupMode.Resume, onDone = nav::back)

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.theme.EssageTheme
 
 /** A large tight-tracked title with actions on the right. Sits under the status bar (edge to edge). */
@@ -170,8 +171,14 @@ fun LargeTitle(
     ) {
         Text(
             text = title,
-            style = EssageTheme.typography.display,
+            style = EssageTheme.typography.display.let { display ->
+                // Tight tracking pulls Persian letters apart (the script is joined, not spaced), and the
+                // measured width then comes up short, breaking the title's last letter off onto a cut line.
+                if (title.any { Character.UnicodeBlock.of(it) == Character.UnicodeBlock.ARABIC }) display.copy(letterSpacing = 0.sp) else display
+            },
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
         )
         if (subtitle != null) {

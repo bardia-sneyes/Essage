@@ -8,14 +8,8 @@ import com.essage.app.compose.PickedRecipient
 import com.essage.app.search.SearchContent
 import com.essage.app.search.SearchGroup
 import com.essage.app.search.SearchUiState
-import com.essage.app.settings.AppSettings
-import com.essage.app.settings.TextSize
-import com.essage.app.settings.BackupKind
-import com.essage.app.settings.BackupSectionContent
-import com.essage.app.settings.BackupState
 import com.essage.app.settings.BlockedContent
 import com.essage.app.settings.ScheduledContent
-import com.essage.app.settings.SettingsContent
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.theme.ThemeMode
 import com.essage.core.telephony.Conversation
@@ -113,62 +107,6 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             onOpenConversation = { _, _, _, _ -> },
         )
     }
-
-    private fun settings(
-        name: String,
-        backup: BackupState,
-        fontScale: Float = 1f,
-        spamFilters: Boolean = false,
-        textSize: TextSize = TextSize.Default,
-    ) = snap(name, fontScale = fontScale, textScale = textSize.scale) {
-        SettingsContent(
-            settings = AppSettings(themeMode = ThemeMode.Dark, textSize = textSize, otpOverlay = true, deliveryReports = true, preferredSubscriptionId = 2),
-            canOverlay = false,
-            isDefault = true,
-            sims = Fakes.twoSims,
-            version = "0.0.1-dev",
-            onUpdate = {},
-            onBack = {},
-            onOpenBlocked = {},
-            onOpenScheduled = {},
-            onAllowOverlay = {},
-            onTestPopup = {},
-            onMakeDefault = {},
-            backupSection = {
-                BackupSectionContent(
-                    state = backup,
-                    includeMedia = false,
-                    onIncludeMediaChange = {},
-                    onExport = {},
-                    onImport = {},
-                    onCancel = {},
-                    onDismiss = {},
-                )
-            },
-            onOpenSpamFilters = if (spamFilters) ({}) else null,
-        )
-    }
-
-    /** The Appearance section (theme and text size, with the live preview) at the largest text size (Large). */
-    @Test
-    fun settingsAppearanceLargest() = settings("settings-appearance-largest", BackupState.Idle, textSize = TextSize.Large)
-
-    /** The same, on a phone whose own font size is already large. */
-    @Test
-    fun settingsAppearanceLargestBigSystem() =
-        settings("settings-appearance-largest-system130", BackupState.Idle, fontScale = 1.3f, textSize = TextSize.Large)
-
-    @Test
-    fun settingsTop() = settings("settings", BackupState.Idle)
-
-    /** Every section in one tall picture, with an export running. */
-    @Test
-    @Config(qualifiers = TALL)
-    fun settingsAll() = settings("settings-all", BackupState.Running(BackupKind.Export, 1_240, 5_812), spamFilters = true)
-
-    @Test
-    @Config(qualifiers = TALL)
-    fun settingsAllFontScale() = settings("settings-all-fontscale-150", BackupState.Failed(BackupKind.Import, "Not an Essage backup file"), 1.5f)
 
     @Test
     fun blocked() = snap("blocked") {

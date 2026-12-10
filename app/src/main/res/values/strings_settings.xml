@@ -50,9 +50,6 @@
     <string name="set_starred_detail">Texts you starred to keep at hand</string>
     <string name="set_default_sim">Default SIM</string>
     <string name="set_default_sim_detail">For new threads. Replies stay on the SIM the thread already uses.</string>
-
-
-    <string name="set_section_lock">Lock &amp; notifications</string>
     <string name="set_app_lock">App lock</string>
     <string name="set_app_lock_detail">Fingerprint, face or screen lock to open Essage. Codes still pop up.</string>
     <string name="set_app_lock_needs_screen_lock">Set a screen lock on your phone first</string>
@@ -66,8 +63,6 @@
     <string name="set_delete_spam_detail">Removes texts judged spam once they are this old</string>
     <string name="set_delete_old_messages">Delete old messages</string>
     <string name="set_delete_old_messages_detail">Every message older than this. Starred messages and pinned conversations stay.</string>
-
-    <string name="set_section_privacy">Privacy &amp; later</string>
     <string name="set_blocked_numbers">Blocked numbers</string>
     <string name="set_blocked_numbers_detail">Senders whose texts never reach you</string>
     <string name="set_spam_filters">Spam filters</string>
@@ -83,7 +78,6 @@
     <string name="set_not_default">Essage isn\'t your SMS app</string>
     <string name="set_not_default_detail">Another app handles your texts for now</string>
     <string name="set_tag_default">Default</string>
-    <string name="set_tag_not_default">Not default</string>
     <string name="set_make_default">Set as default</string>
     <string name="set_version">Essage %1$s</string>
 
@@ -281,4 +275,36 @@
 
     <!-- Link previews -->
     <string name="set_open_link">Open link</string>
+
+    <!-- Settings' first screen, its search and its pages -->
+    <string name="set_search">Search settings</string>
+    <string name="set_search_none">No settings match “%1$s”</string>
+    <string name="set_your_messages">Your messages</string>
+    <string name="set_page_appearance_summary">Theme, text size, language</string>
+    <string name="set_page_messages_summary">Delivery reports, MMS, link previews, SIM</string>
+    <string name="set_page_codes_summary">Popup, auto-copy, clean-up</string>
+    <string name="set_page_codes_needs_permission">The code popup needs a permission</string>
+    <string name="set_page_codes_battery">Battery limits may delay codes</string>
+    <string name="set_page_spam">Spam &amp; blocking</string>
+    <string name="set_page_spam_summary">Spam filters, blocked numbers, delete spam</string>
+    <string name="set_page_privacy">Privacy &amp; lock</string>
+    <string name="set_page_privacy_summary">App lock, text in notifications</string>
+    <string name="set_page_storage">Storage &amp; backup</string>
+    <string name="set_page_storage_summary">Back up, restore, delete old messages</string>
+    <string name="set_page_about">About Essage</string>
+    <string name="set_page_about_summary">Default SMS app and version</string>
+    <string name="set_group_popup">Popup</string>
+    <string name="set_group_copying">Copying</string>
+    <string name="set_group_codes_privacy">Privacy &amp; clean-up</string>
+    <string name="set_group_troubleshooting">Troubleshooting</string>
+    <string name="set_group_notifications">Notifications</string>
+    <string name="set_not_default_notice">Essage isn\'t your SMS app yet, so texts go to another app. Make it the default to send and receive them here.</string>
+    <string name="upd_badge">Update</string>
+
+    <!-- About: who made Essage -->
+    <string name="about_made_by">Made by</string>
+    <string name="about_creator_name">Bardia Hamedmohseni</string>
+    <string name="about_creator_role">Designed and built Essage</string>
+    <string name="about_github" translatable="false">GitHub</string>
+    <string name="about_linkedin" translatable="false">LinkedIn</string>
 </resources>

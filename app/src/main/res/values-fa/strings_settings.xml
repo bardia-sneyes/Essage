@@ -50,9 +50,6 @@
     <string name="set_starred_detail">پیام‌هایی که ستاره زده‌اید تا دم دستتان باشند</string>
     <string name="set_default_sim">سیم‌کارت پیش‌فرض</string>
     <string name="set_default_sim_detail">برای گفت‌وگوهای تازه. پاسخ‌ها روی همان سیم‌کارتی می‌مانند که گفت‌وگو از آن استفاده می‌کند.</string>
-
-
-    <string name="set_section_lock">قفل و اعلان‌ها</string>
     <string name="set_app_lock">قفل برنامه</string>
     <string name="set_app_lock_detail">اثر انگشت، چهره یا قفل صفحه برای باز کردن Essage. کدها همچنان نمایش داده می‌شوند.</string>
     <string name="set_app_lock_needs_screen_lock">اول برای گوشی‌تان قفل صفحه تنظیم کنید</string>
@@ -66,8 +63,6 @@
     <string name="set_delete_spam_detail">پیام‌های هرزنامه را وقتی به این قدمت برسند پاک می‌کند</string>
     <string name="set_delete_old_messages">حذف پیام‌های قدیمی</string>
     <string name="set_delete_old_messages_detail">هر پیامی که از این قدیمی‌تر باشد. پیام‌های ستاره‌دار و گفت‌وگوهای سنجاق‌شده می‌مانند.</string>
-
-    <string name="set_section_privacy">حریم خصوصی و زمان‌بندی</string>
     <string name="set_blocked_numbers">شماره‌های مسدود</string>
     <string name="set_blocked_numbers_detail">فرستنده‌هایی که پیامشان هرگز به شما نمی‌رسد</string>
     <string name="set_spam_filters">فیلترهای هرزنامه</string>
@@ -83,7 +78,6 @@
     <string name="set_not_default">Essage برنامهٔ پیامک شما نیست</string>
     <string name="set_not_default_detail">فعلاً برنامهٔ دیگری پیامک‌هایتان را مدیریت می‌کند</string>
     <string name="set_tag_default">پیش‌فرض</string>
-    <string name="set_tag_not_default">پیش‌فرض نیست</string>
     <string name="set_make_default">تنظیم به‌عنوان پیش‌فرض</string>
     <string name="set_version">Essage %1$s</string>
 
@@ -281,4 +275,34 @@
 
     <!-- Link previews -->
     <string name="set_open_link">باز کردن پیوند</string>
+
+    <!-- Settings' first screen, its search and its pages -->
+    <string name="set_search">جستجو در تنظیمات</string>
+    <string name="set_search_none">هیچ تنظیمی با «%1$s» پیدا نشد</string>
+    <string name="set_your_messages">پیام‌های شما</string>
+    <string name="set_page_appearance_summary">پوسته، اندازهٔ متن، زبان</string>
+    <string name="set_page_messages_summary">گزارش تحویل، ام‌ام‌اس، پیش‌نمایش پیوند، سیم‌کارت</string>
+    <string name="set_page_codes_summary">پنجرهٔ کد، کپی خودکار، پاک‌سازی</string>
+    <string name="set_page_codes_needs_permission">پنجرهٔ کد به یک مجوز نیاز دارد</string>
+    <string name="set_page_codes_battery">محدودیت باتری ممکن است کدها را دیر برساند</string>
+    <string name="set_page_spam">هرزنامه و مسدودسازی</string>
+    <string name="set_page_spam_summary">فیلترهای هرزنامه، شماره‌های مسدود، حذف هرزنامه</string>
+    <string name="set_page_privacy">قفل و حریم خصوصی</string>
+    <string name="set_page_privacy_summary">قفل برنامه، متن پیام در اعلان‌ها</string>
+    <string name="set_page_storage">فضا و پشتیبان‌گیری</string>
+    <string name="set_page_storage_summary">پشتیبان‌گیری، بازیابی، حذف پیام‌های قدیمی</string>
+    <string name="set_page_about">دربارهٔ Essage</string>
+    <string name="set_page_about_summary">برنامهٔ پیش‌فرض پیامک و نسخه</string>
+    <string name="set_group_popup">پنجره</string>
+    <string name="set_group_copying">کپی</string>
+    <string name="set_group_codes_privacy">حریم خصوصی و پاک‌سازی</string>
+    <string name="set_group_troubleshooting">عیب‌یابی</string>
+    <string name="set_group_notifications">اعلان‌ها</string>
+    <string name="set_not_default_notice">Essage هنوز برنامهٔ پیامک شما نیست و پیامک‌ها به برنامهٔ دیگری می‌روند. آن را پیش‌فرض کنید تا پیامک‌ها را همین‌جا بفرستید و دریافت کنید.</string>
+    <string name="upd_badge">به‌روزرسانی</string>
+
+    <!-- About: who made Essage -->
+    <string name="about_made_by">سازنده</string>
+    <string name="about_creator_name">بردیا حامدمحسنی</string>
+    <string name="about_creator_role">طراح و سازندهٔ Essage</string>
 </resources>
