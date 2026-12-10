@@ -20,12 +20,4 @@ internal object SmsRules {
         activeIds.size == 1 -> activeIds[0]
         else -> -1
     }
-
-    /**
-     * WHERE clause of a "sent" result: a row that failed for real (another part, say) stays failed,
-     * but one that only the startup sweep marked failed (see [StuckOutbox]) is allowed to become
-     * sent, because the result was merely late.
-     */
-    fun sentUpdateSelection(typeColumn: String, errorColumn: String): String =
-        "($typeColumn != ${SmsType.FAILED} OR $errorColumn = ${StuckOutbox.SWEEP_ERROR_CODE})"
 }

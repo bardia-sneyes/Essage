@@ -42,7 +42,20 @@ data class Conversation(
 
 enum class Direction { Incoming, Outgoing }
 
-enum class MessageStatus { Received, Sending, Sent, Delivered, Failed }
+enum class MessageStatus {
+    Received,
+    Sending,
+
+    /** Not handed to the radio yet: the phone had no service. It goes by itself once service is back. */
+    Waiting,
+    Sent,
+    Delivered,
+    Failed,
+    ;
+
+    /** Not gone yet (sending, or waiting for service), so it can still be cancelled. */
+    val isOnItsWay: Boolean get() = this == Sending || this == Waiting
+}
 
 data class Message(
     /** Provider row id. SMS and MMS ids overlap, so (id, isMms) is the identity. */
@@ -249,6 +262,16 @@ interface SmsSender {
     suspend fun send(address: String, body: String, subscriptionId: Int = -1): Long
 }
 
+/** Outgoing messages that have not gone yet. */
+interface SendingControl {
+    /**
+     * Stops [messageId] while it is still waiting or sending, and marks it not sent so it can be
+     * retried. One still waiting for service never goes out. One already with the radio can't be
+     * called back: if it goes out anyway, it shows as sent. False when it was no longer on its way.
+     */
+    suspend fun cancel(messageId: Long, isMms: Boolean): Boolean
+}
+
 /** Picture, video etc. picked by the user to send. */
 data class OutgoingAttachment(
     /** Any readable content:// or file:// URI (photo picker, share sheet...). */
@@ -322,6 +345,17 @@ fun interface IncomingListener {
     suspend fun onIncoming(message: IncomingSms)
 }
 
+/**
+ * Told about an outgoing message that turned out not sent after it left the screen: the radio
+ * refused it, it never heard back, or it waited too long for service. Background thread.
+ */
+fun interface NotSentListener {
+    suspend fun onNotSent(message: NotSentMessage)
+}
+
+/** See [NotSentListener]. [body] is empty for an MMS. */
+data class NotSentMessage(val messageId: Long, val threadId: Long, val body: String, val isMms: Boolean)
+
 /** Told about an MMS whose download failed, so the user can be offered a retry. Background thread. */
 fun interface WaitingMmsListener {
     suspend fun onWaiting(mms: WaitingMms)
@@ -381,12 +415,23 @@ class Telephony internal constructor(
     val sims: SimCards,
     val options: TelephonyOptions,
     internal val transport: MmsTransport,
+    internal val outbox: Outbox,
 ) {
+    /** Cancels messages still on their way out. */
+    val sending: SendingControl get() = outbox
+
     /** Set once by the Application; receives downloaded MMS. */
     @Volatile var incomingListener: IncomingListener? = null
 
     /** Set once by the Application; receives MMS whose download failed. */
     @Volatile var waitingListener: WaitingMmsListener? = null
+
+    /** Set once by the Application; told about messages that turned out not sent. */
+    var notSentListener: NotSentListener?
+        get() = outbox.notSentListener
+        set(value) {
+            outbox.notSentListener = value
+        }
 
     companion object {
         @Volatile private var instance: Telephony? = null

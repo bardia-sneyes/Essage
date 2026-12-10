@@ -33,6 +33,9 @@ object ConversationIds {
     /** Notification tag of "picture message waiting" notices in one thread (id = the MMS row). */
     fun pendingMmsTag(threadId: Long): String = "$PENDING_MMS_TAG_PREFIX$threadId"
 
+    /** "Not sent to X" for a thread. */
+    fun notSentTag(threadId: Long): String = "not_sent:$threadId"
+
     /**
      * Notification tag of a code card. SMS and MMS rows share ids, so an MMS gets its own tag; the
      * SMS tag stays what it always was, so cards posted before an update are still found.

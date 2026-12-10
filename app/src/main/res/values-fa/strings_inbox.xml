@@ -82,6 +82,8 @@
     <string name="inbox_notif_body_more_attachments">%1$s (+%2$d)</string>
     <string name="inbox_notif_reply">پاسخ</string>
     <string name="inbox_notif_not_sent">ارسال نشد: %1$s</string>
+    <string name="inbox_notif_not_sent_to">به %1$s ارسال نشد</string>
+    <string name="inbox_notif_not_sent_hint">برای تلاش دوباره، گفتگو را باز کنید</string>
     <string name="inbox_notif_tap_to_download">برای دریافت ضربه بزنید</string>
     <string name="inbox_notif_picture_from">پیام تصویری از %1$s</string>
     <string name="inbox_notif_download">دریافت</string>

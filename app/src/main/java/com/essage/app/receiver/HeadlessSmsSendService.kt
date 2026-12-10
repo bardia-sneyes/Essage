@@ -7,6 +7,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import com.essage.app.essageApp
 import com.essage.app.util.SmsUri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** "Respond via message" from the incoming call screen: send without showing any UI. */
@@ -27,9 +28,16 @@ class HeadlessSmsSendService : Service() {
         val app = essageApp
         app.appScope.launch {
             try {
-                addresses.forEach { app.telephony.sender.send(it, text) }
-            } catch (e: Exception) {
-                Log.e("HeadlessSend", "Respond via message failed", e)
+                // One recipient that can't be sent to must not keep the text from the others.
+                for (address in addresses) {
+                    try {
+                        app.telephony.sender.send(address, text)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("HeadlessSend", "Respond via message failed", e)
+                    }
+                }
             } finally {
                 stopSelf(startId)
             }

@@ -24,6 +24,7 @@ internal class SmsManagerSender(
     private val context: Context,
     private val options: TelephonyOptions,
     private val sims: SubscriptionSimCards,
+    private val outbox: Outbox,
 ) : SmsSender {
 
     override suspend fun send(address: String, body: String, subscriptionId: Int): Long =
@@ -38,10 +39,13 @@ internal class SmsManagerSender(
             )
 
             val threadId = Threads.getOrCreateThreadId(context, address)
+            val now = System.currentTimeMillis()
             val values = ContentValues().apply {
                 put(SmsColumns.ADDRESS, address)
                 put(SmsColumns.BODY, body)
-                put(SmsColumns.DATE, System.currentTimeMillis())
+                put(SmsColumns.DATE, now)
+                // When it went to the radio: the outbox times the answer from here.
+                put(SmsColumns.DATE_SENT, now)
                 put(SmsColumns.READ, 1)
                 put(SmsColumns.SEEN, 1)
                 put(SmsColumns.TYPE, SmsType.OUTBOX)
@@ -54,15 +58,17 @@ internal class SmsManagerSender(
             val messageId = ContentUris.parseId(uri)
 
             try {
-                dispatch(messageId, address, body, sim)
+                handOff(messageId, address, body, sim)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "Sending SMS $messageId failed", e)
                 SmsStatusWriter.markSendResult(context, messageId, SendOutcome.Failed)
             }
+            outbox.changed()
             messageId
         }
 
-    private fun dispatch(messageId: Long, address: String, body: String, subscriptionId: Int) {
+    /** Gives a stored message to the radio, with sent and delivery callbacks. Throws when it can't. */
+    fun handOff(messageId: Long, address: String, body: String, subscriptionId: Int) {
         // The default SMS role grants SEND_SMS, but it can be revoked; fail the message instead of crashing.
         if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("SEND_SMS not granted")

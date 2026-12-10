@@ -239,6 +239,21 @@ object Fakes {
 
     val oneToOneEntries: List<ConversationEntry> by lazy { entries(oneToOneMessages, oneToOneHeader) }
 
+    /** Every state of an outgoing text: delivered, not sent, waiting for service, sending. */
+    val sendingEntries: List<ConversationEntry> by lazy {
+        val out = Direction.Outgoing
+        entries(
+            listOf(
+                message("Are we still on for tonight?", 20 * MINUTE),
+                message("Yes, see you at 8", 15 * MINUTE, out, MessageStatus.Delivered),
+                message("I'm running a bit late", 9 * MINUTE, out, MessageStatus.Failed),
+                message("Leaving the station now", 4 * MINUTE, out, MessageStatus.Waiting),
+                message("Order me a lemonade 🍋", 1 * MINUTE, out, MessageStatus.Sending),
+            ),
+            oneToOneHeader,
+        )
+    }
+
     val scheduled = listOf(
         ScheduledMessage(
             id = 1,

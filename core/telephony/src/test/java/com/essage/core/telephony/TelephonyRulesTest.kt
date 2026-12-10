@@ -27,8 +27,8 @@ class TelephonyRulesTest {
 
     @Test
     fun lateSentResultMayOverrideOnlyASweepFailure() {
-        val selection = SmsRules.sentUpdateSelection("type", "error_code")
-        assertEquals("(type != ${SmsType.FAILED} OR error_code = ${StuckOutbox.SWEEP_ERROR_CODE})", selection)
+        val selection = OutboxRules.sentUpdateSelection("type", "error_code")
+        assertEquals("(type != ${SmsType.FAILED} OR error_code = ${OutboxRules.SWEEP_ERROR_CODE})", selection)
     }
 
     @Test

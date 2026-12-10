@@ -38,6 +38,7 @@ import com.essage.core.otp.SenderOtpRule
 import com.essage.core.telephony.AttachmentTooLargeException
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
+import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.MessageDetails
 import com.essage.core.telephony.OutgoingAttachment
 import com.essage.core.telephony.Recipient
@@ -911,16 +912,20 @@ class ConversationViewModel(
         if (!retrying.add(key)) return
         viewModelScope.launch {
             try {
+                // The SIM it first went on may be gone (swapped, or turned off): use the default then.
+                val sim = message.subscriptionId.takeIf { sub ->
+                    sub < 0 || telephony.sims.active().any { it.subscriptionId == sub }
+                } ?: -1
                 if (message.isMms) {
                     // Send first: the new MMS reads its media from the failed copy's parts.
                     val media = message.attachments.map { OutgoingAttachment(it.uri.toUri(), it.contentType, it.name) }
                     val addresses = _header.value.addresses.ifEmpty { listOf(message.address) }
                     // Sending has no subject of its own: it goes in front of the text instead of getting lost.
-                    telephony.mms.send(addresses, ForwardText.join(listOf(message), withSubject = true), media, message.subscriptionId)
+                    telephony.mms.send(addresses, ForwardText.join(listOf(message), withSubject = true), media, sim)
                     repository.deleteMessage(message.id, isMms = true)
                 } else {
                     // Send first too: if it fails, the failed copy is still there to retry.
-                    telephony.sender.send(message.address, message.body, message.subscriptionId)
+                    telephony.sender.send(message.address, message.body, sim)
                     repository.deleteMessage(message.id, isMms = false)
                 }
             } catch (e: Exception) {
@@ -929,6 +934,27 @@ class ConversationViewModel(
                 _error.value = sendError(e)
             } finally {
                 retrying.remove(key)
+            }
+        }
+    }
+
+    /**
+     * Stops a message that is still waiting for service or sending. One still waiting never goes;
+     * one the radio already has can't be called back, which the notice says.
+     */
+    fun cancelSending(message: Message) {
+        val wasWithRadio = message.status == MessageStatus.Sending
+        viewModelScope.launch {
+            try {
+                if (!telephony.sending.cancel(message.id, message.isMms)) {
+                    _notice.value = AppText.get(R.string.conv_cancel_sending_too_late)
+                } else if (wasWithRadio) {
+                    _notice.value = AppText.get(R.string.conv_cancel_sending_radio)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Cancel sending failed", e)
+                _error.value = AppText.get(R.string.conv_action_failed, AppText.get(R.string.conv_cancel_sending), e.message.orEmpty()).trim()
             }
         }
     }

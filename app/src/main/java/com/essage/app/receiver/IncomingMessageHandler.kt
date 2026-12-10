@@ -21,6 +21,7 @@ import com.essage.core.intelligence.MessageInput
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.IncomingSms
+import com.essage.core.telephony.NotSentMessage
 import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
@@ -173,6 +174,21 @@ class IncomingMessageHandler(private val app: EssageApp) {
         if (ActiveConversation.isShowing(mms.threadId)) return
         if (isMuted(mms.threadId, mms.address)) return
         app.notifier.showWaitingMms(mms, sender)
+    }
+
+    /** A message failed after the user left it: say so, unless its conversation is on screen. */
+    suspend fun handleNotSent(message: NotSentMessage) {
+        if (ActiveConversation.isShowing(message.threadId)) return
+        val label = try {
+            app.data.conversations.nameOf(message.threadId)
+                ?: app.telephony.repository.conversation(message.threadId)?.title
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not name the thread of an unsent message", e)
+            null
+        } ?: return
+        app.notifier.showNotSent(message.threadId, label, message.body)
     }
 
     /**

@@ -541,6 +541,7 @@ fun ConversationScreen(
                 }
             },
             onRetry = viewModel::retry,
+            onCancelSending = viewModel::cancelSending,
             onWrongCode = { entry -> pickingCode = entry },
             onCopyCode = { code ->
                 copySensitive(context, code)
@@ -849,6 +850,8 @@ internal class ConversationActions(
     val onLongPressMessage: (Message) -> Unit,
     val onRetry: (Message) -> Unit,
     val onCopyCode: (String) -> Unit,
+    /** "Cancel sending" under a message still waiting or sending. */
+    val onCancelSending: (Message) -> Unit = {},
     /** "Not the code?" under a message's code chip. */
     val onWrongCode: (ConversationEntry.Bubble) -> Unit = {},
     val onOpenAttachment: (Attachment) -> Unit,
@@ -1035,6 +1038,7 @@ internal fun ConversationContent(
                                 highlight = state.searchQuery,
                                 onLongPress = { actions.onLongPressMessage(entry.message) },
                                 onRetry = { actions.onRetry(entry.message) },
+                                onCancelSending = { actions.onCancelSending(entry.message) },
                                 onCopyCode = actions.onCopyCode,
                                 onWrongCode = { actions.onWrongCode(entry) },
                                 onOpenAttachment = actions.onOpenAttachment,
@@ -1606,12 +1610,14 @@ private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatab
 }
 
 /** Status label under a run of outgoing messages. */
+@Composable
 internal fun statusLabel(status: MessageStatus): String? = when (status) {
     MessageStatus.Received -> null
-    MessageStatus.Sending -> AppText.get(R.string.conv_status_sending)
-    MessageStatus.Sent -> AppText.get(R.string.conv_status_sent)
-    MessageStatus.Delivered -> AppText.get(R.string.conv_status_delivered)
-    MessageStatus.Failed -> AppText.get(R.string.conv_status_failed_retry)
+    MessageStatus.Sending -> stringResource(R.string.conv_status_sending)
+    MessageStatus.Waiting -> stringResource(R.string.conv_status_waiting)
+    MessageStatus.Sent -> stringResource(R.string.conv_status_sent)
+    MessageStatus.Delivered -> stringResource(R.string.conv_status_delivered)
+    MessageStatus.Failed -> stringResource(R.string.conv_status_failed_retry)
 }
 
 /** Names a SIM slot ("SIM 1") in the app language, for [SimChoice.slotLabel]. */

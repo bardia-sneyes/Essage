@@ -103,6 +103,7 @@
     <string name="conv_sim_pick_title">Send from</string>
     <string name="conv_sim_slot">SIM %1$d</string>
     <string name="conv_status_sending">Sending…</string>
+    <string name="conv_status_waiting">Waiting for service…</string>
     <string name="conv_status_sent">Sent</string>
     <string name="conv_status_delivered">Delivered</string>
     <string name="conv_status_failed_retry">Not sent · Tap to retry</string>
@@ -136,6 +137,9 @@
     <string name="conv_already_on_way">That message is already on its way</string>
     <string name="conv_cancel_scheduled">Cancel scheduled</string>
     <string name="conv_too_late">Too late: it is being sent</string>
+    <string name="conv_cancel_sending">Cancel sending</string>
+    <string name="conv_cancel_sending_too_late">Too late to cancel</string>
+    <string name="conv_cancel_sending_radio">Marked not sent. The network may already have it, so it could still arrive.</string>
     <string name="conv_action_failed">%1$s failed. %2$s</string>
     <string name="conv_max_attachments">Up to %1$d attachments per message</string>
     <string name="conv_download_failed">Couldn\'t download. %1$s</string>
@@ -164,6 +168,7 @@
     <string name="conv_type_sms">SMS</string>
     <string name="conv_state_received">Received</string>
     <string name="conv_state_sending">Sending</string>
+    <string name="conv_state_waiting">Waiting for service</string>
     <string name="conv_state_sent">Sent</string>
     <string name="conv_state_delivered">Delivered</string>
     <string name="conv_state_not_sent">Not sent</string>

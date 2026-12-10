@@ -193,7 +193,7 @@ object ConversationEntries {
             } else {
                 null
             }
-            val showMeta = endsRun || message.status == MessageStatus.Failed || message.status == MessageStatus.Sending
+            val showMeta = endsRun || message.status == MessageStatus.Failed || message.status.isOnItsWay
             val found = if (extract != null && message.direction == Direction.Incoming && message.body.isNotBlank()) {
                 extract(message)
             } else {

@@ -70,6 +70,13 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         textScale = 1.15f,
     )
 
+    /** Outgoing states: not sent (tap to retry), waiting for service and sending, each with Cancel. */
+    @Test
+    fun sendingStates() = conversation(
+        "conversation-sending",
+        oneToOne.copy(entries = Fakes.sendingEntries, scheduled = emptyList(), replies = emptyList(), summary = null, sims = emptyList()),
+    )
+
     /** Newest at the bottom: smart replies, delivered + failed + scheduled, SIM chip, summary bar. */
     @Test
     fun oneToOneNewest() = conversation("conversation-1to1", oneToOne.copy(entries = Fakes.oneToOneEntries))

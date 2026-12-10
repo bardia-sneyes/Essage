@@ -20,7 +20,9 @@ internal fun smsMessageStatus(type: Int, status: Int): MessageStatus = when (typ
         SmsStatus.FAILED -> MessageStatus.Failed
         else -> MessageStatus.Sent
     }
-    SmsType.OUTBOX, SmsType.QUEUED -> MessageStatus.Sending
+    SmsType.OUTBOX -> MessageStatus.Sending
+    // Held back until the phone has service again (see Outbox).
+    SmsType.QUEUED -> MessageStatus.Waiting
     SmsType.FAILED -> MessageStatus.Failed
     // Drafts are not really sent yet; show them as pending.
     else -> MessageStatus.Sending
@@ -213,16 +215,30 @@ private const val TP_STATUS_PENDING_MIN = 0x20
 private const val TP_STATUS_FAILED_MIN = 0x40
 
 /** What to write after a part of a multipart SMS reported its send result. */
-internal enum class SendOutcome { Pending, Sent, Failed }
+internal enum class SendOutcome {
+    Pending,
+    Sent,
+    Failed,
 
-/** Part results reported so far for one multipart message. */
-internal data class PartProgress(val reported: Int, val failed: Boolean)
+    /** No part went out because the phone had no service: the message can wait and go again later. */
+    NoService,
+}
+
+/** What the radio said about one part. */
+internal enum class PartResult { Ok, NoService, Failed }
+
+/**
+ * Part results reported so far for one multipart message: how many reported, whether one failed
+ * outright, and how many went out.
+ */
+internal data class PartProgress(val reported: Int, val failed: Boolean, val sent: Int = 0)
 
 /** Where [PartTracker] keeps progress. Must be thread-safe or used under the tracker's lock. */
 internal interface PartProgressStore {
     fun load(messageId: Long): PartProgress?
     fun save(messageId: Long, progress: PartProgress)
     fun remove(messageId: Long)
+    fun ids(): Set<Long>
 }
 
 internal class InMemoryPartProgressStore : PartProgressStore {
@@ -234,27 +250,54 @@ internal class InMemoryPartProgressStore : PartProgressStore {
     override fun remove(messageId: Long) {
         states.remove(messageId)
     }
+    override fun ids(): Set<Long> = states.keys.toSet()
 }
 
 /**
  * Tracks send results of multipart messages: a message is sent once every part reported
- * success, and failed as soon as any part fails. Progress lives in [store] so it survives the
- * process being killed between parts; thread-safe.
+ * success, and failed as soon as any part fails outright. Parts refused for lack of service wait
+ * for the rest: only when none went out at all can the message safely go again later
+ * ([SendOutcome.NoService]); if some did, it is failed. Progress lives in [store] so it survives
+ * the process being killed between parts; thread-safe.
  */
 internal class PartTracker(private val store: PartProgressStore = InMemoryPartProgressStore()) {
 
     @Synchronized
-    fun report(messageId: Long, partCount: Int, success: Boolean): SendOutcome {
-        if (partCount <= 1) return if (success) SendOutcome.Sent else SendOutcome.Failed
+    fun report(messageId: Long, partCount: Int, result: PartResult): SendOutcome {
+        if (partCount <= 1) {
+            return when (result) {
+                PartResult.Ok -> SendOutcome.Sent
+                PartResult.NoService -> SendOutcome.NoService
+                PartResult.Failed -> SendOutcome.Failed
+            }
+        }
         val before = store.load(messageId) ?: PartProgress(0, false)
-        val state = PartProgress(before.reported + 1, before.failed || !success)
+        val state = PartProgress(
+            reported = before.reported + 1,
+            failed = before.failed || result == PartResult.Failed,
+            sent = before.sent + if (result == PartResult.Ok) 1 else 0,
+        )
         val done = state.reported >= partCount
         if (done) store.remove(messageId) else store.save(messageId, state)
         return when {
-            !success -> SendOutcome.Failed
+            result == PartResult.Failed -> SendOutcome.Failed
+            // Already written as failed by the part that failed.
             state.failed -> SendOutcome.Pending
-            done -> SendOutcome.Sent
-            else -> SendOutcome.Pending
+            !done -> SendOutcome.Pending
+            state.sent >= partCount -> SendOutcome.Sent
+            state.sent == 0 -> SendOutcome.NoService
+            // Some parts went out and some found no service: sending again would repeat them.
+            else -> SendOutcome.Failed
         }
+    }
+
+    /** Forgets [messageId]: it was cancelled, timed out or is about to go again. */
+    @Synchronized
+    fun forget(messageId: Long) = store.remove(messageId)
+
+    /** Drops progress of every message not in [keep] (results that will never come). */
+    @Synchronized
+    fun retainOnly(keep: Set<Long>) {
+        store.ids().filterNot { it in keep }.forEach(store::remove)
     }
 }

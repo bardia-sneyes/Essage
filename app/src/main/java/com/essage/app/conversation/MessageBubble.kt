@@ -110,6 +110,8 @@ internal fun MessageBubble(
     onChip: (ChipAction) -> Unit = {},
     /** "Not the code?" next to the Copy chip: pick the right number, or say there is none. */
     onWrongCode: () -> Unit = {},
+    /** "Cancel sending" under an outgoing message that is still waiting or sending. */
+    onCancelSending: () -> Unit = {},
     /** Messages are being picked: taps toggle this one instead of opening or retrying. */
     selectionMode: Boolean = false,
     selected: Boolean = false,
@@ -401,6 +403,14 @@ internal fun MessageBubble(
                                     },
                                 )
                             }
+                        }
+                        if (outgoing && message.status.isOnItsWay && !selectionMode) {
+                            Tag(
+                                text = stringResource(R.string.conv_cancel_sending),
+                                glyph = GlyphType.Close,
+                                onClick = onCancelSending,
+                                selectable = false,
+                            )
                         }
                     }
                 } else if (starred) {

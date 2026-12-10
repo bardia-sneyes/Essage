@@ -12,7 +12,10 @@ import android.telephony.SubscriptionManager
 import android.util.Log
 
 /** [IncomingSmsProcessor] that stores SMS_DELIVER messages in the provider inbox. */
-internal class ProviderIncomingSmsProcessor(private val context: Context) : IncomingSmsProcessor {
+internal class ProviderIncomingSmsProcessor(
+    private val context: Context,
+    private val onReceived: () -> Unit = {},
+) : IncomingSmsProcessor {
 
     override fun process(intent: Intent): IncomingSms? {
         val messages: List<SmsMessage> = try {
@@ -31,6 +34,7 @@ internal class ProviderIncomingSmsProcessor(private val context: Context) : Inco
                 timestampMillis = it.timestampMillis,
             )
         }
+        onReceived()
         val subscriptionId = subscriptionId(intent)
         // A single broadcast normally carries one sender; store every sender just in case.
         return joinParts(parts)

@@ -140,6 +140,31 @@ class Notifier(
     }
 
     /**
+     * "Not sent to X": a message failed after the user left it (no answer from the network, or no
+     * service for too long). Tapping opens the thread, where the message can be retried.
+     */
+    fun showNotSent(threadId: Long, label: String, body: String) {
+        val text = if (body.isBlank() || preview() == NotificationPreview.Hide) {
+            context.getString(R.string.inbox_notif_not_sent_hint)
+        } else {
+            Quotes.parse(body)?.reply ?: body
+        }
+        val notification = NotificationCompat.Builder(context, conversations.channelFor(threadId))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(label), largeIconPx()))
+            .setContentTitle(context.getString(R.string.inbox_notif_not_sent_to, label))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openThread(threadId))
+            .build()
+        post(ConversationIds.notSentTag(threadId), 0, notification)
+    }
+
+    /**
      * An MMS waiting on the carrier because auto-download is off: "Picture message from X",
      * tap (or Download) fetches it. The downloaded message then notifies like any other.
      */
@@ -294,6 +319,7 @@ class Notifier(
             synchronized(threadLock) { recentStyles.remove(threadId) }
         }
         cancelWaitingMms(threadId, active)
+        manager.cancel(ConversationIds.notSentTag(threadId), 0)
     }
 
     /**
@@ -316,6 +342,7 @@ class Notifier(
         manager.cancel(TAG_THREAD, threadId.toInt())
         synchronized(threadLock) { recentStyles.remove(threadId) }
         cancelWaitingMms(threadId, activeNotifications())
+        manager.cancel(ConversationIds.notSentTag(threadId), 0)
         conversations.remove(threadId)
     }
 

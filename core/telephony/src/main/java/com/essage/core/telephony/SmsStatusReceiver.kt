@@ -44,8 +44,15 @@ class SmsStatusReceiver : BroadcastReceiver() {
         val partCount = intent.getIntExtra(EXTRA_PART_COUNT, 1)
         val success = result == Activity.RESULT_OK
         if (!success) Log.w(TAG, "SMS $messageId part failed with result $result")
-        val outcome = tracker(context).report(messageId, partCount, success)
-        SmsStatusWriter.markSendResult(context, messageId, outcome)
+        val outbox = Telephony.create(context).outbox
+        when (val outcome = tracker(context).report(messageId, partCount, OutboxRules.partResult(success, result))) {
+            SendOutcome.NoService -> outbox.markWaiting(messageId)
+            else -> {
+                SmsStatusWriter.markSendResult(context, messageId, outcome)
+                if (outcome != SendOutcome.Pending) outbox.changed()
+                if (outcome == SendOutcome.Failed) outbox.reportNotSent(messageId, isMms = false)
+            }
+        }
     }
 
     private fun onDelivered(context: Context, intent: Intent, messageId: Long) {
@@ -76,7 +83,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
         @Volatile
         private var tracker: PartTracker? = null
 
-        private fun tracker(context: Context): PartTracker =
+        internal fun tracker(context: Context): PartTracker =
             tracker ?: synchronized(this) {
                 tracker ?: PartTracker(
                     PrefsPartProgressStore(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
@@ -88,19 +95,34 @@ class SmsStatusReceiver : BroadcastReceiver() {
 /** [PartProgressStore] on SharedPreferences, so a killed process does not lose part counts. */
 private class PrefsPartProgressStore(private val prefs: SharedPreferences) : PartProgressStore {
 
-    override fun load(messageId: Long): PartProgress? {
-        val raw = prefs.getString(messageId.toString(), null) ?: return null
-        val (reported, failed) = raw.split(':').takeIf { it.size == 2 } ?: return null
-        return PartProgress(reported.toIntOrNull() ?: return null, failed == "1")
-    }
+    override fun load(messageId: Long): PartProgress? =
+        PartProgressFormat.parse(prefs.getString(messageId.toString(), null) ?: return null)
 
     override fun save(messageId: Long, progress: PartProgress) {
         // commit(): the receiver can be killed right after, and apply() may not have hit disk.
-        prefs.edit().putString(messageId.toString(), "${progress.reported}:${if (progress.failed) 1 else 0}").commit()
+        prefs.edit().putString(messageId.toString(), PartProgressFormat.format(progress)).commit()
     }
+
+    override fun ids(): Set<Long> = prefs.all.keys.mapNotNull { it.toLongOrNull() }.toSet()
 
     override fun remove(messageId: Long) {
         prefs.edit().remove(messageId.toString()).commit()
+    }
+}
+
+/** How [PrefsPartProgressStore] writes progress: "reported:failed:sent". */
+internal object PartProgressFormat {
+    fun format(progress: PartProgress): String =
+        "${progress.reported}:${if (progress.failed) 1 else 0}:${progress.sent}"
+
+    fun parse(raw: String): PartProgress? {
+        val fields = raw.split(':')
+        if (fields.size !in 2..3) return null
+        val reported = fields[0].toIntOrNull() ?: return null
+        // Written before parts were counted as sent: assume they all were, so such a message is
+        // never sent again by itself.
+        val sent = fields.getOrNull(2)?.toIntOrNull() ?: reported
+        return PartProgress(reported, fields[1] == "1", sent)
     }
 }
 
@@ -112,16 +134,18 @@ internal object SmsStatusWriter {
             SendOutcome.Pending -> return
             SendOutcome.Sent -> SmsType.SENT
             SendOutcome.Failed -> SmsType.FAILED
+            // Written by Outbox.markWaiting instead.
+            SendOutcome.NoService -> return
         }
         val values = ContentValues().apply {
             put(SmsColumns.TYPE, type)
-            // A genuine result also clears the sweep's marker.
-            put(StuckOutbox.ERROR_CODE_COLUMN, 0)
+            // A genuine result also clears the timeout's marker.
+            put(OutboxRules.ERROR_CODE_COLUMN, 0)
         }
         // Never turn a message that already failed (another part) back into "sent", except one
-        // that only the startup sweep failed: its result was just late.
+        // that only the timeout or Cancel failed: its result was just late.
         val selection = if (type == SmsType.SENT) {
-            SmsRules.sentUpdateSelection(SmsColumns.TYPE, StuckOutbox.ERROR_CODE_COLUMN)
+            OutboxRules.sentUpdateSelection(SmsColumns.TYPE, OutboxRules.ERROR_CODE_COLUMN)
         } else {
             null
         }

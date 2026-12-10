@@ -103,6 +103,7 @@
     <string name="conv_sim_pick_title">ارسال با</string>
     <string name="conv_sim_slot">سیم‌کارت %1$d</string>
     <string name="conv_status_sending">در حال ارسال…</string>
+    <string name="conv_status_waiting">در انتظار آنتن…</string>
     <string name="conv_status_sent">ارسال شد</string>
     <string name="conv_status_delivered">تحویل شد</string>
     <string name="conv_status_failed_retry">ارسال نشد · برای تلاش دوباره ضربه بزنید</string>
@@ -136,6 +137,9 @@
     <string name="conv_already_on_way">این پیام در حال ارسال است</string>
     <string name="conv_cancel_scheduled">لغو زمان‌بندی</string>
     <string name="conv_too_late">دیر شد: پیام در حال ارسال است</string>
+    <string name="conv_cancel_sending">لغو ارسال</string>
+    <string name="conv_cancel_sending_too_late">برای لغو دیر شد</string>
+    <string name="conv_cancel_sending_radio">ارسال‌نشده علامت خورد. شاید شبکه پیام را گرفته باشد و باز هم برسد.</string>
     <string name="conv_action_failed">%1$s انجام نشد. %2$s</string>
     <string name="conv_max_attachments">حداکثر %1$d پیوست برای هر پیام</string>
     <string name="conv_download_failed">دریافت نشد. %1$s</string>
@@ -164,6 +168,7 @@
     <string name="conv_type_sms">پیامک</string>
     <string name="conv_state_received">دریافت شد</string>
     <string name="conv_state_sending">در حال ارسال</string>
+    <string name="conv_state_waiting">در انتظار آنتن</string>
     <string name="conv_state_sent">ارسال شد</string>
     <string name="conv_state_delivered">تحویل شد</string>
     <string name="conv_state_not_sent">ارسال نشد</string>

@@ -82,6 +82,8 @@
     <string name="inbox_notif_body_more_attachments">%1$s (+%2$d)</string>
     <string name="inbox_notif_reply">Reply</string>
     <string name="inbox_notif_not_sent">Not sent: %1$s</string>
+    <string name="inbox_notif_not_sent_to">Not sent to %1$s</string>
+    <string name="inbox_notif_not_sent_hint">Open the conversation to try again</string>
     <string name="inbox_notif_tap_to_download">Tap to download</string>
     <string name="inbox_notif_picture_from">Picture message from %1$s</string>
     <string name="inbox_notif_download">Download</string>

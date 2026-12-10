@@ -95,6 +95,10 @@ internal class MmsTransport(
     private val store: MmsStore,
     private val options: TelephonyOptions,
     private val sims: SubscriptionSimCards,
+    /** An MMS went to the radio: the outbox starts timing its answer. */
+    private val onHandedOff: () -> Unit = {},
+    /** The radio refused an MMS. */
+    private val onSendFailed: (rowId: Long) -> Unit = {},
 ) : IncomingMmsProcessor, MmsSender {
 
     /**
@@ -352,6 +356,7 @@ internal class MmsTransport(
             file.delete()
             store.markFailed(rowId)
         }
+        onHandedOff()
         rowId
     }
 
@@ -397,6 +402,7 @@ internal class MmsTransport(
         } else {
             Log.w(TAG, "MMS $rowId failed: result $resultCode, response ${conf?.responseStatus}")
             store.markFailed(rowId, conf?.responseStatus)
+            onSendFailed(rowId)
         }
     }
 

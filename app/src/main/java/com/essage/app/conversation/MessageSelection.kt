@@ -89,6 +89,7 @@ data class DetailLabels(
     val slot: (Int) -> String = { "SIM $it" },
     val statusReceived: String = "Received",
     val statusSending: String = "Sending",
+    val statusWaiting: String = "Waiting for service",
     val statusSent: String = "Sent",
     val statusDelivered: String = "Delivered",
     val statusFailed: String = "Not sent",
@@ -110,6 +111,7 @@ data class DetailLabels(
             slot = { AppText.get(R.string.conv_sim_slot, it) },
             statusReceived = AppText.get(R.string.conv_state_received),
             statusSending = AppText.get(R.string.conv_state_sending),
+            statusWaiting = AppText.get(R.string.conv_state_waiting),
             statusSent = AppText.get(R.string.conv_state_sent),
             statusDelivered = AppText.get(R.string.conv_state_delivered),
             statusFailed = AppText.get(R.string.conv_state_not_sent),
@@ -167,6 +169,7 @@ object MessageDetailRows {
     fun status(status: MessageStatus, labels: DetailLabels = DetailLabels()): String = when (status) {
         MessageStatus.Received -> labels.statusReceived
         MessageStatus.Sending -> labels.statusSending
+        MessageStatus.Waiting -> labels.statusWaiting
         MessageStatus.Sent -> labels.statusSent
         MessageStatus.Delivered -> labels.statusDelivered
         MessageStatus.Failed -> labels.statusFailed

@@ -18,24 +18,34 @@ internal fun createTelephony(context: Context): Telephony {
     val contacts = ContactLookup(context)
     val options = TelephonyOptions()
     val sims = SubscriptionSimCards(context)
-    val transport = MmsTransport(context, MmsStore(context, sims), options, sims)
+    val outbox = Outbox(context) { SmsStatusReceiver.tracker(context) }
+    val transport = MmsTransport(
+        context, MmsStore(context, sims), options, sims,
+        onHandedOff = outbox::changed,
+        onSendFailed = { outbox.reportNotSent(it, isMms = true) },
+    )
+    val sender = SmsManagerSender(context, options, sims, outbox)
+    outbox.resend = sender::handOff
     val telephony = Telephony(
         repository = ProviderMessagesRepository(context, contacts),
-        sender = SmsManagerSender(context, options, sims),
-        incoming = ProviderIncomingSmsProcessor(context),
+        sender = sender,
+        // A text coming in means there is service again: anything waiting for it can go.
+        incoming = ProviderIncomingSmsProcessor(context, onReceived = outbox::serviceBack),
         role = RoleManagerDefaultSmsRole(context),
         mms = transport,
         incomingMms = transport,
         sims = sims,
         options = options,
         transport = transport,
+        outbox = outbox,
     )
     // A download the system never reports back on is reported like a failed one.
     transport.onDownloadGaveUp = { waiting -> telephony.waitingListener?.onWaiting(waiting) }
-    // Leftover PDU files from results that never came back, and stuck outbox rows; off the main thread.
+    // Leftover PDU files from results that never came back; outgoing messages that timed out,
+    // or wait for service, while the app was not running. Off the main thread.
     startupScope.launch {
         MmsFiles.prune(context)
-        StuckOutbox.sweep(context)
+        outbox.check()
     }
     return telephony
 }
