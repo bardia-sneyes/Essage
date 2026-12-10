@@ -61,6 +61,11 @@ class BackupMessagesTest {
             BackupMessages.imported(ImportResult(10, 2, duplicatesSkipped = 4, failed = 1, prefsRestored = 2)),
         )
         assertEquals("Restored 0 messages", BackupMessages.imported(ImportResult(0, 0, 0, 0, 0)))
+        // Not the default SMS app: settings come back, the messages are counted and the reason given.
+        assertEquals(
+            "Restored 0 messages · 3 settings · 40 messages skipped: only the default SMS app can restore messages",
+            BackupMessages.imported(ImportResult(0, 0, 0, 0, prefsRestored = 3, needsDefault = 40)),
+        )
     }
 
     @Test

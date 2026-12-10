@@ -18,6 +18,8 @@ data class ImportResult(
      * blocked senders, spam list entries, and drafts, scheduled messages and code rules that were not here yet.
      */
     val prefsRestored: Int,
+    /** Messages left out because Essage was not the default SMS app (only that app may write them). */
+    val needsDefault: Int = 0,
 )
 
 /** One message as the [BackupAnnotator] sees it while an export runs. */
@@ -49,7 +51,7 @@ interface BackupAnnotator {
     suspend fun threads(): List<Map<String, Any?>>
 }
 
-/** Writing a backup needs the provider: the app must be the default SMS app to restore. */
+/** Writing messages needs the provider: only the default SMS app may restore them. */
 class NotDefaultSmsAppException : IllegalStateException("Restoring messages needs Essage to be the default SMS app")
 
 /**
@@ -83,7 +85,8 @@ interface Backup {
      * Restores a file written by [export] into the system provider, skipping messages already
      * present. Outgoing messages that were never sent come back as failed, never as queued.
      * @throws BackupFormatException for a file that is not an Essage backup or is newer.
-     * @throws NotDefaultSmsAppException when Essage is not the default SMS app.
+     * When Essage is not the default SMS app, only settings and lists are restored and the
+     * messages are counted in [ImportResult.needsDefault].
      */
     suspend fun import(
         uri: Uri,

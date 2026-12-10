@@ -1,5 +1,6 @@
 package com.essage.app.settings
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,12 @@ internal fun BackupSection(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) controller.import(uri)
     }
+    // Some file managers label .json as plain text or octet-stream.
+    val pickBackup = { importLauncher.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream")) }
+    // Only the default SMS app can write messages back, so Import offers the role first when Essage
+    // lacks it. Declining still imports: settings and lists come back, and the result says how many
+    // messages were left out.
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { pickBackup() }
     BackupSectionContent(
         state = state,
         includeMedia = includeMedia,
@@ -59,8 +66,16 @@ internal fun BackupSection(
         },
         onImport = {
             controller.dismiss()
-            // Some file managers label .json as plain text or octet-stream.
-            importLauncher.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream"))
+            val role = app.telephony.role
+            if (!role.isDefault() && role.canRequest()) {
+                try {
+                    roleLauncher.launch(role.requestIntent())
+                } catch (e: ActivityNotFoundException) {
+                    pickBackup()
+                }
+            } else {
+                pickBackup()
+            }
         },
         onCancel = controller::cancel,
         onDismiss = controller::dismiss,

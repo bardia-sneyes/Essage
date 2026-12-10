@@ -288,14 +288,18 @@ internal class ProviderBackup(
         uri: Uri,
         progress: (done: Int, total: Int) -> Unit,
     ): ImportResult = withContext(Dispatchers.IO) {
-        if (Sms.getDefaultSmsPackage(context) != context.packageName) throw NotDefaultSmsAppException()
+        // Only the default SMS app may write messages; the rest of the file (Essage's own settings
+        // and lists) restores either way, and the messages are counted so the user hears why.
+        val writeMessages = isDefaultSmsApp()
         val job = coroutineContext
-        val threads = threadAddresses()
+        val threads = if (writeMessages) threadAddresses() else emptyMap()
         val existing = DuplicateSet()
-        existingSmsKeys(existing)
-        existingMmsKeys(threads, existing)
+        if (writeMessages) {
+            existingSmsKeys(existing)
+            existingMmsKeys(threads, existing)
+        }
 
-        val visitor = ImportVisitor(job, existing, HashMap(threads), progress)
+        val visitor = ImportVisitor(job, existing, HashMap(threads), progress, writeMessages)
         val input = resolver.openInputStream(uri) ?: throw IOException("Cannot read $uri")
         input.use { stream ->
             val reader = JsonReader(InputStreamReader(BufferedInputStream(stream), Charsets.UTF_8))
@@ -311,7 +315,26 @@ internal class ProviderBackup(
             duplicatesSkipped = visitor.duplicates,
             failed = visitor.failed,
             prefsRestored = prefsRestored,
+            needsDefault = visitor.needsDefault,
         )
+    }
+
+    /**
+     * The role check the rest of the app trusts, with the provider's answer as a second opinion:
+     * on some phones `getDefaultSmsPackage` answers null or another package while Essage holds the role.
+     */
+    private fun isDefaultSmsApp(): Boolean {
+        val role = try {
+            telephony().role.isDefault()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Cannot read the SMS role", e)
+            false
+        }
+        if (role) return true
+        val provider = Sms.getDefaultSmsPackage(context)
+        if (provider == context.packageName) return true
+        Log.w(TAG, "Not the default SMS app: role held=$role, provider says $provider, we are ${context.packageName}")
+        return false
     }
 
     private inner class ImportVisitor(
@@ -320,6 +343,8 @@ internal class ProviderBackup(
         /** Thread id -> recipients; grows when a thread the restore created is met. */
         private val threads: MutableMap<Long, List<String>>,
         private val progress: (Int, Int) -> Unit,
+        /** False when Essage is not the default SMS app: messages are counted in [needsDefault], not written. */
+        private val writeMessages: Boolean,
     ) : BackupVisitor {
         private val unknownThreads = HashSet<Long>()
         var total = 0
@@ -328,6 +353,7 @@ internal class ProviderBackup(
         var mmsRestored = 0
         var duplicates = 0
         var failed = 0
+        var needsDefault = 0
         var prefs: BackupPrefs? = null
         private val batch = ArrayList<ContentValues>(SMS_BATCH)
 
@@ -342,6 +368,11 @@ internal class ProviderBackup(
 
         override fun sms(record: SmsRecord) {
             job.ensureActive()
+            if (!writeMessages) {
+                needsDefault++
+                tick()
+                return
+            }
             val type = restoredSmsType(record.type)
             val keys = listOf(
                 DuplicateKeys.sms(record.address, record.dateMillis, record.body, record.type),
@@ -359,6 +390,11 @@ internal class ProviderBackup(
 
         override fun mms(record: MmsRecord) {
             job.ensureActive()
+            if (!writeMessages) {
+                needsDefault++
+                tick()
+                return
+            }
             flushSms()
             val box = restoredMmsBox(record.box)
             val key = ParticipantKey.of(record.threadAddresses)

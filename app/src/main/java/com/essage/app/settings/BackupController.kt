@@ -66,6 +66,7 @@ object BackupMessages {
         if (result.duplicatesSkipped > 0) add(AppText.get(R.string.set_backup_already_here, result.duplicatesSkipped))
         if (result.prefsRestored > 0) add(AppText.plural(R.plurals.set_backup_settings, result.prefsRestored))
         if (result.failed > 0) add(AppText.get(R.string.set_backup_failed_count, result.failed))
+        if (result.needsDefault > 0) add(AppText.plural(R.plurals.set_backup_needs_default, result.needsDefault))
     }.joinToString(" · ")
 
     fun failure(kind: BackupKind, error: Throwable): String = when (error) {

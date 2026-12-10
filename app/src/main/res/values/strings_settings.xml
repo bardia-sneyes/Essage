@@ -157,6 +157,10 @@
         <item quantity="one">%d setting</item>
         <item quantity="other">%d settings</item>
     </plurals>
+    <plurals name="set_backup_needs_default">
+        <item quantity="one">%d message skipped: only the default SMS app can restore messages</item>
+        <item quantity="other">%d messages skipped: only the default SMS app can restore messages</item>
+    </plurals>
     <string name="set_backup_failed_count">%1$d failed</string>
     <string name="set_backup_not_default">Restoring needs Essage to be your default SMS app</string>
     <string name="set_backup_bad_format">Not an Essage backup, or made by a newer version (%1$s)</string>
