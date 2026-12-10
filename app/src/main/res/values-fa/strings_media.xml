@@ -96,6 +96,7 @@
     <string name="media_cant_read_contact">این مخاطب خوانده نمی‌شود</string>
     <string name="media_no_room_voice">در این پیام جایی برای پیام صوتی نمانده است</string>
     <string name="media_mic_unavailable">فعلاً نمی‌توان از میکروفون استفاده کرد</string>
+    <string name="media_open_settings">تنظیمات</string>
     <string name="media_hold_to_record_hint">برای ضبط، میکروفون را نگه دارید و برای پایان رها کنید</string>
     <string name="media_voice_at_limit">پیام صوتی در سقف حجم پیام متوقف شد</string>
     <string name="media_finding_location">در حال یافتن موقعیت شما…</string>

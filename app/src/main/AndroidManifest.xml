@@ -187,7 +187,14 @@
             android:name=".util.ShareFileProvider"
             android:authorities="${applicationId}.files"
             android:exported="false"
-            android:grantUriPermissions="true" />
+            android:grantUriPermissions="true">
+            <!-- FileProvider.getUriForFile (voice notes, camera shots, shared copies) reads the
+                 paths from here until the provider itself has served a file; without it the
+                 first such call in a fresh process throws. -->
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
     </application>
 
 </manifest>

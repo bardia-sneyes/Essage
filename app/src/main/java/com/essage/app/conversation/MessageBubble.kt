@@ -45,9 +45,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkInteractionListener
 import android.content.ActivityNotFoundException
@@ -87,6 +90,7 @@ import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessageStatus
+import kotlinx.coroutines.delay
 
 /**
  * Outgoing: the brand gradient on the end side, glowing softly. Incoming: a raised surface on
@@ -415,9 +419,21 @@ internal fun MessageBubble(
                                 )
                             }
                         }
+                        // A text usually goes within a second: Cancel appears only once sending is taking a
+                        // while, and at once when it is waiting for service.
+                        val onItsWay = outgoing && message.status.isOnItsWay
+                        var cancelReady by remember(message.id) {
+                            mutableStateOf(message.status == MessageStatus.Waiting || sendingFor(message.dateMillis) >= CANCEL_AFTER_MILLIS)
+                        }
+                        if (onItsWay && !cancelReady) {
+                            LaunchedEffect(message.id, message.status) {
+                                if (message.status != MessageStatus.Waiting) delay(CANCEL_AFTER_MILLIS - sendingFor(message.dateMillis))
+                                cancelReady = true
+                            }
+                        }
                         // Folds away on a spring once the text is out, so the thread doesn't lurch by its height.
                         AnimatedVisibility(
-                            visible = outgoing && message.status.isOnItsWay && !selectionMode,
+                            visible = onItsWay && cancelReady && !selectionMode,
                             enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(reduced)) +
                                 fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
                             exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(reduced)) +
@@ -443,6 +459,11 @@ internal fun MessageBubble(
     }
     }
 }
+
+/** How long a text has been on its way; "Cancel sending" waits for [CANCEL_AFTER_MILLIS] of it. */
+private fun sendingFor(sentAtMillis: Long): Long = System.currentTimeMillis() - sentAtMillis
+
+private const val CANCEL_AFTER_MILLIS = 1_500L
 
 /**
  * While messages are being picked, a tap on a card inside the bubble selects the bubble instead

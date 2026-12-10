@@ -27,6 +27,8 @@ internal data class MmsLimits(
     val maxImageHeight: Int,
     /** Some MMSCs reject parts carrying a Content-Disposition header. */
     val contentDisposition: Boolean = true,
+    /** False when the carrier config turns MMS off for this SIM: pictures and voice notes can't go out. */
+    val mmsEnabled: Boolean = true,
 ) {
     companion object {
         fun forSubscription(context: Context, subscriptionId: Int): MmsLimits {
@@ -41,6 +43,7 @@ internal data class MmsLimits(
                 maxImageWidth = int(SmsManager.MMS_CONFIG_MAX_IMAGE_WIDTH, 1600),
                 maxImageHeight = int(SmsManager.MMS_CONFIG_MAX_IMAGE_HEIGHT, 1600),
                 contentDisposition = config?.getBoolean(SmsManager.MMS_CONFIG_SUPPORT_MMS_CONTENT_DISPOSITION, true) ?: true,
+                mmsEnabled = config?.getBoolean(SmsManager.MMS_CONFIG_MMS_ENABLED, true) ?: true,
             )
         }
     }

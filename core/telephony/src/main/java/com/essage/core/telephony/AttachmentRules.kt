@@ -27,6 +27,13 @@ object AttachmentRules {
     fun maxMessageBytes(context: Context, subscriptionId: Int): Long =
         MmsLimits.forSubscription(context, subscriptionId).maxMessageBytes.toLong()
 
+    /**
+     * Whether the SIM can send MMS at all: false when its carrier config turns MMS off. Unknown
+     * (no config) counts as yes. A binder call: read it off the UI thread.
+     */
+    fun mmsEnabled(context: Context, subscriptionId: Int): Boolean =
+        MmsLimits.forSubscription(context, subscriptionId).mmsEnabled
+
     /** Pictures can be recompressed; nothing else can. */
     fun isShrinkable(contentType: String): Boolean = contentType.lowercase().startsWith("image/")
 

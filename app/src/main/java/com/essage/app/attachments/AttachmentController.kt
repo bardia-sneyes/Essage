@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.essage.app.R
@@ -54,6 +55,8 @@ class AttachmentController internal constructor(
     private val onInsertText: (String) -> Unit,
     private val onError: (String) -> Unit,
     private val onNotice: (String) -> Unit,
+    /** A permission refused for good: the system won't ask again, so the message offers the app's settings. */
+    private val onBlocked: (String) -> Unit,
 ) {
     /** Whether the attachment sheet is open. */
     var sheetOpen by mutableStateOf(false)
@@ -161,20 +164,24 @@ class AttachmentController internal constructor(
         if (permissions.any(::granted)) run(action) else launch.permission(permissions, action)
     }
 
-    internal fun onPermissionResult(action: PendingAction, results: Map<String, Boolean>) {
+    /**
+     * [askAgain] is whether the system would still show its prompt for any of the permissions
+     * (shouldShowRequestPermissionRationale); when it won't, asking again does nothing, so the
+     * refusal points to the app's settings instead.
+     */
+    internal fun onPermissionResult(action: PendingAction, results: Map<String, Boolean>, askAgain: Boolean = true) {
         if (results.values.any { it }) {
             run(action)
-        } else {
-            onError(
-                context.getString(
-                    when (action) {
-                        PendingAction.Contact -> R.string.media_allow_contacts
-                        PendingAction.Voice, PendingAction.Microphone -> R.string.media_allow_microphone
-                        PendingAction.Location -> R.string.media_allow_location
-                    },
-                ),
-            )
+            return
         }
+        val message = context.getString(
+            when (action) {
+                PendingAction.Contact -> R.string.media_allow_contacts
+                PendingAction.Voice, PendingAction.Microphone -> R.string.media_allow_microphone
+                PendingAction.Location -> R.string.media_allow_location
+            },
+        )
+        if (askAgain) onError(message) else onBlocked(message)
     }
 
     private fun run(action: PendingAction) {
@@ -385,6 +392,7 @@ fun rememberAttachmentController(
     onInsertText: (String) -> Unit,
     onError: (String) -> Unit,
     onNotice: (String) -> Unit,
+    onBlocked: (String) -> Unit = onError,
 ): AttachmentController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -395,6 +403,7 @@ fun rememberAttachmentController(
     val currentOnInsertText = rememberUpdatedState(onInsertText)
     val currentOnError = rememberUpdatedState(onError)
     val currentOnNotice = rememberUpdatedState(onNotice)
+    val currentOnBlocked = rememberUpdatedState(onBlocked)
     val controller = remember {
         AttachmentController(
             context,
@@ -405,6 +414,7 @@ fun rememberAttachmentController(
             onInsertText = { currentOnInsertText.value(it) },
             onError = { currentOnError.value(it) },
             onNotice = { currentOnNotice.value(it) },
+            onBlocked = { currentOnBlocked.value(it) },
         )
     }
     controller.recordingState = controller.recorder.state.collectAsState()
@@ -430,7 +440,10 @@ fun rememberAttachmentController(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
             val action = pending?.let { name -> AttachmentController.PendingAction.entries.firstOrNull { it.name == name } }
             pending = null
-            if (action != null) controller.onPermissionResult(action, results)
+            val activity = context.findActivity()
+            val askAgain = activity == null ||
+                results.keys.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
+            if (action != null) controller.onPermissionResult(action, results, askAgain)
         }
     controller.launch = AttachmentController.Launchers(
         gallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },

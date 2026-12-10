@@ -12,6 +12,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -87,6 +88,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -155,6 +157,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.data.ScheduledMessage
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.AttachmentRules
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
@@ -168,8 +171,10 @@ import com.essage.app.attachments.RecordingBar
 import com.essage.app.attachments.VoiceRecording
 import com.essage.app.attachments.rememberAttachmentController
 import com.essage.core.telephony.SimCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @Composable
@@ -229,6 +234,10 @@ fun ConversationScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val sims by viewModel.sims.collectAsStateWithLifecycle()
     val subscriptionId by viewModel.subscriptionId.collectAsStateWithLifecycle()
+    // A SIM whose carrier turns MMS off can't send a voice note: the mic stays hidden and Send keeps its place.
+    val mmsEnabled by produceState(initialValue = true, subscriptionId) {
+        value = withContext(Dispatchers.IO) { AttachmentRules.mmsEnabled(context, subscriptionId) }
+    }
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val mutedUntil by viewModel.mutedUntil.collectAsStateWithLifecycle()
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
@@ -268,6 +277,19 @@ fun ConversationScreen(
         },
         onError = viewModel::showError,
         onNotice = { message -> scope.launch { snackbar.show(message) } },
+        onBlocked = { message ->
+            scope.launch {
+                if (snackbar.show(message, actionLabel = context.getString(R.string.media_open_settings), durationMillis = EssageSnackbarHostState.LONG_MILLIS)) {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                        )
+                    } catch (e: ActivityNotFoundException) {
+                        Log.w("Conversation", "No settings screen", e)
+                    }
+                }
+            }
+        },
     )
 
     // Copies an MMS part somewhere another app may read it, then hands it over.
@@ -435,7 +457,7 @@ fun ConversationScreen(
     val currentRequestSchedule by rememberUpdatedState(requestSchedule)
     val currentHandOff by rememberUpdatedState(::handOff)
     val currentShareSelection by rememberUpdatedState(::shareSelection)
-    val actions = remember(viewModel, threadId, onOpenDetails != null, haptics, attach, listState, snackbar, scope) {
+    val actions = remember(viewModel, threadId, onOpenDetails != null, haptics, attach, listState, snackbar, scope, mmsEnabled) {
         ConversationActions(
             onBack = { currentOnBack() },
             onOpenMenu = { showMenu = true },
@@ -582,7 +604,11 @@ fun ConversationScreen(
             onReply = viewModel::useReply,
             onPickAttachment = attach::pick,
             onDismissAttach = { attach.sheetOpen = false },
-            onVoiceStart = { attach.startVoice() },
+            onVoiceStart = if (mmsEnabled) {
+                { attach.startVoice() }
+            } else {
+                null
+            },
             onVoiceFinish = attach::finishVoice,
             onVoiceCancel = attach::cancelVoice,
         )
