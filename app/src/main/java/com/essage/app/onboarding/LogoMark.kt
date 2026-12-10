@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,7 @@ import com.essage.core.designsystem.component.glow
 import com.essage.core.designsystem.component.gradientBorder
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** The launcher mark at poster size: three slabs, the middle one short, on the brand sheen. */
+/** The launcher mark at poster size: two slabs, the second short, over three fading dots, on the brand sheen. */
 @Composable
 internal fun LogoMark(modifier: Modifier = Modifier, size: Dp = 88.dp) {
     val colors = EssageTheme.colors
@@ -39,9 +40,14 @@ internal fun LogoMark(modifier: Modifier = Modifier, size: Dp = 88.dp) {
             .height(9.dp * k)
             .background(colors.onAccent, CircleShape)
         Column(verticalArrangement = Arrangement.spacedBy(5.dp * k)) {
-            Box(slab.width(40.dp * k))
-            Box(slab.width(30.dp * k))
-            Box(slab.width(40.dp * k))
+            Box(slab.width(35.dp * k))
+            Box(slab.width(25.dp * k))
+            // The last stroke is three dots fading out, like a message still being typed.
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp * k)) {
+                for (alpha in floatArrayOf(1f, 0.7f, 0.42f)) {
+                    Box(Modifier.size(9.dp * k).background(colors.onAccent.copy(alpha = alpha), CircleShape))
+                }
+            }
         }
     }
 }

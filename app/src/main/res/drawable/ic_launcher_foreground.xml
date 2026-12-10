@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Essage mark: an E made of three rounded slabs, which also read as lines of text. -->
+<!-- The Essage mark: an E whose two top strokes are rounded slabs and whose last stroke is
+     three dots fading out, like a message still being typed. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,5 +8,13 @@
     android:viewportHeight="108">
     <path
         android:fillColor="@color/essage_mark"
-        android:pathData="M40.5,36h27a4.5,4.5 0,0 1,0 9h-27a4.5,4.5 0,0 1,0 -9z M40.5,49.5h18a4.5,4.5 0,0 1,0 9h-18a4.5,4.5 0,0 1,0 -9z M40.5,63h27a4.5,4.5 0,0 1,0 9h-27a4.5,4.5 0,0 1,0 -9z" />
+        android:pathData="M42,36h22.5a4.5,4.5 0,0 1,0 9h-22.5a4.5,4.5 0,0 1,0 -9z M42,49.5h13.5a4.5,4.5 0,0 1,0 9h-13.5a4.5,4.5 0,0 1,0 -9z M42,63a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
+    <path
+        android:fillAlpha="0.7"
+        android:fillColor="@color/essage_mark"
+        android:pathData="M54,63a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
+    <path
+        android:fillAlpha="0.42"
+        android:fillColor="@color/essage_mark"
+        android:pathData="M66,63a4.5,4.5 0,1 1,0 9a4.5,4.5 0,1 1,0 -9z" />
 </vector>
