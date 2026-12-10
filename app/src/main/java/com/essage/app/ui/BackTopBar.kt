@@ -66,7 +66,7 @@ fun BackTopBar(
                 .then(
                     if (onTitleClick != null) {
                         Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(onClickLabel = titleClickLabel, role = Role.Button, onClick = onTitleClick)
                     } else {
                         Modifier

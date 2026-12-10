@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.gradientBorder
@@ -52,8 +51,8 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  */
 val CardRowTextStart: Dp = 16.dp + 34.dp + 12.dp
 
-/** Corner radius of grouped cards, the same as the inbox's pinned block. */
-val CardRadius: Dp = 24.dp
+/** Corner radius of grouped cards: the shape scale's l (EssageTheme.shapes.l). */
+val CardRadius: Dp = 20.dp
 
 /** Fill of a grouped card: a faint white lift on the dark canvas, plain white on the light one. */
 @Composable
@@ -262,7 +261,7 @@ fun CardRow(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                    style = EssageTheme.typography.detail,
                     color = subtitleColor,
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
@@ -303,7 +302,7 @@ fun NoticeCard(
             Glyph(glyph, size = 20.dp, color = colors.accentText)
             Text(
                 text = text,
-                style = EssageTheme.typography.body.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                style = EssageTheme.typography.bodySmall,
                 color = colors.content,
                 modifier = Modifier.weight(1f),
             )

@@ -29,7 +29,8 @@ import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
 /**
- * A small pill. Glass by default; [selected] fills it with the content color (a chosen filter);
+ * A small pill. Glass by default; [selected] fills it with the content color (a chosen filter;
+ * leave it null for a plain action chip);
  * [accent] fills it with the brand gradient (an extracted code, the primary chip); [danger]
  * tints it (likely spam). Selection crossfades on a spring. [glyph] leads the text.
  */
@@ -37,7 +38,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 fun Tag(
     text: String,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
+    selected: Boolean? = null,
     accent: Boolean = false,
     /** A quiet warning: danger ink on a faint danger tint. */
     danger: Boolean = false,
@@ -45,22 +46,24 @@ fun Tag(
     onClick: (() -> Unit)? = null,
     /**
      * Whether a click chooses this tag (a filter, a segment): it is then announced as a tab with
-     * its [selected] state. False for a plain action chip, which is announced as a button.
+     * its [selected] state. False for a plain action chip, which is announced as a button. A tag
+     * given a [selected] state is selectable unless told otherwise.
      */
-    selectable: Boolean = true,
+    selectable: Boolean = selected != null,
 ) {
+    val chosen = selected == true
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
     val haptics = rememberEssageHaptics()
     val shape = EssageTheme.shapes.pill
     val selection by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
+        targetValue = if (chosen) 1f else 0f,
         animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
         label = "tagSelection",
     )
     val ink by animateColorAsState(
         targetValue = when {
-            selected -> colors.background
+            chosen -> colors.background
             accent -> colors.onAccent
             danger -> colors.danger
             else -> colors.content
@@ -72,7 +75,7 @@ fun Tag(
     val touch = when {
         onClick == null -> Modifier
         selectable -> Modifier
-            .selectable(selected = selected, role = Role.Tab) {
+            .selectable(selected = chosen, role = Role.Tab) {
                 haptics.tick()
                 onClick()
             }
@@ -113,8 +116,8 @@ fun Tag(
         Text(
             text = text,
             style = EssageTheme.typography.label.copy(
-                fontFamily = if (selected || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
-                fontWeight = if (selected || accent) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = if (chosen || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
+                fontWeight = if (chosen || accent) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = ink,
             maxLines = 1,

@@ -123,7 +123,7 @@ fun LinkCard(
         val colors = EssageTheme.colors
         val type = EssageTheme.typography
         val spacing = EssageTheme.spacing
-        val shape = RoundedCornerShape(18.dp)
+        val shape = RoundedCornerShape(16.dp)
         val uri = LocalUriHandler.current
         Column(
             Modifier
@@ -246,7 +246,7 @@ private fun TapCard(
     val colors = EssageTheme.colors
     val type = EssageTheme.typography
     val spacing = EssageTheme.spacing
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     val host = remember(url) { LinkHost.display(url) ?: Links.host(url) }
     val label = stringResource(
         when (state) {

@@ -190,6 +190,8 @@ internal fun NewMessageContent(
                                 selected = true,
                                 glyph = GlyphType.Close,
                                 onClick = { onRemove(recipient.address) },
+                                // Looks chosen, but a tap removes it: a button, not a tab.
+                                selectable = false,
                                 modifier = Modifier.semantics { contentDescription = removeLabel },
                             )
                         }

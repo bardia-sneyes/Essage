@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.theme.EssageTheme
 
 /**
@@ -64,7 +63,7 @@ fun ListRow(
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        style = EssageTheme.typography.detail,
                         color = EssageTheme.colors.contentMuted,
                         maxLines = subtitleMaxLines,
                         overflow = TextOverflow.Ellipsis,

@@ -56,7 +56,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -174,13 +178,20 @@ internal fun OtpCard(
             enter.animateTo(1f, EssageMotion.expressive())
         }
     }
+    val accessibility = LocalAccessibilityManager.current
     LaunchedEffect(touches, picking) {
         // The clock waits while the user is choosing.
         if (picking) {
             remaining.floatValue = 1f
             return@LaunchedEffect
         }
-        val total = AUTO_DISMISS_MS
+        // Longer when the accessibility settings ask for more time to act on controls.
+        val total = accessibility?.calculateRecommendedTimeoutMillis(
+            AUTO_DISMISS_MS,
+            containsIcons = true,
+            containsText = true,
+            containsControls = true,
+        ) ?: AUTO_DISMISS_MS
         if (reducedMotion) {
             remaining.floatValue = 1f
             delay(total)
@@ -331,7 +342,7 @@ internal fun OtpCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(R.string.inbox_otp_verification_code),
-                                style = type.caption.copy(fontSize = 13.sp),
+                                style = type.detail,
                                 color = colors.contentMuted,
                                 maxLines = 1,
                             )
@@ -339,12 +350,12 @@ internal fun OtpCard(
                             if (numbers.isNotEmpty() && !picking) {
                                 Text(
                                     text = " · ",
-                                    style = type.caption.copy(fontSize = 13.sp),
+                                    style = type.detail,
                                     color = colors.contentMuted,
                                 )
                                 Text(
                                     text = stringResource(R.string.inbox_otp_not_the_code),
-                                    style = type.caption.copy(fontSize = 13.sp, fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                                    style = type.detail.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                                     color = colors.content,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -359,13 +370,19 @@ internal fun OtpCard(
                             }
                         }
                     }
+                    // A 32dp disc in the 48dp touch minimum.
                     Box(
                         Modifier
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                                role = Role.Button,
+                                onClickLabel = dismissLabel,
+                            ) { dismiss() }
+                            .semantics { contentDescription = dismissLabel }
+                            .minimumInteractiveComponentSize()
                             .size(32.dp)
-                            .background(colors.content.copy(alpha = 0.08f), CircleShape)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = dismissLabel) { dismiss() }
-                            .semantics { contentDescription = dismissLabel },
+                            .background(colors.content.copy(alpha = 0.08f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Glyph(GlyphType.Close, size = 16.dp, color = colors.contentMuted)
@@ -518,6 +535,8 @@ private fun CopyPill(copied: Boolean) {
                 )
                 Text(
                     stringResource(R.string.inbox_otp_copied),
+                    // Said when it happens, so a screen reader hears that the code is on the clipboard.
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = EssageTheme.typography.label.copy(fontSize = 15.sp, fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                     color = colors.onAccent,
                 )

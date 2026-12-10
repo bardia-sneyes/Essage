@@ -718,7 +718,7 @@ private fun LazyListScope.media(
 @Composable
 private fun MediaTile(part: SharedPart, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     val attachment = part.attachment
     val openLabel = stringResource(R.string.media_open)
     val kind = kindLabel(attachment.contentType)

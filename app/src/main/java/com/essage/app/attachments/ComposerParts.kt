@@ -1,8 +1,6 @@
 package com.essage.app.attachments
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -15,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,17 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.app.R
+import com.essage.app.ui.EssageSheet
+import com.essage.app.ui.rememberEssageSheetState
 import com.essage.core.designsystem.component.Backdrop
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.GlassSurface
 import com.essage.core.designsystem.component.entrance
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.glow
@@ -85,8 +79,8 @@ enum class AttachmentSource(@StringRes val label: Int, val icon: AttachIcon) {
 // region Sheet
 
 /**
- * The composer's + opens this: a frosted sheet rising on a spring from the bottom edge, its
- * tiles following one after another. A tap outside or Back closes it.
+ * The composer's + opens this: the app's frosted bottom sheet (see [EssageSheet]), its tiles
+ * following one after another. A tap outside, a drag down or Back closes it.
  */
 @Composable
 fun BoxScope.AttachmentSheet(
@@ -95,70 +89,33 @@ fun BoxScope.AttachmentSheet(
     onPick: (AttachmentSource) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val reduced = EssageTheme.reducedMotion
-    val progress = remember { Animatable(if (visible) 1f else 0f) }
-    LaunchedEffect(visible) {
-        progress.animateTo(if (visible) 1f else 0f, EssageMotion.transition<Float>().orSnap(reduced))
-    }
-    if (!visible && progress.value == 0f) return
-    BackHandler(enabled = visible, onBack = onDismiss)
-    val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
-    Box(
-        Modifier
-            .matchParentSize()
-            .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-            .background(colors.scrim.copy(alpha = colors.scrim.alpha * 0.6f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-    )
-    GlassSurface(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .graphicsLayer {
-                translationY = (1f - progress.value) * size.height
-            }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        backdrop = backdrop,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = spacing.sheetPadding, end = spacing.sheetPadding, top = spacing.s, bottom = spacing.sheetBottom),
-        ) {
-            Box(
+    val state = rememberEssageSheetState(visible)
+    EssageSheet(state = state, onDismiss = onDismiss, backdrop = backdrop) {
+        Text(
+            text = stringResource(R.string.media_attach),
+            style = EssageTheme.typography.title,
+            modifier = Modifier.padding(top = spacing.m, bottom = spacing.m),
+        )
+        val rows = AttachmentSource.entries.chunked(COLUMNS)
+        rows.forEachIndexed { row, sources ->
+            Row(
                 Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(colors.content.copy(alpha = 0.18f), CircleShape),
-            )
-            Text(
-                text = stringResource(R.string.media_attach),
-                style = EssageTheme.typography.title,
-                modifier = Modifier.padding(top = spacing.m, bottom = spacing.m),
-            )
-            val rows = AttachmentSource.entries.chunked(COLUMNS)
-            rows.forEachIndexed { row, sources ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = if (row < rows.lastIndex) spacing.s else 0.dp),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                ) {
-                    sources.forEachIndexed { column, source ->
-                        val appear = rememberEntrance("attach-${source.name}", row * COLUMNS + column, play = visible)
-                        SheetTile(
-                            source = source,
-                            onClick = { onPick(source) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .entrance({ appear.value }, distance = 14.dp, scaleFrom = 0.9f),
-                        )
-                    }
-                    repeat(COLUMNS - sources.size) { Box(Modifier.weight(1f)) }
+                    .fillMaxWidth()
+                    .padding(bottom = if (row < rows.lastIndex) spacing.s else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s),
+            ) {
+                sources.forEachIndexed { column, source ->
+                    val appear = rememberEntrance("attach-${source.name}", row * COLUMNS + column, play = visible)
+                    SheetTile(
+                        source = source,
+                        onClick = { onPick(source) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .entrance({ appear.value }, distance = 14.dp, scaleFrom = 0.9f),
+                    )
                 }
+                repeat(COLUMNS - sources.size) { Box(Modifier.weight(1f)) }
             }
         }
     }

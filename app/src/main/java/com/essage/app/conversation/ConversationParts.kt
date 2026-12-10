@@ -117,7 +117,7 @@ internal fun BlockedBanner(onUnblock: () -> Unit) {
         Glyph(GlyphType.Block, size = 18.dp, color = colors.danger)
         Text(
             stringResource(R.string.conv_blocked_banner),
-            style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            style = EssageTheme.typography.detail,
             color = colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
@@ -145,7 +145,7 @@ internal fun HiddenNote(count: Int, shown: Boolean, onToggle: () -> Unit) {
         Glyph(GlyphType.Mute, size = 18.dp, color = colors.contentMuted)
         Text(
             pluralStringResource(if (shown) R.plurals.conv_hidden_shown else R.plurals.conv_hidden, count, count),
-            style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            style = EssageTheme.typography.detail,
             color = colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
@@ -193,7 +193,7 @@ internal fun SummaryBlock(summary: ThreadSummary) {
             )
             Text(
                 text = rememberPersianText(if (open) "" else summary.text),
-                style = EssageTheme.typography.caption.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                style = EssageTheme.typography.detail,
                 color = colors.contentMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

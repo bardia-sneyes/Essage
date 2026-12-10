@@ -291,7 +291,7 @@ internal fun ConversationRow(
                             AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { attachmentLabel }).withPersianFont(type.fonts.persian)
                         }
                     },
-                    style = type.body.copy(fontSize = type.body.fontSize * 0.94f),
+                    style = type.bodySmall,
                     color = if (unread) colors.content.copy(alpha = 0.86f) else colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

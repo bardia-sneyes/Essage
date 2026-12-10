@@ -12,9 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +23,8 @@ import com.essage.app.R
 import com.essage.core.designsystem.component.glass
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,12 +48,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.essage.app.ui.ConfirmDialog
+import com.essage.app.ui.EssageSheetDialog
+import com.essage.app.ui.SheetSurface
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphButton
-import com.essage.core.designsystem.component.Block
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.gradientBorder
@@ -248,126 +243,90 @@ internal fun DeleteMessagesDialog(count: Int, onConfirm: () -> Unit, onDismiss: 
     )
 }
 
-/** The details sheet: a card that rises from the bottom edge over a scrim. */
+/** The details sheet: the app's bottom sheet over the conversation, while [visible]. */
 @Composable
-internal fun MessageDetailsSheet(rows: List<DetailRow>, preview: String?, loading: Boolean, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val reduced = EssageTheme.reducedMotion
-        val rise = remember { Animatable(if (reduced) 1f else 0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, EssageMotion.standard()) }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            MessageDetailsCard(
-                rows = rows,
-                preview = preview,
-                loading = loading,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(EssageTheme.spacing.s)
-                    .graphicsLayer {
-                        translationY = (1f - rise.value) * 120.dp.toPx()
-                        alpha = (0.4f + 0.6f * rise.value).coerceIn(0f, 1f)
-                    }
-                    // Taps on the card itself don't dismiss.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-            )
-        }
+internal fun MessageDetailsSheet(visible: Boolean, rows: List<DetailRow>, preview: String?, loading: Boolean, onDismiss: () -> Unit) {
+    EssageSheetDialog(visible = visible, onDismiss = onDismiss) {
+        MessageDetailsBody(rows, preview, loading)
     }
 }
 
-/** The details card itself, without the dialog, so it can be drawn anywhere (and screenshot). */
+/** The details on the sheet's surface, without the motion, so they can be drawn anywhere (and screenshot). */
 @Composable
 internal fun MessageDetailsCard(rows: List<DetailRow>, preview: String?, loading: Boolean, modifier: Modifier = Modifier) {
+    SheetSurface(modifier.fillMaxWidth()) { MessageDetailsBody(rows, preview, loading) }
+}
+
+@Composable
+private fun MessageDetailsBody(rows: List<DetailRow>, preview: String?, loading: Boolean) {
     val spacing = EssageTheme.spacing
     val colors = EssageTheme.colors
     val type = EssageTheme.typography
-    val shape = RoundedCornerShape(28.dp)
-    Block(
-        modifier = modifier
-            .fillMaxWidth()
-            .gradientBorder(1.dp, Brush.verticalGradient(listOf(colors.glassHighlight, colors.glassBorder)), shape),
-        fill = if (colors.isDark) colors.surfaceRaised else colors.surface,
-        border = null,
-        shape = shape,
-        elevated = true,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(spacing.sheetPadding),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(spacing.m)) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(colors.line, RoundedCornerShape(50)),
+    Column(Modifier.padding(top = spacing.m), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+        Text(stringResource(R.string.conv_message_details), style = type.title, modifier = Modifier.semantics { heading() })
+        if (!preview.isNullOrBlank()) {
+            Text(
+                text = rememberPersianText(preview),
+                style = type.body.copy(textDirection = directionOf(preview)),
+                color = colors.contentMuted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
-            Text(stringResource(R.string.conv_message_details), style = type.title, modifier = Modifier.semantics { heading() })
-            if (!preview.isNullOrBlank()) {
-                Text(
-                    text = rememberPersianText(preview),
-                    style = type.body.copy(textDirection = directionOf(preview)),
-                    color = colors.contentMuted,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(colors.content.copy(alpha = if (colors.isDark) 0.04f else 0.03f), RoundedCornerShape(18.dp))
-                    .padding(horizontal = spacing.l, vertical = spacing.s),
-            ) {
-                rows.forEachIndexed { index, row ->
-                    if (index > 0) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(colors.lineSubtle),
-                        )
-                    }
-                    Row(
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.content.copy(alpha = if (colors.isDark) 0.04f else 0.03f), RoundedCornerShape(16.dp))
+                .padding(horizontal = spacing.l, vertical = spacing.s),
+        ) {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                    Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = spacing.s + spacing.xxs),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.l),
-                    ) {
-                        Text(
-                            text = row.label,
-                            style = type.label.copy(fontFamily = type.fonts.medium, fontWeight = FontWeight.Medium),
-                            color = colors.contentMuted,
-                            modifier = Modifier.width(88.dp),
-                        )
-                        Text(
-                            text = row.value,
-                            // Numbers and dates keep their order in a right-to-left UI.
-                            style = type.label.copy(textDirection = TextDirection.ContentOrLtr),
-                            color = colors.content,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (loading) {
-                    Text(
-                        stringResource(R.string.conv_reading_details),
-                        style = type.caption,
-                        color = colors.contentMuted,
-                        modifier = Modifier.padding(vertical = spacing.s),
+                            .height(1.dp)
+                            .background(colors.lineSubtle),
                     )
                 }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = spacing.s + spacing.xxs),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.l),
+                ) {
+                    Text(
+                        text = row.label,
+                        style = type.label.copy(fontFamily = type.fonts.medium, fontWeight = FontWeight.Medium),
+                        color = colors.contentMuted,
+                        modifier = Modifier.width(88.dp),
+                    )
+                    Text(
+                        text = row.value,
+                        // Numbers and dates keep their order in a right-to-left UI.
+                        style = type.label.copy(textDirection = TextDirection.ContentOrLtr),
+                        color = colors.content,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (loading) {
+                Text(
+                    stringResource(R.string.conv_reading_details),
+                    style = type.caption,
+                    color = colors.contentMuted,
+                    modifier = Modifier.padding(vertical = spacing.s),
+                )
             }
         }
     }
 }
 
-/** The small star under a starred bubble, popping in on a spring. */
+/** The small star under a starred bubble, popping in on a spring when [animate] (just starred). */
 @Composable
-internal fun StarMark(modifier: Modifier = Modifier) {
+internal fun StarMark(modifier: Modifier = Modifier, animate: Boolean = true) {
     val reduced = EssageTheme.reducedMotion
-    val pop = remember { Animatable(if (reduced) 1f else 0.4f) }
-    LaunchedEffect(Unit) { pop.animateTo(1f, EssageMotion.bouncy()) }
+    val pop = remember { Animatable(if (reduced || !animate) 1f else 0.4f) }
+    LaunchedEffect(Unit) { if (pop.value < 1f) pop.animateTo(1f, EssageMotion.bouncy()) }
     com.essage.app.ui.MessageGlyphIcon(
         type = MessageGlyph.StarFilled,
         size = 12.dp,

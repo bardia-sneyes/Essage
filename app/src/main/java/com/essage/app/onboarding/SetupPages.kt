@@ -25,7 +25,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -263,7 +260,7 @@ private val DemoCodes = listOf("482913", "735102", "190446", "268357")
 private fun MiniScreen(modifier: Modifier) {
     val colors = EssageTheme.colors
     val ink = colors.content.copy(alpha = if (colors.isDark) 0.07f else 0.06f)
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .clip(shape)
@@ -371,7 +368,7 @@ private fun OverlayGuide(modifier: Modifier = Modifier) {
         }
     }
     val switchOn = phase >= 1 && (reduced || tap.value > 0.45f)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(
         modifier
             .fillMaxWidth()
@@ -380,39 +377,22 @@ private fun OverlayGuide(modifier: Modifier = Modifier) {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Numbered caption, the number in a brand disc.
-        AnimatedContent(
-            targetState = phase,
-            transitionSpec = {
-                (fadeIn(tween(220)) + slideInVertically { it / 2 }).togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 2 })
-            },
-            label = "guideCaption",
-        ) { p ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .background(colors.brand, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "${p + 1}",
-                        style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                        color = colors.onAccent,
-                    )
-                }
-                Text(
-                    stringResource(GuideSteps[p]),
-                    style = type.label,
-                    color = colors.content,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        if (reduced) {
+            // Nothing acted out: all three steps, read in order.
+            GuideSteps.indices.forEach { GuideCaption(it) }
+        } else {
+            // Numbered caption, the number in a brand disc.
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically { it / 2 }).togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 2 })
+                },
+                label = "guideCaption",
+            ) { p -> GuideCaption(p) }
         }
         // The system's row, sketched.
         val lit by animateFloatAsState(if (phase == 0) 1f else 0f, EssageMotion.standard(), label = "rowLit")
-        val rowShape = RoundedCornerShape(14.dp)
+        val rowShape = RoundedCornerShape(12.dp)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -441,12 +421,40 @@ private fun OverlayGuide(modifier: Modifier = Modifier) {
             }
         }
         AnimatedVisibility(
-            visible = phase == 2,
+            visible = phase == 2 || reduced,
             enter = fadeIn() + expandVertically(EssageMotion.standard()),
             exit = fadeOut() + shrinkVertically(EssageMotion.standard()),
         ) {
             BackHint()
         }
+    }
+}
+
+/** Step [index] of the guide: its number in a brand disc, then what to do. */
+@Composable
+private fun GuideCaption(index: Int) {
+    val colors = EssageTheme.colors
+    val type = EssageTheme.typography
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.s)) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .background(colors.brand, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "${index + 1}",
+                style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+                color = colors.onAccent,
+            )
+        }
+        Text(
+            stringResource(GuideSteps[index]),
+            style = type.label,
+            color = colors.content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -908,7 +916,7 @@ private fun DefaultHero(isDefault: Boolean, modifier: Modifier) {
                         scaleX = s
                         scaleY = s
                     }
-                    .background(colors.brand, RoundedCornerShape(30.dp)),
+                    .background(colors.brand, RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Glyph(GlyphType.Check, size = 52.dp, color = colors.onAccent)

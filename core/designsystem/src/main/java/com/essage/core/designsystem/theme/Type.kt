@@ -161,7 +161,11 @@ data class EssageTypography(
     val title: TextStyle,
     val body: TextStyle,
     val bodyStrong: TextStyle,
+    /** Secondary body text: a row's preview, a card's supporting line (15/21). */
+    val bodySmall: TextStyle,
     val label: TextStyle,
+    /** A detail line under a title, a step larger than [caption] (13/18). */
+    val detail: TextStyle,
     val caption: TextStyle,
     val mono: TextStyle,
     val code: TextStyle,
@@ -204,12 +208,26 @@ fun essageTypography(fonts: EssageFonts): EssageTypography = EssageTypography(
         lineHeight = 22.sp,
         letterSpacing = (-0.008).em,
     ),
+    bodySmall = TextStyle(
+        fontFamily = fonts.regular,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.004).em,
+    ),
     label = TextStyle(
         fontFamily = fonts.medium,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
         letterSpacing = (-0.003).em,
+        fontFeatureSettings = TABULAR,
+    ),
+    detail = TextStyle(
+        fontFamily = fonts.regular,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         fontFeatureSettings = TABULAR,
     ),
     caption = TextStyle(

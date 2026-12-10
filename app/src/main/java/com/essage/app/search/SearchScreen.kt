@@ -1,6 +1,10 @@
 package com.essage.app.search
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +83,8 @@ import com.essage.core.designsystem.component.SearchField
 import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberPersianText
@@ -151,32 +157,49 @@ internal fun SearchContent(
             )
             val query = state.query.trim()
             val top = with(density) { barHeight.toDp() }
-            when {
-                query.isEmpty() -> EmptyState(
-                    title = stringResource(R.string.media_search_empty_title),
-                    detail = stringResource(R.string.media_search_empty_detail),
-                    glyph = GlyphType.Search,
-                    modifier = Modifier.padding(top = top + spacing.xl),
-                )
+            val showing = when {
+                query.isEmpty() -> SearchShows.Prompt
                 state.people.isEmpty() && state.groups.isEmpty() && !state.searching &&
-                    (query.length < SearchViewModel.MIN_BODY_QUERY || state.resultsFor == query) -> EmptyState(
-                    title = stringResource(R.string.media_search_no_matches),
-                    detail = stringResource(R.string.media_search_no_matches_detail, query),
-                    glyph = GlyphType.Search,
-                    modifier = Modifier.padding(top = top + spacing.xl),
-                )
-                else -> Results(
-                    state = state,
-                    listState = listState,
-                    stagger = stagger,
-                    onOpenConversation = onOpenConversation,
-                    contentPadding = PaddingValues(
-                        start = EssageTheme.spacing.gutter,
-                        end = EssageTheme.spacing.gutter,
-                        top = top + spacing.xs,
-                        bottom = spacing.xxxl + navBars.calculateBottomPadding(),
-                    ),
-                )
+                    (query.length < SearchViewModel.MIN_BODY_QUERY || state.resultsFor == query) -> SearchShows.NoMatches
+                else -> SearchShows.Results
+            }
+            val reduced = EssageTheme.reducedMotion
+            // The prompt, "no matches" and the results cross-fade instead of cutting on a keystroke.
+            AnimatedContent(
+                targetState = showing,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    fadeIn(EssageMotion.crossfade<Float>().orSnap(reduced)) togetherWith
+                        fadeOut(EssageMotion.crossfade<Float>().orSnap(reduced))
+                },
+                label = "searchShows",
+            ) { shows ->
+                when (shows) {
+                    SearchShows.Prompt -> EmptyState(
+                        title = stringResource(R.string.media_search_empty_title),
+                        detail = stringResource(R.string.media_search_empty_detail),
+                        glyph = GlyphType.Search,
+                        modifier = Modifier.padding(top = top + spacing.xl),
+                    )
+                    SearchShows.NoMatches -> EmptyState(
+                        title = stringResource(R.string.media_search_no_matches),
+                        detail = stringResource(R.string.media_search_no_matches_detail, query),
+                        glyph = GlyphType.Search,
+                        modifier = Modifier.padding(top = top + spacing.xl),
+                    )
+                    SearchShows.Results -> Results(
+                        state = state,
+                        listState = listState,
+                        stagger = stagger,
+                        onOpenConversation = onOpenConversation,
+                        contentPadding = PaddingValues(
+                            start = EssageTheme.spacing.gutter,
+                            end = EssageTheme.spacing.gutter,
+                            top = top + spacing.xs,
+                            bottom = spacing.xxxl + navBars.calculateBottomPadding(),
+                        ),
+                    )
+                }
             }
         }
 
@@ -225,11 +248,15 @@ internal fun SearchContent(
                         }
                     }
                 }
-                if (state.searching) LoadingBar()
             }
+            // Over the bar's bottom edge, so searching doesn't push the results down by its height.
+            if (state.searching) LoadingBar(Modifier.align(Alignment.BottomStart))
         }
     }
 }
+
+/** What the search screen shows under its bar. */
+private enum class SearchShows { Prompt, NoMatches, Results }
 
 @Composable
 private fun Results(
@@ -243,11 +270,12 @@ private fun Results(
     // Threads whose hits are all listed; the others show the newest few.
     var expanded by rememberSaveable { mutableStateOf(emptySet<Long>()) }
     var order = 0
+    val reduced = EssageTheme.reducedMotion
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         if (state.people.isNotEmpty()) {
             val at = order++
             item(key = "people", contentType = "people") {
-                Column(with(stagger) { Modifier.enter("people", at) }) {
+                Column(with(stagger) { Modifier.essageItem(this@item, reduced).enter("people", at) }) {
                     CardLabel(stringResource(R.string.media_people), trailing = state.people.size.toString())
                     GroupCard {
                         state.people.forEachIndexed { index, conversation ->
@@ -270,14 +298,16 @@ private fun Results(
                 CardLabel(
                     stringResource(R.string.media_messages),
                     trailing = pluralStringResource(R.plurals.media_search_matches, state.hitCount, state.hitCount),
-                    modifier = Modifier.padding(top = EssageTheme.spacing.s),
+                    modifier = Modifier
+                        .essageItem(this, reduced)
+                        .padding(top = EssageTheme.spacing.s),
                 )
             }
             state.groups.forEach { group ->
                 val at = order++
                 item(key = "group-${group.threadId}", contentType = "group") {
                     GroupCard(
-                        with(stagger) { Modifier.enter("group-${group.threadId}", at) }
+                        with(stagger) { Modifier.essageItem(this@item, reduced).enter("group-${group.threadId}", at) }
                             .padding(bottom = EssageTheme.spacing.m),
                     ) {
                         GroupHeader(group)
@@ -381,7 +411,7 @@ private fun HitRow(hit: SearchHit, query: String, now: Long, hidden: Boolean, on
         }
         Text(
             text = text,
-            style = type.body.copy(fontSize = type.body.fontSize * 0.96f),
+            style = type.bodySmall,
             color = if (hidden) colors.contentMuted else Color.Unspecified,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,

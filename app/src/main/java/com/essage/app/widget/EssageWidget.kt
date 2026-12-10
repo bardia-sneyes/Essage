@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -45,6 +44,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.essage.core.designsystem.theme.DarkEssageColors
+import com.essage.core.designsystem.theme.LightEssageColors
 import com.essage.app.MainActivity
 import com.essage.app.R
 import com.essage.app.essageApp
@@ -129,11 +130,12 @@ class CopyCodeAction : ActionCallback {
     }
 }
 
-private val content = ColorProvider(day = Color(0xFF0A0A0B), night = Color(0xFFF5F5F6))
-private val muted = ColorProvider(day = Color(0xFF6B6B70), night = Color(0xFF9C9CA2))
-private val surface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF111113))
-private val raised = ColorProvider(day = Color(0xFFF2F2F3), night = Color(0xFF1C1C1F))
-private val inverse = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF0A0A0B))
+// The app's own palette (see EssageColors), day and night, so the widget matches the app.
+private val content = ColorProvider(day = LightEssageColors.content, night = DarkEssageColors.content)
+private val muted = ColorProvider(day = LightEssageColors.contentMuted, night = DarkEssageColors.contentMuted)
+private val surface = ColorProvider(day = LightEssageColors.surface, night = DarkEssageColors.surface)
+private val raised = ColorProvider(day = LightEssageColors.surfaceRaised, night = DarkEssageColors.surfaceRaised)
+private val inverse = ColorProvider(day = LightEssageColors.onAccent, night = DarkEssageColors.onAccent)
 
 @Composable
 private fun Content(model: WidgetModel) {
@@ -143,7 +145,7 @@ private fun Content(model: WidgetModel) {
             .fillMaxSize()
             .appWidgetBackground()
             .background(surface)
-            .cornerRadius(24.dp)
+            .cornerRadius(28.dp)
             .padding(16.dp),
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -164,14 +166,14 @@ private fun Content(model: WidgetModel) {
             }
             Box(
                 GlanceModifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .background(content)
-                    .cornerRadius(16.dp)
+                    .cornerRadius(20.dp)
                     .semantics { contentDescription = context.getString(R.string.notify_widget_new_message) }
                     .clickable(actionStartActivity(newMessageIntent(LocalContext.current))),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("+", style = TextStyle(color = inverse, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+                Text("+", style = TextStyle(color = inverse, fontSize = 20.sp, fontWeight = FontWeight.Bold))
             }
         }
         Spacer(GlanceModifier.height(12.dp))
@@ -215,8 +217,8 @@ private fun CodeCard(code: WidgetModel.Code) {
         Box(
             GlanceModifier
                 .background(content)
-                .cornerRadius(14.dp)
-                .padding(horizontal = 14.dp, vertical = 7.dp)
+                .cornerRadius(16.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
                 .semantics { contentDescription = context.getString(R.string.notify_widget_copy_code, code.code) }
                 .clickable(actionRunCallback<CopyCodeAction>(actionParametersOf(CopyCodeAction.CODE_KEY to code.code))),
             contentAlignment = Alignment.Center,
@@ -250,7 +252,7 @@ private fun ThreadRow(row: WidgetModel.Row) {
                 )
                 Text(
                     TimeFormat.conversationTime(row.dateMillis, System.currentTimeMillis()),
-                    style = TextStyle(color = muted, fontSize = 11.sp),
+                    style = TextStyle(color = muted, fontSize = 12.sp),
                     modifier = GlanceModifier.padding(start = 8.dp),
                 )
             }

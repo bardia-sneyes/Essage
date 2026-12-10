@@ -39,6 +39,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,7 +67,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -122,7 +123,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.ActiveConversation
 import com.essage.app.R
-import com.essage.app.util.AppText
 import androidx.compose.ui.res.stringResource
 import com.essage.app.PendingShare
 import com.essage.app.essageApp
@@ -149,7 +149,6 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.LoadingBar
 import com.essage.core.designsystem.component.Monogram
-import com.essage.core.designsystem.component.Rule
 import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -743,8 +742,12 @@ fun ConversationScreen(
         )
     }
 
-    pickingCode?.let { entry ->
+    // The sheets keep showing what they showed while they slide away.
+    val lastPicking = remember { mutableStateOf<ConversationEntry.Bubble?>(null) }
+    pickingCode?.let { lastPicking.value = it }
+    lastPicking.value?.let { entry ->
         CodePickSheet(
+            visible = pickingCode != null,
             body = entry.message.body,
             currentCode = entry.code?.code,
             onPick = { index, number ->
@@ -773,7 +776,10 @@ fun ConversationScreen(
         )
     }
 
-    viewModel.details?.let { (message, extra) ->
+    val details = viewModel.details
+    val lastDetails = remember { mutableStateOf(details) }
+    if (details != null) lastDetails.value = details
+    lastDetails.value?.let { (message, extra) ->
         val rows = remember(message, extra, header, sims) {
             MessageDetailRows.build(
                 message = message,
@@ -785,6 +791,7 @@ fun ConversationScreen(
             )
         }
         MessageDetailsSheet(
+            visible = details != null,
             rows = rows,
             preview = message.body.ifEmpty { null },
             loading = extra == null,
@@ -967,13 +974,11 @@ internal fun ConversationContent(
                 intensity = 0.55f,
             )
             val list = entries
-            val topPad = with(density) { topHeight.toDp() }
-            val bottomPad = with(density) { bottomHeight.toDp() }
             if (list == null && !state.loadFailed) {
                 LoadingBar(
                     Modifier
                         .align(Alignment.TopStart)
-                        .padding(top = topPad),
+                        .padding(top = with(density) { topHeight.toDp() }),
                 )
             }
             if (state.loadFailed && list.isNullOrEmpty()) {
@@ -1006,12 +1011,11 @@ internal fun ConversationContent(
                 state = listState,
                 reverseLayout = true,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = spacing.gutter,
-                    end = spacing.gutter,
-                    top = topPad + spacing.s,
-                    bottom = bottomPad + spacing.s,
-                ),
+                // The bars' heights are read when the list measures, not here: the composer opening a
+                // row or the keyboard rising re-lays the list out without recomposing this screen.
+                contentPadding = remember(density, spacing) {
+                    BarPadding(density, spacing.gutter, spacing.s, top = { topHeight }, bottom = { bottomHeight })
+                },
             ) {
                 if (showExactNotice) {
                     item(key = "exact-notice", contentType = "notice") {
@@ -1443,6 +1447,24 @@ private fun Composer(
     }
 }
 
+/**
+ * The list's padding under the floating top bar and composer: [top] and [bottom] (pixels) are
+ * state read when the list measures, so a change re-lays it out instead of recomposing.
+ */
+@Stable
+private class BarPadding(
+    private val density: Density,
+    private val side: Dp,
+    private val gap: Dp,
+    private val top: () -> Int,
+    private val bottom: () -> Int,
+) : PaddingValues {
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = side
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = side
+    override fun calculateTopPadding(): Dp = with(density) { top().toDp() } + gap
+    override fun calculateBottomPadding(): Dp = with(density) { bottom().toDp() } + gap
+}
+
 /** The attach button beside the field, and Send / mic on the other side. */
 private val ComposerSideButton = 44.dp
 
@@ -1682,7 +1704,7 @@ private fun ReplyPreview(target: ReplyTarget, onCancel: () -> Unit, modifier: Mo
     val colors = EssageTheme.colors
     val type = EssageTheme.typography
     val spacing = EssageTheme.spacing
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier
             .fillMaxWidth()

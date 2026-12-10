@@ -35,6 +35,9 @@ internal fun ReactionOverlay(
     outgoing: Boolean,
     content: @Composable () -> Unit,
 ) {
+    // Only a reaction that comes in while the bubble is on screen springs in; scrolling back to
+    // one that was already there shows it as it is.
+    val arrives = remember { reactions.isEmpty() }
     if (reactions.isEmpty()) {
         content()
         return
@@ -43,6 +46,7 @@ internal fun ReactionOverlay(
         content()
         ReactionChips(
             reactions = reactions,
+            pop = arrives,
             modifier = Modifier
                 .align(if (outgoing) Alignment.BottomStart else Alignment.BottomEnd)
                 .offset(y = CHIP_DROP)
@@ -53,17 +57,17 @@ internal fun ReactionOverlay(
 
 private val CHIP_DROP = 11.dp
 
-/** The emoji chip (with a count above one), springing in when it first appears. */
+/** The emoji chip (with a count above one), springing in when [pop] (a reaction that just came in). */
 @Composable
-internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modifier = Modifier) {
+internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modifier = Modifier, pop: Boolean = true) {
     val colors = EssageTheme.colors
     val type = EssageTheme.typography
     val shape = RoundedCornerShape(50)
     val reduced = EssageTheme.reducedMotion
     val spring = EssageMotion.bouncy<Float>()
-    val scale = remember { Animatable(if (reduced) 1f else 0.4f) }
+    val scale = remember { Animatable(if (reduced || !pop) 1f else 0.4f) }
     LaunchedEffect(Unit) {
-        if (!reduced) scale.animateTo(1f, spring)
+        if (scale.value < 1f) scale.animateTo(1f, spring)
     }
     val description = stringResource(
         R.string.conv_reaction_desc,
