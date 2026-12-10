@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -133,7 +135,12 @@ fun EssageSnackbar(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .height(2.dp)
-                    .drawBehind { drawRect(Color(0x99F7F8F8), size = Size(size.width * remaining(), size.height)) },
+                    .drawBehind {
+                        // Drains toward the start edge: the right in right-to-left (Persian).
+                        val w = size.width * remaining()
+                        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
+                        drawRect(Color(0x99F7F8F8), topLeft = Offset(x, 0f), size = Size(w, size.height))
+                    },
             )
         }
     }

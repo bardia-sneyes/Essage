@@ -233,7 +233,7 @@ fun GlyphButton(
             .minimumInteractiveComponentSize()
             .size(size)
             .graphicsLayer {
-                val s = 1f - (1f - 0.92f) * press
+                val s = 1f - (1f - EssageMotion.ICON_PRESS_SCALE) * press
                 scaleX = s
                 scaleY = s
                 alpha = if (enabled) 1f else 0.4f

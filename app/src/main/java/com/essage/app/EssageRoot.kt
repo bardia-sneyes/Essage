@@ -121,7 +121,7 @@ fun EssageRoot(
         targetState = inSetup,
         transitionSpec = {
             (fadeIn(EssageMotion.crossfade()) + scaleIn(EssageMotion.transition(), initialScale = 0.96f))
-                .togetherWith(fadeOut(EssageMotion.crossfade()) + scaleOut(targetScale = 1.04f))
+                .togetherWith(fadeOut(EssageMotion.crossfade()) + scaleOut(EssageMotion.transition(), targetScale = 1.04f))
         },
         modifier = Modifier
             .fillMaxSize()

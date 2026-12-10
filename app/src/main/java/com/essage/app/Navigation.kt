@@ -12,7 +12,6 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -439,8 +438,13 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
 // Predictive back: while the finger drags, the top screen shrinks and drifts away from the edge it
 // was grabbed at, and the screen below slides in from a short parallax offset. The system seeks
 // these by gesture progress, then finishes them on release or springs them back on cancel.
-private fun predictiveEnter(): EnterTransition =
-    slideInHorizontally(EssageMotion.transition()) { -it / 6 } + fadeIn(EssageMotion.snappy())
+// The screen below comes from the start side: the left, or the right in right-to-left (Persian).
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.predictiveEnter(): EnterTransition =
+    slideIntoContainer(
+        AnimatedContentTransitionScope.SlideDirection.End,
+        animationSpec = EssageMotion.transition<IntOffset>(),
+        initialOffset = { it / 6 },
+    ) + fadeIn(EssageMotion.snappy())
 
 private fun predictiveExit(swipeEdge: Int): ExitTransition {
     val towardRight = swipeEdge == BackEventCompat.EDGE_LEFT
@@ -453,11 +457,11 @@ private fun predictiveExit(swipeEdge: Int): ExitTransition {
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.slideIn(
     direction: AnimatedContentTransitionScope.SlideDirection,
 ): EnterTransition =
-    slideIntoContainer(direction, animationSpec = EssageMotion.standard<IntOffset>(), initialOffset = { it / 3 }) +
+    slideIntoContainer(direction, animationSpec = EssageMotion.transition<IntOffset>(), initialOffset = { it / 3 }) +
         fadeIn(EssageMotion.snappy())
 
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.slideOut(
     direction: AnimatedContentTransitionScope.SlideDirection,
 ): ExitTransition =
-    slideOutOfContainer(direction, animationSpec = EssageMotion.standard<IntOffset>(), targetOffset = { it / 3 }) +
+    slideOutOfContainer(direction, animationSpec = EssageMotion.transition<IntOffset>(), targetOffset = { it / 3 }) +
         fadeOut(EssageMotion.snappy())

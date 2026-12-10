@@ -43,6 +43,9 @@ object EssageMotion {
     /** How far a pressed control shrinks. */
     const val PRESS_SCALE = 0.96f
 
+    /** How far a pressed icon-sized disc shrinks: deeper than [PRESS_SCALE] so a small target visibly gives. */
+    const val ICON_PRESS_SCALE = 0.92f
+
     /** Delay between neighbours in a staggered entrance, and how many of them get one. */
     const val STAGGER_MILLIS = 38L
     const val STAGGER_LIMIT = 12

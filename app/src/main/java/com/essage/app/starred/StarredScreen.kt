@@ -45,6 +45,7 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SkeletonRows
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.CancellationException
@@ -173,11 +174,7 @@ internal fun StarredContent(
                     )
                     Box(
                         with(stagger) { Modifier.enter("star-${message.key}", index.coerceAtMost(EssageMotion.STAGGER_LIMIT) + 1) }
-                            .animateItem(
-                                fadeInSpec = if (reduced) null else EssageMotion.snappy(),
-                                placementSpec = if (reduced) null else EssageMotion.standard(),
-                                fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
-                            )
+                            .essageItem(this, reduced)
                             .then(gutter)
                             .clip(shape)
                             .background(cardFill()),

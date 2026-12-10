@@ -1,6 +1,7 @@
 package com.essage.app.conversation
 
 import androidx.activity.compose.LocalActivity
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
 import com.essage.app.linkpreview.LocalLinkPreviews
@@ -95,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -540,7 +542,7 @@ fun ConversationScreen(
                     scope.launch { snackbar.show(currentResources.getString(R.string.conv_message_gone)) }
                 }
             },
-            onRetry = viewModel::retry,
+            onRetry = { message -> haptics.tick(); viewModel.retry(message) },
             onCancelSending = viewModel::cancelSending,
             onWrongCode = { entry -> pickingCode = entry },
             onCopyCode = { code ->
@@ -989,7 +991,7 @@ internal fun ConversationContent(
                     item(key = "exact-notice", contentType = "notice") {
                         ExactAlarmNotice(
                             onAllow = actions.onAllowExact,
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.essageItem(this, reduced),
                         )
                     }
                 }
@@ -999,7 +1001,7 @@ internal fun ConversationContent(
                     key = { "scheduled-" + it.id },
                     contentType = { "scheduled" },
                 ) { message ->
-                    Box(Modifier.animateItem()) {
+                    Box(Modifier.essageItem(this, reduced)) {
                         ScheduledBubble(
                             message = message,
                             now = now,
@@ -1273,11 +1275,11 @@ private fun Composer(
             .navigationBarsPadding()
             .imePadding(),
     ) {
-        AnimatedVisibility(
-            visible = replyTo != null,
-            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeIn(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
-            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(EssageTheme.reducedMotion)) + fadeOut(EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion)),
-        ) {
+        val reduced = EssageTheme.reducedMotion
+        // Rows above the field open and fold on a spring rather than jumping the thread by their height.
+        val rowEnter = expandVertically(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced))
+        val rowExit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(reduced)) + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced))
+        AnimatedVisibility(visible = replyTo != null, enter = rowEnter, exit = rowExit) {
             // Keeps showing the last target while it slides away.
             var shown by remember { mutableStateOf(replyTo) }
             if (replyTo != null) shown = replyTo
@@ -1289,7 +1291,11 @@ private fun Composer(
                 )
             }
         }
-        if (replyTo == null && replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty()) {
+        AnimatedVisibility(
+            visible = replyTo == null && replies.isNotEmpty() && draft.isEmpty() && attachments.isEmpty(),
+            enter = rowEnter,
+            exit = rowExit,
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1302,7 +1308,10 @@ private fun Composer(
                 }
             }
         }
-        if (attachments.isNotEmpty()) {
+        AnimatedVisibility(visible = attachments.isNotEmpty(), enter = rowEnter, exit = rowExit) {
+            // Keeps showing the last picks while the row folds away.
+            var shown by remember { mutableStateOf(attachments) }
+            if (attachments.isNotEmpty()) shown = attachments
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1310,7 +1319,7 @@ private fun Composer(
                     .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.m),
                 horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
             ) {
-                attachments.forEach { attachment ->
+                shown.forEach { attachment ->
                     val visual = attachment.contentType.startsWith("image/") || attachment.contentType.startsWith("video/")
                     if (visual) {
                         ComposerAttachment(
@@ -1324,11 +1333,11 @@ private fun Composer(
                 }
             }
         }
-        if (sims.size > 1 && recording == null) {
+        AnimatedVisibility(visible = sims.size > 1 && recording == null, enter = rowEnter, exit = rowExit) {
             // The SIM rides above the field as a chip of its own, lined up with the field's text,
             // rather than inside the field's glass where it doubled the box.
-            val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.first()
-            SimChip(
+            val sim = sims.firstOrNull { it.subscriptionId == subscriptionId } ?: sims.firstOrNull()
+            if (sim != null) SimChip(
                 sim = sim,
                 sims = sims,
                 onChoose = onChooseSim,
@@ -1372,7 +1381,7 @@ private fun Composer(
                         )
                     }
                     // Only worth showing once the text is long enough to split.
-                    if (!mms && (counted.length > 100 || count.segments > 1)) {
+                    AnimatedVisibility(visible = !mms && (counted.length > 100 || count.segments > 1), enter = rowEnter, exit = rowExit) {
                         Text(
                             text = stringResource(
                                 if (count.unicode) R.string.conv_sms_counter_unicode else R.string.conv_sms_counter,
@@ -1441,16 +1450,7 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
     val restAngle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -90f else 90f
     Box(
         modifier
-            .size(44.dp)
-            .graphicsLayer {
-                val s = (0.92f + 0.08f * morph) * (1f - 0.08f * press)
-                scaleX = s
-                scaleY = s
-            }
-            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.3f * m)
-            .glass(CircleShape, colors)
-            .drawBehind { drawCircle(brand, alpha = m) }
-            .clip(CircleShape)
+            // The click area is outermost and at least the 48dp touch minimum, as on the attach button.
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1465,7 +1465,18 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
                 // The screen plays a confirm haptic for a send instead of the generic press.
                 onClick = onSend,
             )
-            .semantics { contentDescription = sendLabel },
+            .semantics { contentDescription = sendLabel }
+            .minimumInteractiveComponentSize()
+            .size(ComposerSideButton)
+            .graphicsLayer {
+                val s = (0.92f + 0.08f * morph) * (1f - (1f - EssageMotion.ICON_PRESS_SCALE) * press)
+                scaleX = s
+                scaleY = s
+            }
+            .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.3f * m)
+            .glass(CircleShape, colors)
+            .drawBehind { drawCircle(brand, alpha = m) }
+            .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(
@@ -1596,6 +1607,8 @@ private fun Modifier.bubbleEntrance(entry: ConversationEntry, progress: Animatab
         val p = progress.value
         val remaining = 1f - p
         alpha = (0.2f + 0.8f * p).coerceIn(0f, 1f)
+        // Fade each draw rather than an offscreen layer, which would clip the outgoing bubble's glow.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
         if (outgoing) {
             // The end edge: the left in right-to-left, where outgoing bubbles sit.
             transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 1f)

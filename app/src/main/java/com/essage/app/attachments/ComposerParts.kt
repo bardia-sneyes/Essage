@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -229,12 +230,13 @@ fun ComposerFileChip(attachment: OutgoingAttachment, onRemove: () -> Unit) {
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(spacing.s - spacing.xxs)
+                // The disc is 24dp; the touch target around it is the 48dp minimum, as on picture attachments.
+                .minimumInteractiveComponentSize()
                 .size(24.dp)
                 .background(Color(0xCC0A0A0B), CircleShape)
                 .border(1.dp, Color(0x33FFFFFF), CircleShape)
                 .clip(CircleShape)
-                .clickable(onClick = onRemove)
+                .clickable(role = Role.Button, onClickLabel = removeLabel, onClick = onRemove)
                 .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.Center,
         ) {
@@ -397,7 +399,15 @@ fun MicButton(
             }
         }
     }
-    Box(modifier.size(44.dp), contentAlignment = Alignment.Center) {
+    // The press area is outermost and at least the 48dp touch minimum; the visible disc stays 44dp.
+    Box(
+        modifier
+            .then(gesture)
+            .semantics { contentDescription = micLabel }
+            .minimumInteractiveComponentSize()
+            .size(44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         if (active) {
             // The halo breathes with the input level.
             Box(
@@ -423,9 +433,7 @@ fun MicButton(
                 .glow(CircleShape, 16.dp, brush = brand, offsetY = 5.dp, alpha = 0.3f * swell)
                 .glass(CircleShape, colors)
                 .background(brand, CircleShape, alpha = swell.coerceIn(0f, 1f))
-                .clip(CircleShape)
-                .then(gesture)
-                .semantics { contentDescription = micLabel },
+                .clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val ink = androidx.compose.ui.graphics.lerp(colors.contentMuted, colors.onAccent, swell.coerceIn(0f, 1f))

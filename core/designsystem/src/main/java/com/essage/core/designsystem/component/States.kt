@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.delay
 
@@ -194,7 +195,7 @@ private fun rememberLateAppearance(delayMillis: Long): State<Float> {
     LaunchedEffect(alpha) {
         if (alpha.value < 1f) {
             delay(delayMillis)
-            alpha.animateTo(1f, tween(durationMillis = 220))
+            alpha.animateTo(1f, EssageMotion.crossfade())
         }
     }
     return alpha.asState()
@@ -231,9 +232,10 @@ fun SkeletonRows(
                 horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // The size of a real row's avatar, so nothing shifts when the list arrives.
                 Box(
                     Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
                         .shimmer(CircleShape, base, highlight) { shimmer.value },
                 )

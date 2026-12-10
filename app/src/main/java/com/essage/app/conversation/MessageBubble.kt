@@ -10,15 +10,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -191,6 +196,7 @@ internal fun MessageBubble(
     )
     val starredLabel = stringResource(R.string.conv_starred)
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
+    val retryLabel = stringResource(R.string.conv_load_retry)
     val tint = colors.content
 
     SwipeToReply(enabled = onSwipeReply != null && !selectionMode, onReply = { onSwipeReply?.invoke() }) {
@@ -308,6 +314,9 @@ internal fun MessageBubble(
                             .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
                             .clip(shape)
                             .combinedClickable(
+                                // A failed text is a retry button: TalkBack says so instead of a bare "double-tap".
+                                onClickLabel = if (failed && !selectionMode) retryLabel else null,
+                                role = if (failed && !selectionMode) Role.Button else null,
                                 onClick = { if (selectionMode || failed) onRetryOrToggle() },
                                 onLongClick = onLongPress,
                             )
@@ -401,10 +410,19 @@ internal fun MessageBubble(
                                         message.status == MessageStatus.Delivered -> colors.accentText
                                         else -> colors.contentMuted
                                     },
+                                    // "Not sent" is announced when it happens, not only when the bubble is reached.
+                                    modifier = if (failed) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
                                 )
                             }
                         }
-                        if (outgoing && message.status.isOnItsWay && !selectionMode) {
+                        // Folds away on a spring once the text is out, so the thread doesn't lurch by its height.
+                        AnimatedVisibility(
+                            visible = outgoing && message.status.isOnItsWay && !selectionMode,
+                            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(reduced)) +
+                                fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
+                            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(reduced)) +
+                                fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
+                        ) {
                             Tag(
                                 text = stringResource(R.string.conv_cancel_sending),
                                 glyph = GlyphType.Close,

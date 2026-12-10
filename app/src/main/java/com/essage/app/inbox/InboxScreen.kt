@@ -78,11 +78,13 @@ import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.entrance
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -369,6 +371,8 @@ internal fun InboxContent(
                     },
             )
             if (state.loading) {
+                // The title is already on screen here: it must not fade in again once the list arrives.
+                remember { played.add(TITLE_KEY) }
                 Column(Modifier.padding(top = topInset)) {
                     LargeTitle(title = title, collapse = { 0f })
                     Spacer(Modifier.height(spacing.l))
@@ -495,7 +499,7 @@ internal fun InboxContent(
                                 count = state.archived.size,
                                 unread = state.archived.sumOf { it.conversation.unreadCount },
                                 onClick = onOpenArchived,
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.essageItem(this, reduced),
                             )
                         }
                     }
@@ -510,8 +514,10 @@ internal fun InboxContent(
             actions = {
                 AnimatedVisibility(
                     visible = unread > 0 && !state.loading,
-                    enter = fadeIn(EssageMotion.snappy()) + scaleIn(EssageMotion.bouncy(), initialScale = 0.6f),
-                    exit = fadeOut(EssageMotion.snappy()) + scaleOut(EssageMotion.snappy(), targetScale = 0.6f),
+                    enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
+                    exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
                 ) {
                     GlyphButton(type = GlyphType.Read, label = stringResource(R.string.inbox_mark_all_read), onClick = onMarkAllRead)
                 }

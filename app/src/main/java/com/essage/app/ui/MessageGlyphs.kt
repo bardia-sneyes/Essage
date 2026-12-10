@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -191,20 +192,22 @@ fun MessageGlyphButton(
         animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
         label = "messageGlyphPress",
     )
+    // The click area is outermost and at least the 48dp touch minimum; the visible disc stays [size].
     Box(
         modifier
-            .size(size)
-            .graphicsLayer {
-                val s = 1f - 0.08f * press
-                scaleX = s
-                scaleY = s
-            }
-            .then(if (bordered) Modifier.glass(CircleShape, colors) else Modifier)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                 haptics.press()
                 onClick()
             }
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .minimumInteractiveComponentSize()
+            .size(size)
+            .graphicsLayer {
+                val s = 1f - (1f - EssageMotion.ICON_PRESS_SCALE) * press
+                scaleX = s
+                scaleY = s
+            }
+            .then(if (bordered) Modifier.glass(CircleShape, colors) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         MessageGlyphIcon(type, size = 22.dp, color = colors.content)

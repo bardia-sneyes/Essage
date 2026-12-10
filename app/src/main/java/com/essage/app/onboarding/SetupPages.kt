@@ -49,8 +49,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -74,6 +77,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.app.R
 import com.essage.app.otp.OtpCard
@@ -96,6 +101,7 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.intelligence.AdsFilter
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -232,7 +238,7 @@ private fun PopupDemo(modifier: Modifier) {
             visible = visible,
             // The card plays its own spring entrance; leaving, it lifts away.
             enter = EnterTransition.None,
-            exit = slideOutVertically(EssageMotion.snappy()) { -it } + fadeOut(),
+            exit = slideOutVertically(EssageMotion.snappy()) { -it } + fadeOut(EssageMotion.snappy()),
             modifier = Modifier.padding(top = 18.dp),
         ) {
             key(round) {
@@ -241,7 +247,9 @@ private fun PopupDemo(modifier: Modifier) {
                     code = DemoCodes[round % DemoCodes.size],
                     initiallyCopied = false,
                     onCopy = { haptics.confirm() },
-                    onDismissed = { visible = false },
+                    // Without animations the demo doesn't loop: a dismissed card is replaced by the next
+                    // sample at once instead of leaving the screen blank.
+                    onDismissed = { if (reduced) round++ else visible = false },
                 )
             }
         }
@@ -596,13 +604,15 @@ private fun InboxPreview(ads: AdsFilter, modifier: Modifier) {
     val spacing = EssageTheme.spacing
     val hidden = Samples.count { it.kind.hiddenBy(ads) }
     GlassSurface(modifier, shape = RoundedCornerShape(CardRadius)) {
+        // A hidden row slides off toward the end edge: the left in right-to-left.
+        val endward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
         Column(Modifier.padding(vertical = spacing.s)) {
             Samples.forEachIndexed { index, sample ->
                 AnimatedVisibility(
                     visible = !sample.kind.hiddenBy(ads),
                     enter = expandVertically(EssageMotion.standard()) + fadeIn(tween(260, delayMillis = 80)),
                     exit = shrinkVertically(EssageMotion.standard()) +
-                        slideOutHorizontally(EssageMotion.standard()) { it / 3 } + fadeOut(tween(160)),
+                        slideOutHorizontally(EssageMotion.standard()) { endward * it / 3 } + fadeOut(tween(160)),
                 ) {
                     SampleRow(sample, divider = index > 0)
                 }
@@ -792,9 +802,18 @@ private val Benefits = listOf(
 private fun DefaultHero(isDefault: Boolean, modifier: Modifier) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
-    val loop = rememberInfiniteTransition(label = "hero")
-    val ripple by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_800, easing = LinearEasing)), label = "ripple")
-    val orbit by loop.animateFloat(0f, 360f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "orbit")
+    // Without animations nothing loops: no ripples, and the tiles hold still around the mark.
+    // Both are read only in the draw and layout phases, so the loop never recomposes the hero.
+    val ripple: State<Float>
+    val orbit: State<Float>
+    if (reduced) {
+        ripple = remember { mutableFloatStateOf(0f) }
+        orbit = remember { mutableFloatStateOf(30f) }
+    } else {
+        val loop = rememberInfiniteTransition(label = "hero")
+        ripple = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_800, easing = LinearEasing)), label = "ripple")
+        orbit = loop.animateFloat(0f, 360f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "orbit")
+    }
     val ready by animateFloatAsState(if (isDefault) 1f else 0f, EssageMotion.bouncy(), label = "ready")
     val burst = remember { Animatable(if (isDefault) 1f else 0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -818,7 +837,7 @@ private fun DefaultHero(isDefault: Boolean, modifier: Modifier) {
             if (!reduced) {
                 val fade = 1f - ready.coerceIn(0f, 1f)
                 repeat(3) { i ->
-                    val t = (ripple + i / 3f) % 1f
+                    val t = (ripple.value + i / 3f) % 1f
                     val r = with(density) { (52.dp + 64.dp * t).toPx() }
                     drawCircle(
                         brush = colors.brand,
@@ -850,18 +869,19 @@ private fun DefaultHero(isDefault: Boolean, modifier: Modifier) {
         // The orbit: three feature tiles circling the mark, upright as they go.
         val radius = 96.dp
         OrbitGlyphs.forEachIndexed { i, glyph ->
-            val a = Math.toRadians((orbit + i * 120f).toDouble())
-            val x = (cos(a) * radius.value).toFloat()
-            val y = (sin(a) * radius.value * 0.42f).toFloat()
-            // Nearer (lower) tiles are bigger and clearer: a tilted ring.
-            val depth = ((sin(a) + 1) / 2).toFloat()
+            fun angle() = Math.toRadians((orbit.value + i * 120f).toDouble())
             IconTile(
                 glyph,
                 hue = i * 0.3f,
                 size = 34.dp,
                 modifier = Modifier
-                    .offset(x.dp, y.dp)
+                    .offset {
+                        val a = angle()
+                        IntOffset((cos(a) * radius.toPx()).roundToInt(), (sin(a) * radius.toPx() * 0.42f).roundToInt())
+                    }
                     .graphicsLayer {
+                        // Nearer (lower) tiles are bigger and clearer: a tilted ring.
+                        val depth = ((sin(angle()) + 1) / 2).toFloat()
                         val s = 0.78f + 0.3f * depth
                         scaleX = s
                         scaleY = s

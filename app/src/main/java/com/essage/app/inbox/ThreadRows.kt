@@ -1,5 +1,6 @@
 package com.essage.app.inbox
 
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.core.designsystem.theme.withPersianFont
 import com.essage.app.R
@@ -60,7 +61,6 @@ import com.essage.core.designsystem.component.SwipeActionsBox
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.entrance
 import com.essage.core.designsystem.component.rememberEntrance
-import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
@@ -98,11 +98,7 @@ internal fun LazyListScope.threadRows(
         Box(
             // New threads fade in, reordered ones (a fresh message) spring to their new slot.
             Modifier
-                .animateItem(
-                    fadeInSpec = if (reduced) null else EssageMotion.snappy(),
-                    placementSpec = if (reduced) null else EssageMotion.standard(),
-                    fadeOutSpec = if (reduced) null else EssageMotion.snappy(),
-                )
+                .essageItem(this, reduced)
                 .entrance({ appear.value })
                 .then(
                     if (shape != null) {
@@ -162,7 +158,7 @@ internal fun LazyListScope.listLabel(key: String, text: String, glyph: GlyphType
     item(key = key, contentType = "label") {
         Row(
             Modifier
-                .animateItem()
+                .essageItem(this, EssageTheme.reducedMotion)
                 .padding(
                     start = EssageTheme.spacing.textInset,
                     end = EssageTheme.spacing.gutter,

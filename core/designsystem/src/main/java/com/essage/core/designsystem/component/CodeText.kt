@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -20,12 +21,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.delay
@@ -56,22 +59,26 @@ fun CodeText(
     val density = LocalDensity.current
     val cellHeight: Dp = with(density) { style.lineHeight.toDp() }
     val split = if (code.length == 6 || code.length == 8) code.length / 2 else -1
-    Row(
-        modifier = modifier.semantics { contentDescription = code.toCharArray().joinToString(" ") },
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        code.forEachIndexed { index, char ->
-            if (index == split) Spacer(Modifier.width(cellHeight * 0.28f))
-            RollingChar(
-                char = char,
-                index = index,
-                style = style,
-                color = color,
-                cellHeight = cellHeight,
-                play = play && !reduced,
-                delayMillis = delayMillis,
-            )
+    // A code reads left to right in every language: in a right-to-left (Persian) layout the Row
+    // would otherwise put the first digit on the right and show 123456 as 654 321.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = modifier.semantics { contentDescription = code.toCharArray().joinToString(" ") },
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            code.forEachIndexed { index, char ->
+                if (index == split) Spacer(Modifier.width(cellHeight * 0.28f))
+                RollingChar(
+                    char = char,
+                    index = index,
+                    style = style,
+                    color = color,
+                    cellHeight = cellHeight,
+                    play = play && !reduced,
+                    delayMillis = delayMillis,
+                )
+            }
         }
     }
 }

@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.component.CodeText
@@ -144,7 +145,7 @@ internal fun OtpCard(
         scope.launch {
             if (!reducedMotion) {
                 val target = -(cardHeight.toFloat() + 200f)
-                dragY.animateTo(target, EssageMotion.snappy(), initialVelocity = velocity)
+                dragY.animateTo(target, EssageMotion.release(), initialVelocity = velocity)
             }
             onDismissed()
         }
@@ -158,7 +159,7 @@ internal fun OtpCard(
             if (!reducedMotion) {
                 val towardsRight = if (velocity != 0f) velocity > 0f else dragX.value > 0f
                 val target = (cardWidth.toFloat() + 200f) * if (towardsRight) 1f else -1f
-                dragX.animateTo(target, EssageMotion.snappy(), initialVelocity = velocity)
+                dragX.animateTo(target, EssageMotion.release(), initialVelocity = velocity)
             }
             onDismissed()
         }
@@ -243,7 +244,7 @@ internal fun OtpCard(
                             dismiss(velocity)
                         } else {
                             touches++
-                            scope.launch { dragY.animateTo(0f, EssageMotion.expressive(), initialVelocity = velocity) }
+                            scope.launch { dragY.animateTo(0f, EssageMotion.release(), initialVelocity = velocity) }
                         }
                     },
                 )
@@ -256,7 +257,7 @@ internal fun OtpCard(
                             dismissSideways(velocity)
                         } else {
                             touches++
-                            scope.launch { dragX.animateTo(0f, EssageMotion.expressive(), initialVelocity = velocity) }
+                            scope.launch { dragX.animateTo(0f, EssageMotion.release(), initialVelocity = velocity) }
                         }
                     },
                 )
@@ -299,10 +300,15 @@ internal fun OtpCard(
                         size = Size(track, h),
                         cornerRadius = CornerRadius(h),
                     )
+                    // It drains toward the start edge: the right in right-to-left, as text reads.
+                    val left = track * remaining.floatValue
                     drawRoundRect(
                         brush = brand,
-                        topLeft = Offset(inset, size.height - h - 10.dp.toPx()),
-                        size = Size(track * remaining.floatValue, h),
+                        topLeft = Offset(
+                            if (layoutDirection == LayoutDirection.Rtl) inset + track - left else inset,
+                            size.height - h - 10.dp.toPx(),
+                        ),
+                        size = Size(left, h),
                         cornerRadius = CornerRadius(h),
                     )
                 }

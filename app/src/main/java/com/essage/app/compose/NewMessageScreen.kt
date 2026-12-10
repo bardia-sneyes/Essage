@@ -55,6 +55,7 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Tag
+import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.flow.filterNotNull
@@ -174,7 +175,7 @@ internal fun NewMessageContent(
             item(key = "picked", contentType = "picked") {
                 Column(
                     gutter
-                        .animateItem()
+                        .essageItem(this, EssageTheme.reducedMotion)
                         .padding(top = spacing.m),
                     verticalArrangement = Arrangement.spacedBy(spacing.m),
                 ) {
@@ -205,7 +206,7 @@ internal fun NewMessageContent(
         }
         state.direct?.let { number ->
             item(key = "direct", contentType = "direct") {
-                GroupCard(gutter.padding(top = spacing.l).animateItem()) {
+                GroupCard(gutter.padding(top = spacing.l).essageItem(this, EssageTheme.reducedMotion)) {
                     PickRow(
                         title = stringResource(R.string.media_new_text_number, number),
                         subtitle = stringResource(R.string.media_new_number),

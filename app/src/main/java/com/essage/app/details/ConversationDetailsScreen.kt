@@ -592,7 +592,7 @@ private fun QuickAction(
             Modifier
                 .size(52.dp)
                 .graphicsLayer {
-                    val s = 1f - 0.08f * press
+                    val s = 1f - (1f - EssageMotion.ICON_PRESS_SCALE) * press
                     scaleX = s
                     scaleY = s
                 }
@@ -843,6 +843,9 @@ private fun LazyListScope.choices(state: DetailsState, actions: DetailsActions, 
                 ) ?: stringResource(R.string.media_details_mute_off),
                 leading = { IconTile(GlyphType.Mute, hue = 0.2f) },
                 trailing = { EssageSwitch(checked = state.mutedUntil != null, onCheckedChange = { actions.onToggleMute() }) },
+                // The whole row toggles and reads as one switch, as on the settings screens.
+                checked = state.mutedUntil != null,
+                onCheckedChange = { actions.onToggleMute() },
             )
             CardRow(
                 title = stringResource(R.string.media_details_sound),
@@ -869,12 +872,16 @@ private fun LazyListScope.choices(state: DetailsState, actions: DetailsActions, 
                 subtitle = stringResource(R.string.media_details_pin_detail),
                 leading = { IconTile(GlyphType.Pin, hue = 0.5f) },
                 trailing = { EssageSwitch(checked = state.pinned, onCheckedChange = { actions.onTogglePin() }) },
+                checked = state.pinned,
+                onCheckedChange = { actions.onTogglePin() },
             )
             CardRow(
                 title = stringResource(R.string.media_details_archive),
                 subtitle = stringResource(R.string.media_details_archive_detail),
                 leading = { IconTile(GlyphType.Archive, hue = 0.6f) },
                 trailing = { EssageSwitch(checked = state.archived, onCheckedChange = { actions.onToggleArchive() }) },
+                checked = state.archived,
+                onCheckedChange = { actions.onToggleArchive() },
                 divider = true,
             )
         }
