@@ -102,7 +102,7 @@ data class AppSettings(
     /** Leave threads whose latest message is a code out of "All" (they stay under "Codes"). */
     val otpHideFromInbox: Boolean = false,
     /** Ask carriers for "delivered" reports on texts and MMS. */
-    val deliveryReports: Boolean = false,
+    val deliveryReports: Boolean = true,
     /** Fetch incoming pictures and group messages straight away. */
     val autoDownloadMms: Boolean = true,
     /** SIM to send from when the thread has no history; -1 follows the system default. */
@@ -127,6 +127,12 @@ data class AppSettings(
     val linkPreviews: LinkPreviews = LinkPreviews.On,
     val spamAutoDelete: SpamAutoDelete = SpamAutoDelete.Off,
     val oldMessagesAutoDelete: OldMessagesAutoDelete = OldMessagesAutoDelete.Off,
+    /** The setup tour has been through once (finished or skipped); until then it opens with the app. */
+    val setupSeen: Boolean = false,
+    /** A spam filter profile was picked in the setup tour (even "Show everything"). */
+    val setupSpamChosen: Boolean = false,
+    /** The "finish setting up" card at the top of Settings was put away. */
+    val setupCardDismissed: Boolean = false,
 ) {
     /** How the spam lists are applied, for core:data's [com.essage.core.data.SpamLists]. */
     val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts, ads = spamAds)
@@ -194,6 +200,9 @@ class SettingsStore(context: Context) {
             putString(KEY_LINK_PREVIEWS, next.linkPreviews.name)
             putString(KEY_SPAM_AUTO_DELETE, next.spamAutoDelete.name)
             putString(KEY_OLD_AUTO_DELETE, next.oldMessagesAutoDelete.name)
+            putBoolean(KEY_SETUP_SEEN, next.setupSeen)
+            putBoolean(KEY_SETUP_SPAM, next.setupSpamChosen)
+            putBoolean(KEY_SETUP_CARD_DISMISSED, next.setupCardDismissed)
         }
     }
 
@@ -229,6 +238,9 @@ class SettingsStore(context: Context) {
             linkPreviews = enumOf(KEY_LINK_PREVIEWS, defaults.linkPreviews),
             spamAutoDelete = enumOf(KEY_SPAM_AUTO_DELETE, defaults.spamAutoDelete),
             oldMessagesAutoDelete = enumOf(KEY_OLD_AUTO_DELETE, defaults.oldMessagesAutoDelete),
+            setupSeen = prefs.getBoolean(KEY_SETUP_SEEN, defaults.setupSeen),
+            setupSpamChosen = prefs.getBoolean(KEY_SETUP_SPAM, defaults.setupSpamChosen),
+            setupCardDismissed = prefs.getBoolean(KEY_SETUP_CARD_DISMISSED, defaults.setupCardDismissed),
         )
     }
 
@@ -266,5 +278,8 @@ class SettingsStore(context: Context) {
         private const val KEY_LINK_PREVIEWS = "link_previews"
         private const val KEY_SPAM_AUTO_DELETE = "spam_auto_delete"
         private const val KEY_OLD_AUTO_DELETE = "old_messages_auto_delete"
+        private const val KEY_SETUP_SEEN = "setup_seen"
+        private const val KEY_SETUP_SPAM = "setup_spam_chosen"
+        private const val KEY_SETUP_CARD_DISMISSED = "setup_card_dismissed"
     }
 }
