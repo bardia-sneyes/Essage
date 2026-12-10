@@ -32,6 +32,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.essage.app.otp.PopupLog
+import com.essage.app.onboarding.SetupCard
+import com.essage.app.onboarding.SetupStep
+import com.essage.app.onboarding.pendingSetupSteps
+import com.essage.app.onboarding.openBatterySettings
+import com.essage.app.onboarding.openOverlaySettings
 import com.essage.app.util.copyPlain
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -82,6 +87,8 @@ fun SettingsScreen(
     onOpenSpamFilters: (() -> Unit)? = null,
     /** Opens the starred messages; the row stays hidden until this is wired up. */
     onOpenStarred: (() -> Unit)? = null,
+    /** Opens the setup tour at the first step left; the card stays hidden until this is wired up. */
+    onOpenSetup: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -131,6 +138,13 @@ fun SettingsScreen(
             Toast.makeText(context, popupLogCopied, Toast.LENGTH_SHORT).show()
         },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
+        setupPending = if (onOpenSetup != null && settings.setupSeen && !settings.setupCardDismissed) {
+            pendingSetupSteps(settings.otpOverlay, system.canOverlay, settings.setupSpamChosen)
+        } else {
+            emptyList()
+        },
+        onOpenSetup = onOpenSetup ?: {},
+        onDismissSetup = { store.update { it.copy(setupCardDismissed = true) } },
         onMakeDefault = {
             // Some builds have no screen for the request; launching blindly would crash.
             if (role.canRequest()) {
@@ -214,6 +228,10 @@ internal fun SettingsContent(
     /** Essage's own language; null hides the row (before Android 13). */
     language: AppLanguage? = null,
     onLanguageChange: (AppLanguage) -> Unit = {},
+    /** Setup steps skipped and still undone; the card on top shows while there are any. */
+    setupPending: List<SetupStep> = emptyList(),
+    onOpenSetup: () -> Unit = {},
+    onDismissSetup: () -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
     var confirmOld by remember { mutableStateOf<OldMessagesAutoDelete?>(null) }
@@ -230,6 +248,13 @@ internal fun SettingsContent(
         )
     }
     LargeTitleScaffold(title = stringResource(R.string.set_title), onBack = onBack) { stagger ->
+        if (setupPending.isNotEmpty()) {
+            item(key = "setup") {
+                Box(Modifier.padding(bottom = spacing.sectionGap).animateItem()) {
+                    SetupCard(pending = setupPending, onContinue = onOpenSetup, onDismiss = onDismissSetup)
+                }
+            }
+        }
         item(key = "appearance") {
             Section(stringResource(R.string.set_section_appearance), stagger, 1) {
                 GroupCard {
@@ -744,32 +769,9 @@ internal fun linkPreviewsLabel(value: LinkPreviews): String = when (value) {
     LinkPreviews.Off -> stringResource(R.string.set_option_off)
 }
 
-private fun openOverlaySettings(context: Context) {
-    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
-    }
-}
-
 /** Exempt from battery optimization: Android's "Unrestricted", which Samsung's app sleeping honors. */
 private fun batteryUnrestricted(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) != false
-
-@SuppressLint("BatteryLife") // An SMS app's codes are time-critical; this is an allowed use.
-private fun openBatterySettings(context: Context) {
-    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
-    try {
-        context.startActivity(ask)
-    } catch (e: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        } catch (e: ActivityNotFoundException) {
-            Log.w("Settings", "No battery settings screen", e)
-        }
-    }
-}
 
 // BuildConfig is off by default in AGP 9, so ask the package manager.
 private fun versionName(context: Context): String = try {

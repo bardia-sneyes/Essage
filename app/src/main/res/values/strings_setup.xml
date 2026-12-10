@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup tour: chrome -->
+    <string name="setup_skip">Skip</string>
+    <string name="setup_close">Close</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_not_now">Not now</string>
+    <string name="setup_done">Done</string>
+    <string name="setup_start">Start messaging</string>
+    <string name="setup_step_of">Step %1$d of %2$d</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_allowed">Allowed</string>
+
+    <!-- Setup tour: 1. code popup -->
+    <string name="setup_popup_title">Codes, right on top</string>
+    <string name="setup_popup_body">When a one-time code arrives, Essage shows it over whatever app you’re in. One tap copies it.</string>
+    <string name="setup_popup_sample_sender">Essage</string>
+    <string name="setup_popup_allow">Allow the popup</string>
+    <string name="setup_popup_try">Show me a test code</string>
+    <string name="setup_overlay_title">Display over other apps</string>
+    <string name="setup_overlay_detail">Lets the code appear on top of the app you’re using</string>
+    <string name="setup_battery_title">No battery limits</string>
+    <string name="setup_battery_detail">So codes show up at once, even after Essage has been idle</string>
+    <string name="setup_guide_1">On the next screen, find Essage</string>
+    <string name="setup_guide_2">Turn on “Allow display over other apps”</string>
+    <string name="setup_guide_3">Come back here to see it work</string>
+    <string name="setup_guide_switch">Allow display over other apps</string>
+    <string name="setup_guide_back">Back to Essage</string>
+
+    <!-- Setup tour: 2. ad filter. The samples are made up. -->
+    <string name="setup_spam_title">A quieter inbox</string>
+    <string name="setup_spam_body">A small model trained on thousands of Persian texts spots ads right on your phone. Choose how strict it is.</string>
+    <string name="setup_profile_off">Show everything</string>
+    <string name="setup_profile_off_detail">No ads hidden. Your own spam lists still apply.</string>
+    <string name="setup_profile_balanced">Balanced</string>
+    <string name="setup_profile_balanced_detail">Hides ads from strangers. Services you use, like your bank, still get through.</string>
+    <string name="setup_profile_all">Strict</string>
+    <string name="setup_profile_all_detail">Hides every text that reads like an ad, whoever sends it.</string>
+    <string name="setup_recommended">Recommended</string>
+    <string name="setup_nothing_hidden">Nothing hidden</string>
+    <plurals name="setup_ads_hidden">
+        <item quantity="one">%d ad hidden</item>
+        <item quantity="other">%d ads hidden</item>
+    </plurals>
+    <string name="setup_sample_friend">Sara</string>
+    <string name="setup_sample_friend_text">Still on for dinner tonight?</string>
+    <string name="setup_sample_promo">Shoe Outlet</string>
+    <string name="setup_sample_promo_text">50% off everything this weekend only! Reply 11 to stop</string>
+    <string name="setup_sample_post">Post</string>
+    <string name="setup_sample_post_text">Your parcel arrives today between 2 and 5 pm</string>
+    <string name="setup_sample_bank">Your bank</string>
+    <string name="setup_sample_bank_text">New: get a loan in five minutes, right in our app</string>
+    <string name="setup_sample_prize">Lucky Draw</string>
+    <string name="setup_sample_prize_text">You’ve won a gift card! Claim it before midnight</string>
+
+    <!-- Setup tour: 3. default app (the ask itself reuses set_onb_*) -->
+    <string name="setup_ready_title">You’re all set</string>
+    <string name="setup_ready_body">Essage now sends and receives your texts. Every conversation is right where you left it.</string>
+
+    <!-- The card at the top of Settings while setup is unfinished -->
+    <string name="setup_card_title">Finish setting up</string>
+    <string name="setup_card_progress">%1$d of %2$d done</string>
+    <string name="setup_card_popup">Code popup</string>
+    <string name="setup_card_spam">Ad filter</string>
+    <string name="setup_card_continue">Continue</string>
+    <string name="setup_card_dismiss">Hide this card</string>
+</resources>

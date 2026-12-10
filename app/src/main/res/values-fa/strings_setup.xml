@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup tour: chrome -->
+    <string name="setup_skip">رد کردن</string>
+    <string name="setup_close">بستن</string>
+    <string name="setup_next">بعدی</string>
+    <string name="setup_not_now">فعلاً نه</string>
+    <string name="setup_done">تمام</string>
+    <string name="setup_start">شروع پیام‌رسانی</string>
+    <string name="setup_step_of">مرحلهٔ %1$d از %2$d</string>
+    <string name="setup_allow">اجازه دادن</string>
+    <string name="setup_allowed">اجازه داده شد</string>
+
+    <!-- Setup tour: 1. code popup -->
+    <string name="setup_popup_title">کدها، درست جلوی چشم</string>
+    <string name="setup_popup_body">وقتی کد یک‌بارمصرف می‌رسد، Essage آن را روی هر برنامه‌ای که در آن هستید نشان می‌دهد. با یک ضربه کپی می‌شود.</string>
+    <string name="setup_popup_sample_sender">Essage</string>
+    <string name="setup_popup_allow">اجازهٔ نمایش پنجره</string>
+    <string name="setup_popup_try">یک کد آزمایشی نشانم بده</string>
+    <string name="setup_overlay_title">نمایش روی برنامه‌های دیگر</string>
+    <string name="setup_overlay_detail">تا کد روی همان برنامه‌ای که باز است نمایش داده شود</string>
+    <string name="setup_battery_title">باتری بدون محدودیت</string>
+    <string name="setup_battery_detail">تا کدها فوراً نمایش داده شوند، حتی وقتی Essage مدتی بی‌کار بوده</string>
+    <string name="setup_guide_1">در صفحهٔ بعد، Essage را پیدا کنید</string>
+    <string name="setup_guide_2">«اجازهٔ نمایش روی برنامه‌های دیگر» را روشن کنید</string>
+    <string name="setup_guide_3">به همین‌جا برگردید و نتیجه را ببینید</string>
+    <string name="setup_guide_switch">اجازهٔ نمایش روی برنامه‌های دیگر</string>
+    <string name="setup_guide_back">بازگشت به Essage</string>
+
+    <!-- Setup tour: 2. ad filter. The samples are made up. -->
+    <string name="setup_spam_title">صندوق ورودی خلوت‌تر</string>
+    <string name="setup_spam_body">یک مدل کوچک که با هزاران پیامک فارسی آموزش دیده، تبلیغ‌ها را روی خود گوشی تشخیص می‌دهد. میزان سخت‌گیری‌اش را انتخاب کنید.</string>
+    <string name="setup_profile_off">نمایش همه</string>
+    <string name="setup_profile_off_detail">هیچ تبلیغی پنهان نمی‌شود. فهرست‌های هرزنامهٔ خودتان همچنان اعمال می‌شوند.</string>
+    <string name="setup_profile_balanced">متعادل</string>
+    <string name="setup_profile_balanced_detail">تبلیغ ناشناس‌ها را پنهان می‌کند. پیام سرویس‌هایی که از آن‌ها استفاده می‌کنید، مثل بانکتان، همچنان می‌رسد.</string>
+    <string name="setup_profile_all">سخت‌گیرانه</string>
+    <string name="setup_profile_all_detail">هر پیامی را که شبیه تبلیغ باشد پنهان می‌کند، فرستنده‌اش هر که باشد.</string>
+    <string name="setup_recommended">پیشنهادی</string>
+    <string name="setup_nothing_hidden">چیزی پنهان نشد</string>
+    <plurals name="setup_ads_hidden">
+        <item quantity="one">%d تبلیغ پنهان شد</item>
+        <item quantity="other">%d تبلیغ پنهان شد</item>
+    </plurals>
+    <string name="setup_sample_friend">سارا</string>
+    <string name="setup_sample_friend_text">برنامهٔ شام امشب سر جاشه؟</string>
+    <string name="setup_sample_promo">فروشگاه کفش</string>
+    <string name="setup_sample_promo_text">فقط آخر همین هفته ۵۰٪ تخفیف همهٔ کفش‌ها! لغو۱۱</string>
+    <string name="setup_sample_post">پست</string>
+    <string name="setup_sample_post_text">مرسولهٔ شما امروز بین ساعت ۱۴ تا ۱۷ تحویل می‌شود</string>
+    <string name="setup_sample_bank">بانک شما</string>
+    <string name="setup_sample_bank_text">جدید: دریافت وام در پنج دقیقه، در اپلیکیشن ما</string>
+    <string name="setup_sample_prize">قرعه‌کشی شانس</string>
+    <string name="setup_sample_prize_text">برندهٔ کارت هدیه شدید! تا نیمه‌شب امشب دریافتش کنید</string>
+
+    <!-- Setup tour: 3. default app (the ask itself reuses set_onb_*) -->
+    <string name="setup_ready_title">همه‌چیز آماده است</string>
+    <string name="setup_ready_body">از این پس Essage پیامک‌هایتان را می‌فرستد و دریافت می‌کند. همهٔ گفت‌وگوها همان‌جایی هستند که بودند.</string>
+
+    <!-- The card at the top of Settings while setup is unfinished -->
+    <string name="setup_card_title">راه‌اندازی را کامل کنید</string>
+    <string name="setup_card_progress">%1$d از %2$d انجام شد</string>
+    <string name="setup_card_popup">پنجرهٔ کد</string>
+    <string name="setup_card_spam">فیلتر تبلیغ‌ها</string>
+    <string name="setup_card_continue">ادامه</string>
+    <string name="setup_card_dismiss">پنهان کردن این کارت</string>
+</resources>

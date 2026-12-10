@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,14 +36,15 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.essage.app.onboarding.OnboardingScreen
+import com.essage.app.onboarding.SetupFlow
+import com.essage.app.onboarding.SetupMode
 import com.essage.app.ui.EssageDialog
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 
-/** Gate: onboarding until Essage holds the SMS role, then the app proper. */
+/** Gate: the setup tour on first launch and whenever Essage lacks the SMS role, then the app proper. */
 @Composable
 fun EssageRoot(
     app: EssageApp,
@@ -52,8 +55,11 @@ fun EssageRoot(
     val activity = LocalActivity.current
     val role = app.telephony.role
     var isDefault by remember { mutableStateOf(role.isDefault()) }
-    var roleAsked by rememberSaveable { mutableStateOf(false) }
     var permissionsAsked by rememberSaveable { mutableStateOf(false) }
+    // The setup tour runs once, in front of everything; it stays up until the user leaves it,
+    // so becoming the default app on its last page plays the finale instead of cutting away.
+    var touring by rememberSaveable { mutableStateOf(!app.settings.current.setupSeen) }
+    val inSetup = touring || !isDefault
 
     // What the user has switched off, checked again each time they come back (from the system's
     // dialogs or from Settings), and the notices they have already dismissed.
@@ -99,15 +105,9 @@ fun EssageRoot(
         app.inbox.refresh()
     }
 
-    val roleLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) {
-        roleAsked = true
-        isDefault = role.isDefault()
-    }
-
-    LaunchedEffect(isDefault) {
-        if (isDefault && !permissionsAsked) {
+    // The permission dialogs wait for the tour to end, so they don't land on top of it.
+    LaunchedEffect(isDefault, inSetup) {
+        if (isDefault && !inSetup && !permissionsAsked) {
             permissionsAsked = true
             val missing = missingPermissions(context)
             if (missing.isNotEmpty()) {
@@ -118,38 +118,31 @@ fun EssageRoot(
     }
 
     AnimatedContent(
-        targetState = isDefault,
-        transitionSpec = { fadeIn(EssageMotion.crossfade()).togetherWith(fadeOut(EssageMotion.crossfade())) },
+        targetState = inSetup,
+        transitionSpec = {
+            (fadeIn(EssageMotion.crossfade()) + scaleIn(EssageMotion.transition(), initialScale = 0.96f))
+                .togetherWith(fadeOut(EssageMotion.crossfade()) + scaleOut(targetScale = 1.04f))
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(EssageTheme.colors.background),
         label = "root",
-    ) { ready ->
+    ) { setup ->
         Box(Modifier.fillMaxSize()) {
-            if (ready) {
+            if (!setup) {
                 EssageNavHost(app = app, launch = launch, onLaunchHandled = onLaunchHandled)
             } else {
-                OnboardingScreen(
-                    askedBefore = roleAsked,
-                    onMakeDefault = {
-                        // Some builds have no screen for the request; the onboarding then offers the system settings.
-                        if (role.canRequest()) {
-                            try {
-                                roleLauncher.launch(role.requestIntent())
-                            } catch (e: ActivityNotFoundException) {
-                                Log.w("EssageRoot", "No screen for the default SMS app request", e)
-                                roleAsked = true
-                            }
-                        } else {
-                            roleAsked = true
-                        }
-                    },
+                SetupFlow(
+                    // Seen before and only the role is missing (another app took it): just that page.
+                    mode = if (touring) SetupMode.FirstRun else SetupMode.DefaultOnly,
+                    onDone = { touring = false },
+                    onDefaultChanged = { isDefault = it },
                 )
             }
         }
     }
 
-    val notice = if (isDefault && permissionsAsked && !asking) PermissionNotice.next(notificationsOn, contactsGranted, dismissed) else null
+    val notice = if (isDefault && !inSetup && permissionsAsked && !asking) PermissionNotice.next(notificationsOn, contactsGranted, dismissed) else null
     if (notice != null) {
         val dismiss = {
             dismissed = dismissed + notice

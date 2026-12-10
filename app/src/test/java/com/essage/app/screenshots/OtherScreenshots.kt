@@ -5,7 +5,6 @@ import com.essage.app.compose.ContactNumber
 import com.essage.app.compose.NewMessageContent
 import com.essage.app.compose.NewMessageState
 import com.essage.app.compose.PickedRecipient
-import com.essage.app.onboarding.OnboardingScreen
 import com.essage.app.search.SearchContent
 import com.essage.app.search.SearchGroup
 import com.essage.app.search.SearchUiState
@@ -26,11 +25,6 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
-
-    @Test
-    fun onboarding() = snap("onboarding") {
-        OnboardingScreen(askedBefore = true, onMakeDefault = {})
-    }
 
     @Test
     fun newMessage() = snap("new-message") {

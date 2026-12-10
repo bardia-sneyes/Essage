@@ -44,6 +44,8 @@ import com.essage.app.search.SearchScreen
 import com.essage.app.settings.BlockedScreen
 import com.essage.app.settings.ScheduledScreen
 import com.essage.app.settings.SettingsScreen
+import com.essage.app.onboarding.SetupFlow
+import com.essage.app.onboarding.SetupMode
 import com.essage.app.settings.SpamFiltersScreen
 import com.essage.app.starred.StarredScreen
 import com.essage.core.data.StarredMessages
@@ -68,6 +70,7 @@ object Routes {
     const val BLOCKED = "settings/blocked"
     const val SCHEDULED = "settings/scheduled"
     const val SPAM_FILTERS = "settings/spam"
+    const val SETUP = "settings/setup"
     const val STARRED = "starred"
     const val DETAILS = "details/{threadId}?title={title}&members={members}"
 
@@ -330,7 +333,11 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenScheduled = { nav.open(Routes.SCHEDULED) },
             onOpenSpamFilters = { nav.open(Routes.SPAM_FILTERS) },
             onOpenStarred = { nav.open(Routes.STARRED) },
+            onOpenSetup = { nav.open(Routes.SETUP) },
         )
+    }
+    screen(Routes.SETUP) {
+        SetupFlow(mode = SetupMode.Resume, onDone = nav::back)
     }
     screen(Routes.STARRED) {
         StarredScreen(
