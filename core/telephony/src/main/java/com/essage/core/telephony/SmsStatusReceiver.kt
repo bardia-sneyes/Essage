@@ -50,7 +50,11 @@ class SmsStatusReceiver : BroadcastReceiver() {
             else -> {
                 SmsStatusWriter.markSendResult(context, messageId, outcome)
                 if (outcome != SendOutcome.Pending) outbox.changed()
-                if (outcome == SendOutcome.Failed) outbox.reportNotSent(messageId, isMms = false)
+                when (outcome) {
+                    SendOutcome.Failed -> outbox.reportNotSent(messageId, isMms = false)
+                    SendOutcome.Sent -> outbox.reportSent(messageId, isMms = false)
+                    else -> Unit
+                }
             }
         }
     }

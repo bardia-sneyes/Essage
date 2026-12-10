@@ -36,7 +36,8 @@ import com.essage.core.intelligence.RuleCategorizer
 import com.essage.core.intelligence.SpamAwareCategorizer
 import com.essage.core.intelligence.SpamFilter
 import com.essage.core.telephony.IncomingListener
-import com.essage.core.telephony.NotSentListener
+import com.essage.core.telephony.SendResultListener
+import com.essage.core.telephony.SentMessage
 import com.essage.core.telephony.Telephony
 import com.essage.core.telephony.WaitingMmsListener
 import kotlinx.coroutines.CancellationException
@@ -151,8 +152,12 @@ class EssageApp : Application() {
         telephony.incomingListener = IncomingListener { message -> incomingHandler.handle(message) }
         // A failed MMS download is offered as a tap-to-download notification.
         telephony.waitingListener = WaitingMmsListener { mms -> incomingHandler.handleWaitingMms(mms) }
-        // A message that fails after the user left it (no answer, no service for too long) notifies.
-        telephony.notSentListener = NotSentListener { message -> incomingHandler.handleNotSent(message) }
+        // A message that fails after the user left it (no answer, no service for too long) notifies;
+        // the card goes once it (or its retry) is sent.
+        telephony.sendResultListener = object : SendResultListener {
+            override suspend fun onNotSent(message: SentMessage) = incomingHandler.handleNotSent(message)
+            override suspend fun onSent(message: SentMessage) = incomingHandler.handleSent(message)
+        }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
         // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and

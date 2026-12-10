@@ -345,16 +345,23 @@ fun interface IncomingListener {
     suspend fun onIncoming(message: IncomingSms)
 }
 
-/**
- * Told about an outgoing message that turned out not sent after it left the screen: the radio
- * refused it, it never heard back, or it waited too long for service. Background thread.
- */
-fun interface NotSentListener {
-    suspend fun onNotSent(message: NotSentMessage)
+/** Told how outgoing messages ended after they left the screen. Background thread. */
+interface SendResultListener {
+    /** The radio refused it, it never heard back, or it waited too long for service. */
+    suspend fun onNotSent(message: SentMessage)
+
+    /** It went out (a first try, a retry, or a late result after a timeout). */
+    suspend fun onSent(message: SentMessage)
 }
 
-/** See [NotSentListener]. [body] is empty for an MMS. */
-data class NotSentMessage(val messageId: Long, val threadId: Long, val body: String, val isMms: Boolean)
+/** See [SendResultListener]. [body] is empty for an MMS. */
+data class SentMessage(
+    val messageId: Long,
+    val threadId: Long,
+    val body: String,
+    val dateMillis: Long,
+    val isMms: Boolean,
+)
 
 /** Told about an MMS whose download failed, so the user can be offered a retry. Background thread. */
 fun interface WaitingMmsListener {
@@ -426,11 +433,11 @@ class Telephony internal constructor(
     /** Set once by the Application; receives MMS whose download failed. */
     @Volatile var waitingListener: WaitingMmsListener? = null
 
-    /** Set once by the Application; told about messages that turned out not sent. */
-    var notSentListener: NotSentListener?
-        get() = outbox.notSentListener
+    /** Set once by the Application; told how outgoing messages ended. */
+    var sendResultListener: SendResultListener?
+        get() = outbox.sendResultListener
         set(value) {
-            outbox.notSentListener = value
+            outbox.sendResultListener = value
         }
 
     companion object {

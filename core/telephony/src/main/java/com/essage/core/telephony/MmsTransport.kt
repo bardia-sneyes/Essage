@@ -99,6 +99,8 @@ internal class MmsTransport(
     private val onHandedOff: () -> Unit = {},
     /** The radio refused an MMS. */
     private val onSendFailed: (rowId: Long) -> Unit = {},
+    /** An MMS went out. */
+    private val onSendSucceeded: (rowId: Long) -> Unit = {},
 ) : IncomingMmsProcessor, MmsSender {
 
     /**
@@ -399,6 +401,7 @@ internal class MmsTransport(
         val ok = resultCode == Activity.RESULT_OK && (conf == null || ResponseStatus.isOk(conf.responseStatus))
         if (ok) {
             store.markSent(rowId, conf)
+            onSendSucceeded(rowId)
         } else {
             Log.w(TAG, "MMS $rowId failed: result $resultCode, response ${conf?.responseStatus}")
             store.markFailed(rowId, conf?.responseStatus)

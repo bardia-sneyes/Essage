@@ -21,7 +21,11 @@ import com.essage.core.intelligence.MessageInput
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.OtpMatch
 import com.essage.core.telephony.IncomingSms
-import com.essage.core.telephony.NotSentMessage
+import com.essage.core.telephony.Direction
+import com.essage.core.telephony.MessageStatus
+import com.essage.core.telephony.Message
+import com.essage.core.telephony.SentMessage
+import kotlinx.coroutines.flow.first
 import com.essage.core.telephony.WaitingMms
 import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
@@ -177,7 +181,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
     }
 
     /** A message failed after the user left it: say so, unless its conversation is on screen. */
-    suspend fun handleNotSent(message: NotSentMessage) {
+    suspend fun handleNotSent(message: SentMessage) {
         if (ActiveConversation.isShowing(message.threadId)) return
         val label = try {
             app.data.conversations.nameOf(message.threadId)
@@ -188,7 +192,24 @@ class IncomingMessageHandler(private val app: EssageApp) {
             Log.w(TAG, "Could not name the thread of an unsent message", e)
             null
         } ?: return
-        app.notifier.showNotSent(message.threadId, label, message.body)
+        app.notifier.showNotSent(message.threadId, label, message.body, message.dateMillis)
+    }
+
+    /**
+     * A text went out: the thread's "Not sent" card goes once nothing it stood for is still not
+     * sent (retried, or a late "sent" after a timeout).
+     */
+    suspend fun handleSent(message: SentMessage) {
+        val since = app.notifier.notSentSince(message.threadId) ?: return
+        val messages = try {
+            app.telephony.repository.messages(message.threadId).first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the thread of a sent message", e)
+            return
+        }
+        if (!stillNotSent(messages, since)) app.notifier.cancelNotSent(message.threadId)
     }
 
     /**
@@ -297,4 +318,9 @@ class IncomingMessageHandler(private val app: EssageApp) {
         const val ALERT_QUIET = 1
         const val ALERT_UNSEEN = 2
     }
+}
+
+/** Whether an outgoing message dated [sinceMillis] or later is still not sent. */
+internal fun stillNotSent(messages: List<Message>, sinceMillis: Long): Boolean = messages.any {
+    it.direction == Direction.Outgoing && it.status == MessageStatus.Failed && it.dateMillis >= sinceMillis
 }

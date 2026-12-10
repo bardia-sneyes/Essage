@@ -23,6 +23,7 @@ internal fun createTelephony(context: Context): Telephony {
         context, MmsStore(context, sims), options, sims,
         onHandedOff = outbox::changed,
         onSendFailed = { outbox.reportNotSent(it, isMms = true) },
+        onSendSucceeded = { outbox.reportSent(it, isMms = true) },
     )
     val sender = SmsManagerSender(context, options, sims, outbox)
     outbox.resend = sender::handOff

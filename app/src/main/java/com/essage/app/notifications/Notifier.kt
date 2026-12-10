@@ -5,6 +5,7 @@ import com.essage.app.settings.NotificationPreview
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.os.Bundle
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -143,7 +144,9 @@ class Notifier(
      * "Not sent to X": a message failed after the user left it (no answer from the network, or no
      * service for too long). Tapping opens the thread, where the message can be retried.
      */
-    fun showNotSent(threadId: Long, label: String, body: String) {
+    fun showNotSent(threadId: Long, label: String, body: String, failedAtMillis: Long) {
+        // One card per thread: it stands for every failure since the oldest one not yet resolved.
+        val since = notSentSince(threadId)?.let { minOf(it, failedAtMillis) } ?: failedAtMillis
         val text = if (body.isBlank() || preview() == NotificationPreview.Hide) {
             context.getString(R.string.inbox_notif_not_sent_hint)
         } else {
@@ -160,9 +163,19 @@ class Notifier(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openThread(threadId))
+            .addExtras(Bundle().apply { putLong(EXTRA_NOT_SENT_SINCE, since) })
             .build()
         post(ConversationIds.notSentTag(threadId), 0, notification)
     }
+
+    /** When the oldest failure behind [threadId]'s "Not sent" card happened; null when none is showing. */
+    fun notSentSince(threadId: Long): Long? {
+        val tag = ConversationIds.notSentTag(threadId)
+        return activeNotifications().firstOrNull { it.tag == tag }
+            ?.notification?.extras?.getLong(EXTRA_NOT_SENT_SINCE, -1L)?.takeIf { it >= 0 }
+    }
+
+    fun cancelNotSent(threadId: Long) = manager.cancel(ConversationIds.notSentTag(threadId), 0)
 
     /**
      * An MMS waiting on the carrier because auto-download is off: "Picture message from X",
@@ -319,7 +332,7 @@ class Notifier(
             synchronized(threadLock) { recentStyles.remove(threadId) }
         }
         cancelWaitingMms(threadId, active)
-        manager.cancel(ConversationIds.notSentTag(threadId), 0)
+        cancelNotSent(threadId)
     }
 
     /**
@@ -342,7 +355,7 @@ class Notifier(
         manager.cancel(TAG_THREAD, threadId.toInt())
         synchronized(threadLock) { recentStyles.remove(threadId) }
         cancelWaitingMms(threadId, activeNotifications())
-        manager.cancel(ConversationIds.notSentTag(threadId), 0)
+        cancelNotSent(threadId)
         conversations.remove(threadId)
     }
 
@@ -533,6 +546,7 @@ class Notifier(
         const val CHANNEL_RECEIVING = "receiving"
         const val CHANNEL_FLASH = "flash"
         const val TAG_THREAD = "thread"
+        private const val EXTRA_NOT_SENT_SINCE = "com.essage.not_sent_since"
         const val TAG_CODE = "code"
         const val TAG_FLASH = "flash"
 

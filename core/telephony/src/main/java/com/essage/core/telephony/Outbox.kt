@@ -44,8 +44,8 @@ internal class Outbox(
     /** Hands a waiting SMS to the radio again; throws when it can't. Set once by the wiring. */
     @Volatile var resend: ((messageId: Long, address: String, body: String, subscriptionId: Int) -> Unit)? = null
 
-    /** See [Telephony.notSentListener]. */
-    @Volatile var notSentListener: NotSentListener? = null
+    /** See [Telephony.sendResultListener]. */
+    @Volatile var sendResultListener: SendResultListener? = null
 
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.w(TAG, "Outbox check failed", e) },
@@ -132,23 +132,34 @@ internal class Outbox(
         changed()
     }
 
-    /** Tells [notSentListener] that [id] failed (not when the user cancelled it: they know). */
-    fun reportNotSent(id: Long, isMms: Boolean) {
-        val listener = notSentListener ?: return
+    /** Tells [sendResultListener] that [id] failed (not when the user cancelled it: they know). */
+    fun reportNotSent(id: Long, isMms: Boolean) = report(id, isMms) { listener, message -> listener.onNotSent(message) }
+
+    /** Tells [sendResultListener] that [id] went out. */
+    fun reportSent(id: Long, isMms: Boolean) = report(id, isMms) { listener, message -> listener.onSent(message) }
+
+    private fun report(id: Long, isMms: Boolean, tell: suspend (SendResultListener, SentMessage) -> Unit) {
+        val listener = sendResultListener ?: return
         scope.launch {
             val uri = ContentUris.withAppendedId(if (isMms) Mms.CONTENT_URI else Sms.CONTENT_URI, id)
             val message = context.contentResolver.queryList(
                 uri,
-                if (isMms) arrayOf(MmsColumns.THREAD_ID) else arrayOf(SmsColumns.THREAD_ID, SmsColumns.BODY),
+                if (isMms) {
+                    arrayOf(MmsColumns.THREAD_ID, MmsColumns.DATE)
+                } else {
+                    arrayOf(SmsColumns.THREAD_ID, SmsColumns.BODY, SmsColumns.DATE)
+                },
             ) { c ->
-                NotSentMessage(
+                SentMessage(
                     messageId = id,
                     threadId = c.long(if (isMms) MmsColumns.THREAD_ID else SmsColumns.THREAD_ID),
                     body = if (isMms) "" else c.string(SmsColumns.BODY).orEmpty(),
+                    // MMS dates are in seconds.
+                    dateMillis = if (isMms) c.long(MmsColumns.DATE) * 1000L else c.long(SmsColumns.DATE),
                     isMms = isMms,
                 )
             }.firstOrNull() ?: return@launch
-            listener.onNotSent(message)
+            tell(listener, message)
         }
     }
 
