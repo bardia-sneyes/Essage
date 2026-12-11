@@ -80,10 +80,14 @@ class InboxViewModelTest {
                 combine(args[0] as Flow<List<Conversation>>, archived, pinned, ::organized)
             }
             "archive" -> Unit.also {
+                log += "archive ${args[0]}"
                 pinned.value -= args[0] as Long
                 archived.value += args[0] as Long
             }
-            "unarchive" -> Unit.also { archived.value -= args[0] as Long }
+            "unarchive" -> Unit.also {
+                log += "unarchive ${args[0]}"
+                archived.value -= args[0] as Long
+            }
             "pin" -> Unit.also { pinned.value += args[0] as Long }
             "unpin" -> Unit.also { pinned.value -= args[0] as Long }
             "forget" -> Unit
@@ -162,6 +166,9 @@ class InboxViewModelTest {
         val moving = items(1, 2)
         viewModel.archive(moving)
         viewModel.undoArchive(moving)
+        // The inbox looks right from the start, so wait for both writes before looking at the stores.
+        settle { log.count { it.startsWith("unarchive") } == 2 && pinned.value == setOf(1L) }
+        assertEquals(listOf("archive 1", "archive 2", "unarchive 1", "unarchive 2"), log)
         until { shown(it) == setOf(1L, 2L, 3L, 4L) && it.archived.isEmpty() && it.pinned.map { row -> row.threadId } == listOf(1L) }
         assertEquals(setOf(1L), pinned.value)
     }

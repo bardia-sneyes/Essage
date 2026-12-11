@@ -12,6 +12,7 @@ import com.essage.core.data.SpamMark
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.time.LocalDate
 
 data class InboxUiState(
@@ -390,8 +392,10 @@ class InboxViewModel(
     private val writes = Mutex()
 
     private fun write(what: String, items: List<InboxItem>, onError: (InboxItem) -> Unit = {}, block: suspend (InboxItem) -> Unit) {
-        commitScope.launch {
+        // Undispatched, so the turn is taken here, in the order of the taps; the work itself runs in the scope.
+        commitScope.launch(start = CoroutineStart.UNDISPATCHED) {
             writes.withLock {
+                yield()
                 items.forEach { item -> attempt(what) { block(item) } ?: onError(item) }
             }
         }
