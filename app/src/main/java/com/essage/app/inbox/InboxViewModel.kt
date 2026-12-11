@@ -119,12 +119,16 @@ class InboxViewModel(
         val archived = lists.archived.filter { it.threadId !in hide.everywhere && it.threadId !in hide.fromArchive }
         val filters = InboxClassifier.available(pinned + inbox, selected)
         val filter = InboxClassifier.effective(selected, filters)
+        val shownPinned = InboxClassifier.filter(pinned, filter, lists.hideCodes)
+        val shownInbox = InboxClassifier.filter(inbox, filter, lists.hideCodes)
+        // Under Spam the user asked to see the spam: rows show the texts themselves, not the note.
+        val reveal = filter == InboxFilter.Spam
         return InboxUiState(
             loading = false,
             filter = filter,
             filters = filters,
-            pinned = InboxClassifier.filter(pinned, filter, lists.hideCodes),
-            items = InboxClassifier.filter(inbox, filter, lists.hideCodes),
+            pinned = if (reveal) shownPinned.map { it.revealed() } else shownPinned,
+            items = if (reveal) shownInbox.map { it.revealed() }.sortedByDescending { it.sortMillis } else shownInbox,
             archived = archived,
             now = System.currentTimeMillis(),
             unreadThreads = (pinned + inbox).count { InboxClassifier.matches(it, InboxFilter.Unread) },

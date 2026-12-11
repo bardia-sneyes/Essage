@@ -124,6 +124,8 @@ class ConversationViewModel(
     private val savedState: SavedStateHandle? = null,
     /** The size in bytes of a shared file, or null when unknown. Called off the main thread. */
     private val attachmentSize: (OutgoingAttachment) -> Long? = { null },
+    /** Start with the messages the spam filters hide showing; [toggleHidden] hides them again. */
+    initialShowHidden: Boolean = false,
 ) : ViewModel() {
     private val repository = telephony.repository
 
@@ -180,9 +182,9 @@ class ConversationViewModel(
         emit(SpamFilter.EMPTY)
     }
 
-    private val _showHidden = MutableStateFlow(false)
+    private val _showHidden = MutableStateFlow(initialShowHidden)
 
-    /** The user tapped Show: messages hidden by "Hide each message" are back in the list. */
+    /** The user tapped Show, or came from the Spam section: messages hidden by "Hide each message" are back in the list. */
     val showHidden: StateFlow<Boolean> = _showHidden.asStateFlow()
 
     fun toggleHidden() {

@@ -357,7 +357,7 @@ internal fun retryDelayMillis(attempt: Long): Long =
 /**
  * The rows for [entries] as [classification] judged them. A row whose latest message is hidden
  * shows the newest message that is not ([Classification.preview]) with its time, or [note] when
- * there is none; the hidden text never shows, here or in the widget. With [resort], rows that
+ * there is none; the hidden text itself shows only under Spam ([InboxItem.hiddenText]). With [resort], rows that
  * now show an earlier time move down to where that time puts them.
  */
 internal fun inboxRows(
@@ -383,6 +383,7 @@ internal fun inboxRows(
             isMuted = entry.isMuted,
             hidden = found.hidden,
             latestMillis = if (preview != null) entry.conversation.dateMillis else null,
+            hiddenText = if (found.hidden) entry.conversation.snippet else null,
         )
     }
     // Stable: threads with the same time keep the order they came in.

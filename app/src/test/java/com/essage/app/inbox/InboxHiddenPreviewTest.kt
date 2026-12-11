@@ -105,6 +105,30 @@ class InboxHiddenPreviewTest {
     }
 
     @Test
+    fun underSpamARowShowsTheHiddenTextAndItsTime() {
+        val c = conversation(1, "Win a gift card now", 300)
+        fun row(preview: Preview?) = inboxRows(listOf(ConversationItem(c, null, false)), note, resort = true) {
+            Classification(null, MessageCategory.Spam, hidden = true, preview = preview)
+        }.single()
+        listOf(row(null), row(Preview("See you at 6", 100))).forEach { held ->
+            // Everywhere else the text stays out of the conversation itself.
+            assertTrue("gift card" !in held.conversation.snippet)
+            val shown = held.revealed()
+            assertEquals("Win a gift card now", shown.conversation.snippet)
+            assertEquals(300L, shown.sortMillis)
+        }
+    }
+
+    @Test
+    fun revealingARowThatHidesNothingChangesNothing() {
+        val c = conversation(1, "Hi", 300)
+        val row = inboxRows(listOf(ConversationItem(c, null, false)), note, resort = true) {
+            Classification(null, MessageCategory.Spam)
+        }.single()
+        assertEquals(row, row.revealed())
+    }
+
+    @Test
     fun pinnedThreadsKeepTheirOrder() {
         val first = conversation(1, "Win a gift card now", 300)
         val second = conversation(2, "Hi", 200)

@@ -23,4 +23,10 @@ class RoutesTest {
         assertFalse(capped.last().isHighSurrogate())
         assertEquals(Routes.MAX_DRAFT_IN_ROUTE - 1, capped.length)
     }
+
+    @Test
+    fun onlyTheSpamSectionOpensAThreadWithHiddenTextsShowing() {
+        assertEquals("conversation/7", Routes.conversation(7))
+        assertEquals("conversation/7?hidden=true", Routes.conversation(7, showHidden = true))
+    }
 }

@@ -66,7 +66,7 @@ object Routes {
     const val INBOX = "inbox"
     const val CONVERSATION =
         "conversation/{threadId}?address={address}&draft={draft}&shared={shared}&focus={focus}&q={q}" +
-            "&title={title}&members={members}"
+            "&title={title}&members={members}&hidden={hidden}"
     const val NEW_MESSAGE = "new?draft={draft}&shared={shared}"
     const val SETTINGS = "settings"
     const val SEARCH = "search"
@@ -94,6 +94,7 @@ object Routes {
      * [focus] is a message key to scroll to and flash; [searchQuery] is highlighted in the bubbles.
      * [title] and [members] are what the caller already shows, so the header (and the shared
      * element flying into it) is right on the first frame instead of after the thread loads.
+     * [showHidden] opens the thread with the texts the spam filters hide already showing.
      */
     fun conversation(
         threadId: Long,
@@ -104,6 +105,7 @@ object Routes {
         searchQuery: String? = null,
         title: String? = null,
         members: Int = 0,
+        showHidden: Boolean = false,
     ): String = buildString {
         append("conversation/").append(threadId)
         val query = listOfNotNull(
@@ -114,6 +116,7 @@ object Routes {
             searchQuery?.let { "q=" + Uri.encode(it) },
             title?.let { "title=" + Uri.encode(it) },
             "members=$members".takeIf { members > 0 },
+            "hidden=true".takeIf { showHidden },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
@@ -234,7 +237,7 @@ private fun NavHostController.open(route: String, builder: NavOptionsBuilder.() 
     if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) navigate(route, builder)
 }
 
-private fun NavHostController.openConversation(conversation: Conversation) {
+private fun NavHostController.openConversation(conversation: Conversation, showHidden: Boolean = false) {
     open(
         Routes.conversation(
             threadId = conversation.threadId,
@@ -242,6 +245,7 @@ private fun NavHostController.openConversation(conversation: Conversation) {
             addresses = if (conversation.snippet.isEmpty()) conversation.recipients.map { it.address } else emptyList(),
             title = conversation.title,
             members = conversation.recipients.size,
+            showHidden = showHidden,
         ),
     )
 }
@@ -249,7 +253,7 @@ private fun NavHostController.openConversation(conversation: Conversation) {
 private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController) {
     screen(Routes.INBOX) {
         InboxScreen(
-            onOpenConversation = nav::openConversation,
+            onOpenConversation = { conversation, showHidden -> nav.openConversation(conversation, showHidden) },
             onNewMessage = { nav.open(Routes.newMessage()) },
             onOpenSettings = { nav.open(Routes.SETTINGS) },
             onOpenSearch = { nav.open(Routes.SEARCH) },
@@ -259,7 +263,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     screen(Routes.ARCHIVED) {
         ArchivedScreen(
             onBack = nav::back,
-            onOpenConversation = nav::openConversation,
+            onOpenConversation = { nav.openConversation(it) },
         )
     }
     screen(
@@ -279,6 +283,10 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 type = NavType.IntType
                 defaultValue = 0
             },
+            navArgument("hidden") {
+                type = NavType.BoolType
+                defaultValue = false
+            },
         ),
     ) { entry ->
         val args = entry.arguments
@@ -291,6 +299,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             searchQuery = args?.getString("q"),
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
+            showHidden = args?.getBoolean("hidden") ?: false,
             onBack = nav::back,
             onForward = { text, attachments ->
                 // Always replace what was parked before, like a share from another app.

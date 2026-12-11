@@ -207,7 +207,8 @@ internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSn
  */
 @Composable
 fun InboxScreen(
-    onOpenConversation: (Conversation) -> Unit,
+    /** [showHidden]: opened from the Spam section, so the texts the spam filters hide show at once. */
+    onOpenConversation: (conversation: Conversation, showHidden: Boolean) -> Unit,
     onNewMessage: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -292,7 +293,8 @@ fun InboxScreen(
 internal fun InboxContent(
     state: InboxUiState,
     snackbar: EssageSnackbarHostState,
-    onOpenConversation: (Conversation) -> Unit,
+    /** [showHidden]: opened from the Spam section, so the texts the spam filters hide show at once. */
+    onOpenConversation: (conversation: Conversation, showHidden: Boolean) -> Unit,
     onNewMessage: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -346,12 +348,13 @@ internal fun InboxContent(
         if (pendingOpen[0]?.isActive == true) return@open
         val ready = opening == item.threadId
         opening = item.threadId
+        val showHidden = filter == InboxFilter.Spam
         pendingOpen[0] = openScope.launch {
             if (!ready) {
                 withFrameNanos { }
                 withFrameNanos { }
             }
-            onOpenConversation(item.conversation)
+            onOpenConversation(item.conversation, showHidden)
         }
     }
     val sharedRow: (InboxItem) -> Boolean = { it.threadId == opening }
@@ -461,6 +464,7 @@ internal fun InboxContent(
                             grouped = true,
                             entranceIndex = entranceIndex,
                             shared = sharedRow,
+                            spamTag = filter != InboxFilter.Spam,
                         )
                         if (rows.isNotEmpty()) listLabel("label-inbox", recentLabel)
                     } else if (rows.isNotEmpty()) {
@@ -502,6 +506,7 @@ internal fun InboxContent(
                         endAction = rowEnd,
                         entranceIndex = entranceIndex,
                         shared = sharedRow,
+                        spamTag = filter != InboxFilter.Spam,
                     )
                     if (showArchiveEntry) {
                         item(key = "archived-entry", contentType = "archived") {

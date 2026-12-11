@@ -63,6 +63,11 @@ data class InboxItem(
     val hidden: Boolean = false,
     /** The thread's real latest-message time when [conversation] shows an earlier message; else null. */
     val latestMillis: Long? = null,
+    /**
+     * When [hidden]: the latest message's own text, for the Spam section ([revealed]). Kept out of
+     * [conversation], which the widget and the saved inbox read.
+     */
+    val hiddenText: String? = null,
 ) {
     val threadId: Long get() = conversation.threadId
 
@@ -70,6 +75,18 @@ data class InboxItem(
     val sortMillis: Long get() = maxOf(conversation.dateMillis, draftMillis ?: Long.MIN_VALUE)
     val isSpam: Boolean get() = category == MessageCategory.Spam
     val addresses: List<String> get() = conversation.recipients.map { it.address }
+
+    /** The row as the Spam section shows it: the real latest message and its time, nothing held back. */
+    fun revealed(): InboxItem = if (hiddenText == null) {
+        this
+    } else {
+        copy(
+            conversation = conversation.copy(snippet = hiddenText, dateMillis = latestMillis ?: conversation.dateMillis),
+            hidden = false,
+            latestMillis = null,
+            hiddenText = null,
+        )
+    }
 }
 
 /**

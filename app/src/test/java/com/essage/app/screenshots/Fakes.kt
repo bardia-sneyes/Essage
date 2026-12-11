@@ -110,6 +110,16 @@ object Fakes {
         now = now,
     )
 
+    /** The Spam section: the texts themselves, with no "Likely spam" on every row. */
+    val inboxSpam = inboxPopulated.copy(
+        filter = InboxFilter.Spam,
+        pinned = emptyList(),
+        items = listOf(
+            item(conversation(41, listOf(person(null, "+15551230041")), "You won a gift card! Claim it today", 5 * MINUTE, unread = 2), category = MessageCategory.Spam),
+            item(conversation(42, listOf(person(null, "MEGADEALS")), "Everything must go: 70% off until midnight", 3 * HOUR), category = MessageCategory.Spam),
+        ),
+    )
+
     val inboxEmpty = InboxUiState(loading = false, now = now)
     val inboxLoading = InboxUiState(loading = true, now = now)
 

@@ -83,6 +83,8 @@ internal fun LazyListScope.threadRows(
     entranceIndex: (InboxItem, Int) -> Int? = { _, _ -> null },
     /** Rows whose avatar and name fly into the conversation (see [SharedElement]). */
     shared: (InboxItem) -> Boolean = { true },
+    /** Marks spam threads "Likely spam"; off in the Spam section, where every row is. */
+    spamTag: Boolean = true,
 ) {
     itemsIndexed(
         items = items,
@@ -135,6 +137,7 @@ internal fun LazyListScope.threadRows(
                     onLongClick = { onLongPress(item) },
                     inset = shape != null,
                     shared = shared(item),
+                    spamTag = spamTag,
                 )
             }
         }
@@ -192,6 +195,7 @@ internal fun ConversationRow(
     inset: Boolean = false,
     /** The avatar and name fly into the conversation when it opens. */
     shared: Boolean = true,
+    spamTag: Boolean = true,
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -199,6 +203,7 @@ internal fun ConversationRow(
     val haptics = rememberEssageHaptics()
     val conversation = item.conversation
     val unread = conversation.unreadCount > 0
+    val showSpamTag = spamTag && item.isSpam
     val mutedLabel = stringResource(R.string.inbox_muted)
     val pinnedLabel = stringResource(R.string.inbox_pinned)
     val draftPrefix = stringResource(R.string.inbox_draft_label)
@@ -299,11 +304,11 @@ internal fun ConversationRow(
                 )
                 if (unread) Counter(conversation.unreadCount)
             }
-            if (item.code != null || item.isSpam) {
+            if (item.code != null || showSpamTag) {
                 Spacer(Modifier.height(spacing.xs))
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.chipGap), verticalAlignment = Alignment.CenterVertically) {
                     if (item.code != null) CodePill(item.code)
-                    if (item.isSpam) Tag(text = stringResource(R.string.inbox_likely_spam), danger = true, glyph = GlyphType.Block)
+                    if (showSpamTag) Tag(text = stringResource(R.string.inbox_likely_spam), danger = true, glyph = GlyphType.Block)
                 }
             }
         }

@@ -201,6 +201,8 @@ fun ConversationScreen(
     searchQuery: String? = null,
     titleHint: String? = null,
     membersHint: Int = 0,
+    /** Start with the messages the spam filters hide showing (opened from the Spam section). */
+    showHidden: Boolean = false,
     /** Shown inside a notification bubble (BubbleActivity): no "Bubble" menu item. */
     inBubble: Boolean = false,
     /** Opens the recipient picker with this text and media in the composer (Forward). */
@@ -221,6 +223,7 @@ fun ConversationScreen(
             threadId = threadId,
             fallbackAddresses = addresses,
             titleHint = titleHint,
+            initialShowHidden = showHidden,
             initialDraft = initialDraft,
             initialAttachments = shared,
             telephony = app.telephony,
@@ -258,7 +261,7 @@ fun ConversationScreen(
     val starredKeys by viewModel.starredKeys.collectAsStateWithLifecycle()
     val loadFailed by viewModel.loadFailed.collectAsStateWithLifecycle()
     val hiddenCount by viewModel.hiddenCount.collectAsStateWithLifecycle()
-    val showHidden by viewModel.showHidden.collectAsStateWithLifecycle()
+    val hiddenShown by viewModel.showHidden.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var canScheduleExact by remember { mutableStateOf(true) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
@@ -654,7 +657,7 @@ fun ConversationScreen(
                 composer = composer,
                 linkPreviews = linkPreviewsOn && isSpam == false,
                 hiddenCount = hiddenCount,
-                showHidden = showHidden,
+                showHidden = hiddenShown,
                 loadFailed = loadFailed,
             ),
             listState = listState,

@@ -151,7 +151,7 @@ class MessagesScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         InboxContent(
             state = state,
             snackbar = remember { EssageSnackbarHostState() },
-            onOpenConversation = {},
+            onOpenConversation = { _, _ -> },
             onNewMessage = {},
             onOpenSettings = {},
             onOpenSearch = {},

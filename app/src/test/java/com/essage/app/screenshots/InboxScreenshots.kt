@@ -28,7 +28,7 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             InboxContent(
                 state = state,
                 snackbar = remember { EssageSnackbarHostState() },
-                onOpenConversation = {},
+                onOpenConversation = { _, _ -> },
                 onNewMessage = {},
                 onOpenSettings = {},
                 onOpenSearch = {},
@@ -58,6 +58,9 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     /** Essage's "Large" text size (1.15) on top of a large system font size (1.3). */
     @Test
     fun largestText() = inbox("inbox-largest-text", Fakes.inboxPopulated, fontScale = 1.3f, textScale = 1.15f)
+
+    @Test
+    fun spamSection() = inbox("inbox-spam", Fakes.inboxSpam)
 
     @Test
     fun archived() = snap("archived") {
@@ -105,7 +108,7 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             InboxContent(
                 state = Fakes.inboxPopulated,
                 snackbar = remember { EssageSnackbarHostState() },
-                onOpenConversation = {},
+                onOpenConversation = { _, _ -> },
                 onNewMessage = {},
                 onOpenSettings = {},
                 onOpenSearch = {},
