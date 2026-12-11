@@ -105,10 +105,12 @@ class Updates(
         val offer = cachedRelease()?.let { offerOrNull(it, me.versionCode) }
         val apk = offer?.let { File(dir, it.apk.name) }
         val ready = apk != null && apk.isFile && prefs.getString(KEY_VERIFIED, null) == "${offer.apk.name}:${apk.length()}"
+        // After an update the release is this app itself: its files and marks go.
         dir.listFiles()?.forEach { file ->
             val keep = offer != null && (file.name == offer.apk.name + PART || (ready && file.name == offer.apk.name))
             if (!keep) file.delete()
         }
+        if (!ready) prefs.edit { remove(KEY_VERIFIED).remove(KEY_VERIFIED_SHA) }
         state.update {
             it.copy(
                 support = ApkVerifier.support(me),

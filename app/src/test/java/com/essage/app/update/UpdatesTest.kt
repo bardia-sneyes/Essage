@@ -292,6 +292,35 @@ class UpdatesTest {
         assertEquals("W/\"one\"", github.requests.last().headers["If-None-Match"])
     }
 
+    /**
+     * Android stops the app to replace it, so the old process may never hear "installed". The new
+     * version starts clean all the same: no offer, no badge, nothing left on disk.
+     */
+    @Test
+    fun afterTheUpdateTheNewVersionStartsClean() {
+        val old = updates()
+        old.await { it.support != null }
+        old.check()
+        old.await { it.offer != null && !it.checking }
+        old.download()
+        old.await { it.phase == UpdatePhase.Ready }
+
+        val updated = updates(identity = installed.copy(versionCode = 9999))
+        val ui = updated.await { it.support != null }
+        assertNull(ui.offer)
+        assertEquals(false, ui.updateAvailable)
+        assertEquals(UpdatePhase.Idle, ui.phase)
+        assertTrue(updatesDir.list().isNullOrEmpty())
+        val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        assertNull(prefs.getString("verified_apk", null))
+        assertNull(prefs.getString("verified_sha256", null))
+
+        // And when the answer does reach the new process, it changes nothing.
+        runBlocking { updated.onInstallResult(PackageInstaller.STATUS_SUCCESS, null) }
+        assertNull(updated.ui.value.offer)
+        assertEquals(UpdatePhase.Idle, updated.ui.value.phase)
+    }
+
     /** In a fresh process the installer's answer can come before the saved state is read; it must win. */
     @Test
     fun theInstallersAnswerIsNotOverwrittenByLoading() {
