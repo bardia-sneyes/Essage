@@ -107,7 +107,8 @@ fun BlockedScreen(onBack: () -> Unit) {
             run(resources.getString(R.string.set_couldnt_unblock, shown)) {
                 blocking.unblock(address)
                 if (snackbar.show(resources.getString(R.string.set_unblocked_done, shown), resources.getString(R.string.set_undo), UNDO_WINDOW_MILLIS)) {
-                    if (!blocking.block(address)) snackbar.show(resources.getString(R.string.set_couldnt_block, shown), tone = SnackbarTone.Danger)
+                    val failure = resources.getString(R.string.set_couldnt_block, shown)
+                    run(failure) { if (!blocking.block(address)) snackbar.show(failure, tone = SnackbarTone.Danger) }
                 }
             }
         },
