@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,7 +92,6 @@ import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
-import com.essage.core.designsystem.component.tagHeight
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
@@ -655,14 +655,20 @@ private fun FilterRow(
     val fill = EssageTheme.colors.content
     // One fill slides and stretches from the old filter to the new. The row draws it (seen in the
     // gaps between tags) and each tag draws the part over itself above its glass, its text turning
-    // as the fill covers it. Where each tag sits (x, width) in the row, as laid out.
-    val bounds = remember { mutableStateMapOf<InboxFilter, Pair<Float, Float>>() }
+    // as the fill covers it. Where each tag's touch target sits (x, width) in the row, and its
+    // pill's size: the pill is centered in the target, which can be wider.
+    val targets = remember { mutableStateMapOf<InboxFilter, Pair<Float, Float>>() }
+    val pills = remember { mutableStateMapOf<InboxFilter, IntSize>() }
+    // A filter's pill (x, width) in the row.
+    fun bounds(filter: InboxFilter): Pair<Float, Float>? {
+        val (x, w) = targets[filter] ?: return null
+        val pill = pills[filter] ?: return null
+        return x + (w - pill.width) / 2 to pill.width.toFloat()
+    }
     val left = remember { Animatable(0f) }
     val width = remember { Animatable(0f) }
     var placed by remember { mutableStateOf(false) }
-    // The row draws its part of the fill at the tags' pill height, centered like them.
-    val pill = with(LocalDensity.current) { tagHeight().toPx() }
-    val target = bounds[selected]
+    val target = bounds(selected)
     LaunchedEffect(selected, target) {
         val (x, w) = target ?: return@LaunchedEffect
         if (!placed || reduced) {
@@ -677,7 +683,7 @@ private fun FilterRow(
     // The fill's span over one tag, in that tag's pixels; the whole tag for the chosen one until
     // the row is laid out.
     fun span(filter: InboxFilter): ClosedFloatingPointRange<Float>? {
-        val x = bounds[filter]?.first
+        val x = bounds(filter)?.first
         if (!placed || x == null) return if (filter == selected) 0f..WHOLE_TAG else null
         val from = left.value - x
         return from..from + width.value
@@ -688,7 +694,9 @@ private fun FilterRow(
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = spacing.gutter, vertical = spacing.m)
             .drawBehind {
-                if (placed) {
+                // At the pills' height, centered like them.
+                val pill = pills[selected]?.height?.toFloat()
+                if (placed && pill != null) {
                     drawRoundRect(
                         fill,
                         topLeft = Offset(left.value, (size.height - pill) / 2),
@@ -704,7 +712,8 @@ private fun FilterRow(
                 text = stringResource(filter.label),
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
-                modifier = Modifier.onPlaced { bounds[filter] = it.positionInParent().x to it.size.width.toFloat() },
+                modifier = Modifier.onPlaced { targets[filter] = it.positionInParent().x to it.size.width.toFloat() },
+                onPillSized = { pills[filter] = it },
                 selectionSpan = { span(filter) },
             )
         }

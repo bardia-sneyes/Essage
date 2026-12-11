@@ -20,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -36,11 +36,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -73,9 +73,15 @@ fun Tag(
      * In place of the tag's own selection fill: the part of the tag a sliding fill covers right
      * now, as a span of x in the tag's own pixels (null: none of it). A row of tags passes one
      * indicator here so a single fill glides from tag to tag; the text turns where the fill lies
-     * under it. Read as the tag draws, so the slide recomposes nothing. See [tagHeight].
+     * under it. Read as the tag draws, so the slide recomposes nothing. The span is in the pill's
+     * own pixels: see [onPillSized].
      */
     selectionSpan: (() -> ClosedFloatingPointRange<Float>?)? = null,
+    /**
+     * The pill's own size as laid out. Its touch target may be larger (at least 48dp) and
+     * centers it: a row that draws a fill around its tags places that fill with this.
+     */
+    onPillSized: ((IntSize) -> Unit)? = null,
 ) {
     val chosen = selected == true
     val colors = EssageTheme.colors
@@ -133,36 +139,39 @@ fun Tag(
             .then(touch)
             .then(face)
             .onPlaced { pillAt[0] = it }
-            .drawBehind {
-                if (selectionSpan != null) {
-                    val stroke = 1.dp.toPx()
-                    drawRoundRect(
-                        edge,
-                        topLeft = Offset(stroke / 2, stroke / 2),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        cornerRadius = CornerRadius((size.height - stroke) / 2),
-                        style = Stroke(stroke),
-                    )
-                    val span = selectionSpan() ?: return@drawBehind
-                    // A hair past the pill's edge, so no seam shows against a fill drawn around it.
-                    val grow = 1f
-                    val pill = Path().apply {
-                        addRoundRect(RoundRect(-grow, -grow, size.width + grow, size.height + grow, CornerRadius(size.height / 2 + grow)))
-                    }
-                    clipPath(pill) {
+            .then(if (onPillSized != null) Modifier.onSizeChanged(onPillSized) else Modifier)
+            .drawWithCache {
+                // A hair past the pill's edge, so no seam shows against a fill drawn around it.
+                val grow = 1f
+                val pill = Path().apply {
+                    addRoundRect(RoundRect(-grow, -grow, size.width + grow, size.height + grow, CornerRadius(size.height / 2 + grow)))
+                }
+                onDrawBehind {
+                    if (selectionSpan != null) {
+                        val stroke = 1.dp.toPx()
                         drawRoundRect(
-                            fill,
-                            topLeft = Offset(span.start, 0f),
-                            size = Size(span.endInclusive - span.start, size.height),
-                            cornerRadius = CornerRadius(size.height / 2),
+                            edge,
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius((size.height - stroke) / 2),
+                            style = Stroke(stroke),
                         )
+                        val span = selectionSpan() ?: return@onDrawBehind
+                        clipPath(pill) {
+                            drawRoundRect(
+                                fill,
+                                topLeft = Offset(span.start, 0f),
+                                size = Size(span.endInclusive - span.start, size.height),
+                                cornerRadius = CornerRadius(size.height / 2),
+                            )
+                        }
+                    } else if (selection > 0f) {
+                        drawRoundRect(fill, alpha = selection, cornerRadius = CornerRadius(size.height / 2))
                     }
-                } else if (selection > 0f) {
-                    drawRoundRect(fill, alpha = selection, cornerRadius = CornerRadius(size.height / 2))
                 }
             }
             .clip(shape)
-            .defaultMinSize(minHeight = TagMinHeight)
+            .defaultMinSize(minHeight = 32.dp)
             .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.chipV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,15 +227,6 @@ fun Tag(
         }
     }
 }
-
-/** A [Tag]'s pill height (not its touch target): for a row that draws a fill around its tags. */
-@Composable
-fun tagHeight(): Dp {
-    val line = with(LocalDensity.current) { EssageTheme.typography.label.lineHeight.toDp() }
-    return maxOf(TagMinHeight, line + EssageTheme.spacing.chipV * 2)
-}
-
-private val TagMinHeight = 32.dp
 
 /** A small gradient count pill, e.g. unread messages. Caps at 99+. */
 @Composable

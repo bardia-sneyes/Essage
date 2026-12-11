@@ -1252,9 +1252,14 @@ private fun JumpToLatest(listState: LazyListState, entries: List<ConversationEnt
                 .clickable(role = Role.Button, onClickLabel = label) {
                     haptics.tick()
                     scope.launch {
-                        // From far up, jump most of the way first so the glide stays short.
-                        if (listState.firstVisibleItemIndex > 24) listState.scrollToItem(8)
-                        listState.animateScrollToItem(0)
+                        // From far up, jump most of the way first so the glide stays short; with
+                        // animations off, just jump.
+                        if (reduced) {
+                            listState.scrollToItem(0)
+                        } else {
+                            if (listState.firstVisibleItemIndex > 24) listState.scrollToItem(8)
+                            listState.animateScrollToItem(0)
+                        }
                     }
                 }
                 .semantics(mergeDescendants = true) { contentDescription = if (count != null) "$count. $label" else label }
