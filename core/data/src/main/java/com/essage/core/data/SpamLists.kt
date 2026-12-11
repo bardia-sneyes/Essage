@@ -12,6 +12,9 @@ data class SpamWord(val phrase: String)
 /** A text the user judged, to teach the ad filter ([SpamLists.learn]). */
 data class FeedbackText(val body: String, val sender: String?)
 
+/** What one [SpamLists.judge] changed, to hand to [SpamLists.undo]. */
+interface SpamMark
+
 /** The three spam lists at one moment, newest entries first, and how they are applied. */
 data class SpamListsState(
     val words: List<SpamWord> = emptyList(),
@@ -85,6 +88,18 @@ interface SpamLists {
      * so far; the newest [MAX_FEEDBACK] texts are kept.
      */
     suspend fun learn(texts: List<FeedbackText>, hide: Boolean) {}
+
+    /**
+     * "Report spam" ([spam]) or "Not spam" in one step: [reportSpam] or [markNotSpam] for [address],
+     * and [learn] from [texts]. Returns what it changed, for [undo].
+     */
+    suspend fun judge(address: String, spam: Boolean, texts: List<FeedbackText> = emptyList()): SpamMark
+
+    /**
+     * Takes back exactly what [mark] changed: entries it added go, entries it removed return with
+     * their old place in the lists, and the texts it taught are unlearned. Changes made since stay.
+     */
+    suspend fun undo(mark: SpamMark)
 
     /** Forgets everything [learn] taught. */
     suspend fun forgetLearned() {}

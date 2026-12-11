@@ -107,8 +107,7 @@ internal class SqlSpamLists(
     }
 
     override suspend fun learn(texts: List<FeedbackText>, hide: Boolean) {
-        val m = model()
-        val kept = texts.filter { it.body.isNotBlank() && learnable(it, hide, m) }.distinctBy { it.body }
+        val kept = learnable(texts, hide)
         if (kept.isEmpty()) return
         write {
             kept.forEach { insertFeedback(it, hide) }
@@ -116,8 +115,43 @@ internal class SqlSpamLists(
         }
     }
 
+    override suspend fun judge(address: String, spam: Boolean, texts: List<FeedbackText>): SpamMark {
+        val pattern = SenderPattern.parse(address)?.copy(isPrefix = false)?.takeIf { it.key.isNotEmpty() }
+        val kept = learnable(texts, hide = spam)
+        return write {
+            val before = rows()
+            if (pattern != null && spam) {
+                deleteMatchingAllowed(pattern.value)
+                insertSender(pattern)
+            } else if (pattern != null) {
+                deleteMatchingSenders(pattern.value)
+                insertAllowed(pattern)
+            }
+            kept.forEach { insertFeedback(it, spam) }
+            trimFeedback()
+            Mark(before, rows())
+        }
+    }
+
+    override suspend fun undo(mark: SpamMark) {
+        if (mark !is Mark) return
+        write {
+            mark.addedSenders.forEach { deleteSender(it) }
+            mark.addedAllowed.forEach { deleteAllowed(it) }
+            mark.removedSenders.forEach { insertSender(it.value, it.createdAt) }
+            mark.removedAllowed.forEach { insertAllowed(it.value, it.createdAt) }
+            restoreFeedback(drop = mark.addedFeedback, add = mark.removedFeedback)
+        }
+    }
+
     override suspend fun forgetLearned() {
         write { clearFeedback() }
+    }
+
+    private fun learnable(texts: List<FeedbackText>, hide: Boolean): List<FeedbackText> {
+        if (texts.isEmpty()) return emptyList()
+        val m = model()
+        return texts.filter { it.body.isNotBlank() && learnable(it, hide, m) }.distinctBy { it.body }
     }
 
     /** Whether the filter may learn from [text]; see [SpamLists.learn]. */
@@ -215,8 +249,9 @@ internal class SqlSpamLists(
         private var feedback = start.feedback
         private val learnedBefore = start
 
+        // Copies: a snapshot taken midway ([judge]) must not change with the rest of the edit.
         // What was learned is only retrained when the feedback changed.
-        fun rows() = Rows(words, senders, allowed, feedback, model, if (feedback === learnedBefore.feedback) learnedBefore.personal else null)
+        fun rows() = Rows(LinkedHashMap(words), LinkedHashMap(senders), LinkedHashMap(allowed), feedback, model, if (feedback === learnedBefore.feedback) learnedBefore.personal else null)
 
         fun insertFeedback(text: FeedbackText, hide: Boolean) {
             val at = clock()
@@ -227,7 +262,26 @@ internal class SqlSpamLists(
                 put(SpamFeedback.CREATED_AT, at)
             }
             val id = database.insert(SpamFeedback.TABLE, null, values)
-            if (id != -1L) feedback = feedback + FeedbackRow(id, text.body, text.sender, hide)
+            if (id != -1L) feedback = feedback + FeedbackRow(id, text.body, text.sender, hide, at)
+        }
+
+        /** Takes the rows [drop] out and puts the rows [add] back under their own ids, in their old order. */
+        fun restoreFeedback(drop: Set<Long>, add: List<FeedbackRow>) {
+            if (drop.isEmpty() && add.isEmpty()) return
+            drop.forEach { database.delete(SpamFeedback.TABLE, "${SpamFeedback.ID} = ?", arrayOf(it.toString())) }
+            // Everything learned was forgotten since: what it had pushed out stays forgotten too.
+            val wanted = if (feedback.isEmpty()) emptyList() else add
+            wanted.forEach { row ->
+                val values = ContentValues().apply {
+                    put(SpamFeedback.ID, row.id)
+                    put(SpamFeedback.BODY, row.body)
+                    put(SpamFeedback.SENDER, row.sender)
+                    put(SpamFeedback.HIDE, if (row.hide) 1 else 0)
+                    put(SpamFeedback.CREATED_AT, row.createdAt)
+                }
+                database.insertWithOnConflict(SpamFeedback.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            feedback = (feedback.filter { it.id !in drop } + wanted).distinctBy { it.id }.sortedBy { it.id }
         }
 
         /** Keeps the newest [SpamLists.MAX_FEEDBACK] texts. */
@@ -264,8 +318,7 @@ internal class SqlSpamLists(
             words.remove(key)
         }
 
-        fun insertSender(pattern: SenderPattern): Boolean {
-            val at = clock()
+        fun insertSender(pattern: SenderPattern, at: Long = clock()): Boolean {
             val values = ContentValues().apply {
                 put(SpamSenders.KEY, pattern.key)
                 put(SpamSenders.PATTERN, pattern.value)
@@ -282,8 +335,7 @@ internal class SqlSpamLists(
             senders.remove(key)
         }
 
-        fun insertAllowed(pattern: SenderPattern): Boolean {
-            val at = clock()
+        fun insertAllowed(pattern: SenderPattern, at: Long = clock()): Boolean {
             val values = ContentValues().apply {
                 put(SpamAllowed.KEY, pattern.key)
                 put(SpamAllowed.ADDRESS, storedAllowed(pattern))
@@ -312,7 +364,19 @@ internal class SqlSpamLists(
 
     private class Stamped<T>(val value: T, val createdAt: Long)
 
-    private class FeedbackRow(val id: Long, val body: String, val sender: String?, val hide: Boolean)
+    private class FeedbackRow(val id: Long, val body: String, val sender: String?, val hide: Boolean, val createdAt: Long)
+
+    /** The difference one [judge] made between [before] and [after]. */
+    private class Mark(before: Rows, after: Rows) : SpamMark {
+        val addedSenders: Set<String> = after.senders.keys - before.senders.keys
+        val removedSenders: List<Stamped<SenderPattern>> = (before.senders - after.senders.keys).values.toList()
+        val addedAllowed: Set<String> = after.allowed.keys - before.allowed.keys
+        val removedAllowed: List<Stamped<SenderPattern>> = (before.allowed - after.allowed.keys).values.toList()
+        private val idsBefore = before.feedback.mapTo(HashSet()) { it.id }
+        private val idsAfter = after.feedback.mapTo(HashSet()) { it.id }
+        val addedFeedback: Set<Long> = idsAfter - idsBefore
+        val removedFeedback: List<FeedbackRow> = before.feedback.filter { it.id !in idsAfter }
+    }
 
     /** The tables as they are stored, keyed by their key column. */
     private class Rows(
@@ -379,10 +443,10 @@ internal class SqlSpamLists(
         }
         val feedback = ArrayList<FeedbackRow>()
         database.query(
-            SpamFeedback.TABLE, arrayOf(SpamFeedback.ID, SpamFeedback.BODY, SpamFeedback.SENDER, SpamFeedback.HIDE),
+            SpamFeedback.TABLE, arrayOf(SpamFeedback.ID, SpamFeedback.BODY, SpamFeedback.SENDER, SpamFeedback.HIDE, SpamFeedback.CREATED_AT),
             null, null, null, null, SpamFeedback.ID,
         ).use { c ->
-            while (c.moveToNext()) feedback += FeedbackRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0)
+            while (c.moveToNext()) feedback += FeedbackRow(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3) != 0, c.getLong(4))
         }
         return Rows(words, senders, allowed, feedback, model)
     }

@@ -88,7 +88,23 @@ interface ScheduledMessages {
     suspend fun update(id: Long, text: String? = null, sendAtMillis: Long? = null): ScheduledMessage?
 
     /** Deletes it (and its copied attachments) unless it is being sent right now. */
-    suspend fun cancel(id: Long): Boolean
+    suspend fun cancel(id: Long): Boolean {
+        discard(withdraw(id) ?: return false)
+        return true
+    }
+
+    /**
+     * Takes it off the queue like [cancel], but so that it can come back: until [putBack] or
+     * [discard] its copied attachments are kept. It can't go out meanwhile. Null when it no longer
+     * exists or is being sent. One neither put back nor discarded is cleaned up when the app next starts.
+     */
+    suspend fun withdraw(id: Long): ScheduledMessage?
+
+    /** Undoes [withdraw]: [message] is back as it was. One whose time came meanwhile goes out right away. */
+    suspend fun putBack(message: ScheduledMessage)
+
+    /** Ends the chance to [putBack] a withdrawn [message]: its copied attachments are deleted. */
+    suspend fun discard(message: ScheduledMessage)
 
     /** Sends now regardless of its time (also for Failed / Missed). */
     suspend fun sendNow(id: Long): Boolean

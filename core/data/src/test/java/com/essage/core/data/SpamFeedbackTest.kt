@@ -3,6 +3,7 @@ package com.essage.core.data
 import android.content.Context
 import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.MessageInput
+import com.essage.core.intelligence.SenderPattern
 import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -72,6 +73,59 @@ class SpamFeedbackTest {
         // Restoring the same backup again adds nothing.
         assertEquals(0, lists.restore(backup))
         assertEquals(2, lists.current().learned)
+    }
+
+    /** Everything the lists hold, with the order the user sees. */
+    private fun SqlSpamLists.contents() = current().let { s -> Triple(s.senders, s.allowed, backup().learned) }
+
+    @Test
+    fun undoingAReportTakesBackExactlyWhatItDid() = runTest {
+        var now = 1_000L
+        val lists = SqlSpamLists(db, clock = { now++ })
+        lists.addAllowed(checkNotNull(SenderPattern.parse(sender)))
+        lists.addAllowed(checkNotNull(SenderPattern.parse("+989990099887")))
+        lists.learn(listOf(FeedbackText(seminar, sender)), hide = false)
+        val before = lists.contents()
+
+        val mark = lists.judge(sender, spam = true, listOf(FeedbackText("$seminar!", sender)))
+        assertEquals(listOf(sender), lists.current().senders.map { it.value })
+        assertEquals(listOf("+989990099887"), lists.current().allowed.map { it.value })
+        assertEquals(2, lists.current().learned)
+
+        // Something else the user did meanwhile stays.
+        lists.addWord("raffle")
+        lists.undo(mark)
+        assertEquals(before, lists.contents())
+        assertEquals(listOf("raffle"), lists.current().words.map { it.phrase })
+        // The same from the database, as after a restart.
+        assertEquals(before, SqlSpamLists(db).contents())
+        // A second undo changes nothing.
+        lists.undo(mark)
+        assertEquals(before, lists.contents())
+    }
+
+    @Test
+    fun undoingNotSpamPutsTheSenderBackOnTheSpamList() = runTest {
+        val lists = SqlSpamLists(db)
+        lists.reportSpam(sender)
+        val before = lists.contents()
+        val mark = lists.judge(sender, spam = false, listOf(FeedbackText(seminar, sender)))
+        assertTrue(lists.current().senders.isEmpty())
+        assertEquals(1, lists.current().learned)
+        lists.undo(mark)
+        assertEquals(before, lists.contents())
+    }
+
+    @Test
+    fun undoBringsBackTheOldTextsTheReportPushedOut() = runTest {
+        val lists = SqlSpamLists(db)
+        lists.learn(List(SpamLists.MAX_FEEDBACK) { FeedbackText("$seminar $it", sender) }, hide = false)
+        val before = lists.contents()
+        val mark = lists.judge(sender, spam = true, listOf(FeedbackText("$seminar!", sender)))
+        assertEquals(SpamLists.MAX_FEEDBACK, lists.current().learned)
+        lists.undo(mark)
+        assertEquals(before, lists.contents())
+        assertEquals(before, SqlSpamLists(db).contents())
     }
 
     @Test

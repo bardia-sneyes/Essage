@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -47,6 +48,12 @@ internal class AlarmScheduledMessages(
 
     /** Ids this process is sending right now; any other Sending row was interrupted. */
     private val inFlight: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+
+    /** Ids taken off the queue that may still be put back; their attachments stay meanwhile. */
+    private val withdrawn: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+
+    /** Whether [sweepAttachments] has run in this process; only touched under [rearmLock]. */
+    private var swept = false
 
     override fun all(): Flow<List<ScheduledMessage>> = flow {
         if (state.value == null) refresh()
@@ -127,18 +134,45 @@ internal class AlarmScheduledMessages(
         return withContext(Dispatchers.IO) { load(id) }
     }
 
-    override suspend fun cancel(id: Long): Boolean {
-        val deleted = withContext(Dispatchers.IO) {
+    override suspend fun withdraw(id: Long): ScheduledMessage? {
+        val taken = withContext(Dispatchers.IO) {
+            val message = load(id) ?: return@withContext null
+            withdrawn += id
             val count = db.writableDatabase.delete(
                 DataDatabase.Scheduled.TABLE,
                 "$idClause AND ${DataDatabase.Scheduled.STATE} != ?",
                 arrayOf(id.toString(), ScheduledState.Sending.ordinal.toString()),
             )
-            if (count > 0) attachmentDir(id).deleteRecursively()
-            count > 0
+            if (count == 0) withdrawn -= id
+            message.takeIf { count > 0 }
+        } ?: return null
+        withContext(NonCancellable) { rearm() }
+        return taken
+    }
+
+    override suspend fun putBack(message: ScheduledMessage) = withContext(NonCancellable) {
+        withContext(Dispatchers.IO) {
+            val values = ContentValues().apply {
+                // Its own id again: ids are never reused, and its attachments are kept under it.
+                put(DataDatabase.Scheduled.ID, message.id)
+                put(DataDatabase.Scheduled.ADDRESSES, JSONArray(message.addresses).toString())
+                put(DataDatabase.Scheduled.TEXT, message.text)
+                put(DataDatabase.Scheduled.ATTACHMENTS, encodeAttachments(message.attachments))
+                put(DataDatabase.Scheduled.SEND_AT, message.sendAtMillis)
+                put(DataDatabase.Scheduled.SUBSCRIPTION_ID, message.subscriptionId)
+                put(DataDatabase.Scheduled.STATE, message.state.ordinal)
+                put(DataDatabase.Scheduled.CREATED_AT, message.createdAtMillis)
+                put(DataDatabase.Scheduled.ERROR, message.error)
+            }
+            db.writableDatabase.insertWithOnConflict(DataDatabase.Scheduled.TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            withdrawn -= message.id
         }
-        if (deleted) rearm()
-        return deleted
+        rearm()
+    }
+
+    override suspend fun discard(message: ScheduledMessage) = withContext(NonCancellable + Dispatchers.IO) {
+        // Put back already: its attachments are in use.
+        if (withdrawn.remove(message.id)) attachmentDir(message.id).deleteRecursively()
     }
 
     override suspend fun sendNow(id: Long): Boolean {
@@ -151,6 +185,7 @@ internal class AlarmScheduledMessages(
 
     override suspend fun rearm() = rearmLock.withLock {
         withContext(Dispatchers.IO) {
+            if (!swept) sweepAttachments()
             markInterrupted()
             val now = clock()
             val pending = query("${DataDatabase.Scheduled.STATE} = ?", arrayOf(ScheduledState.Pending.ordinal.toString()))
@@ -331,6 +366,23 @@ internal class AlarmScheduledMessages(
     }
 
     private fun attachmentDir(id: Long) = File(File(context.filesDir, ATTACHMENT_ROOT), id.toString())
+
+    /** Deletes attachments no message has any more: one withdrawn before the app was killed leaves them behind. */
+    private fun sweepAttachments() {
+        swept = true
+        // Listed before the rows are read: a new message's row is there before its directory is.
+        val dirs = File(context.filesDir, ATTACHMENT_ROOT).listFiles().orEmpty()
+        if (dirs.isEmpty()) return
+        // Ids only, so a row that can't be decoded keeps its attachments too.
+        val ids = HashSet<Long>()
+        db.readableDatabase.query(
+            DataDatabase.Scheduled.TABLE, arrayOf(DataDatabase.Scheduled.ID), null, null, null, null, null,
+        ).use { c -> while (c.moveToNext()) ids += c.getLong(0) }
+        dirs.forEach { dir ->
+            val id = dir.name.toLongOrNull() ?: return@forEach
+            if (id !in ids && id !in withdrawn) dir.deleteRecursively()
+        }
+    }
 
     private fun copyAttachments(id: Long, attachments: List<OutgoingAttachment>): List<ScheduledAttachment> {
         if (attachments.isEmpty()) return emptyList()
