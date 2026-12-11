@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.conversation.MuteDuration
 import com.essage.app.conversation.displayLabel
 import com.essage.app.ui.EssageSheetDialog
@@ -71,7 +72,6 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.HairlineRule
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.roll
 import com.essage.core.designsystem.theme.EssageMotion
@@ -405,7 +405,7 @@ private fun ThreadAvatar(item: InboxItem) {
     if (conversation.isGroup) {
         GroupMonogram(count = conversation.recipients.size, size = 48.dp)
     } else {
-        Monogram(name = conversation.title, size = 48.dp)
+        SenderAvatar(name = conversation.title, brand = conversation.brand, size = 48.dp)
     }
 }
 

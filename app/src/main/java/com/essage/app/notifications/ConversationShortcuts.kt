@@ -16,6 +16,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.essage.app.MainActivity
+import com.essage.core.telephony.Brand
+import com.essage.core.telephony.Conversation
 
 /**
  * Makes threads "conversations" to Android 11+ (and One UI): a long-lived sharing shortcut per
@@ -27,7 +29,13 @@ class ConversationShortcuts(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
     /** Publishes (or refreshes and moves to the top) [threadId]'s shortcut. Null if the system refused. */
-    fun publish(threadId: Long, label: String, address: String?, icon: IconCompat = ConversationAvatar.icon(context, label)): ShortcutInfoCompat? {
+    fun publish(
+        threadId: Long,
+        label: String,
+        address: String?,
+        brand: Brand? = null,
+        icon: IconCompat = ConversationAvatar.icon(context, label, brand),
+    ): ShortcutInfoCompat? {
         val info = build(threadId, label, address, icon)
         return try {
             ShortcutManagerCompat.pushDynamicShortcut(context, info)
@@ -54,6 +62,29 @@ class ConversationShortcuts(private val context: Context) {
             .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION))
             .setIntent(open)
             .build()
+    }
+
+    /** Gives the shortcuts already published the name and avatar their conversation has now. */
+    suspend fun refreshNames(conversationOf: suspend (threadId: Long) -> Conversation?) {
+        val published = try {
+            ShortcutManagerCompat.getDynamicShortcuts(context)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't read the shortcuts", e)
+            return
+        }
+        val changed = published.mapNotNull { old ->
+            val threadId = ConversationIds.threadIdOfShortcut(old.id) ?: return@mapNotNull null
+            val conversation = conversationOf(threadId)?.takeIf { it.title.isNotBlank() } ?: return@mapNotNull null
+            if (conversation.isGroup) return@mapNotNull null
+            val label = conversation.title
+            build(threadId, label, conversation.recipients.firstOrNull()?.address, ConversationAvatar.icon(context, label, conversation.brand))
+        }
+        if (changed.isEmpty()) return
+        try {
+            ShortcutManagerCompat.updateShortcuts(context, changed)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't rename the shortcuts", e)
+        }
     }
 
     /** Drops a deleted thread's shortcut and channel, so it leaves Conversations and the share sheet. */
@@ -91,9 +122,9 @@ class ConversationShortcuts(private val context: Context) {
     }
 
     /** The system page for this conversation's sound, vibration, priority and bubble. */
-    fun notificationSettingsIntent(threadId: Long, label: String, address: String?): Intent {
+    fun notificationSettingsIntent(threadId: Long, label: String, address: String?, brand: Brand? = null): Intent {
         // The conversation page needs both the shortcut and the channel to exist.
-        publish(threadId, label, address)
+        publish(threadId, label, address, brand)
         val channel = ensureChannel(threadId, label)
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -112,9 +143,9 @@ class ConversationShortcuts(private val context: Context) {
      * page; while the app's bubbles are off entirely, that page can't offer it, so the app's bubble
      * setting comes first.
      */
-    fun bubbleSettingsIntent(threadId: Long, label: String, address: String?): Intent =
+    fun bubbleSettingsIntent(threadId: Long, label: String, address: String?, brand: Brand? = null): Intent =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && appBubblesAllowed()) {
-            notificationSettingsIntent(threadId, label, address)
+            notificationSettingsIntent(threadId, label, address, brand)
         } else {
             Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

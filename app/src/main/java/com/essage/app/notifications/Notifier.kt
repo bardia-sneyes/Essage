@@ -27,6 +27,7 @@ import com.essage.app.R
 import com.essage.app.util.ByteSize
 import com.essage.core.telephony.IncomingSms
 import com.essage.core.telephony.WaitingMms
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Recipient
 
 /** Builds and posts every notification Essage shows. Safe to call from any thread. */
@@ -92,7 +93,7 @@ class Notifier(
      * is the name the user gave the conversation; it titles the notification instead of the sender.
      */
     fun showMessage(sms: IncomingSms, sender: Recipient, groupName: String? = null) {
-        val icon = ConversationAvatar.icon(context, sender.label)
+        val icon = ConversationAvatar.icon(context, sender.label, sender.brand)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val text = if (preview() == NotificationPreview.Hide) hiddenText() else previewText(sms)
         val title = groupName ?: sender.label
@@ -104,15 +105,15 @@ class Notifier(
             style.addMessage(text, sms.dateMillis, person)
             if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
             // A new message is one of the two moments the shortcut is refreshed (rate limits).
-            conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, titleIcon)
+            conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, icon = titleIcon)
             post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, title, style, alert = true, icon = titleIcon))
             recentStyles[sms.threadId] = RecentStyle(style, System.currentTimeMillis())
         }
     }
 
     /** After the user sent something in [threadId]: refresh its shortcut so it ranks as recent. */
-    fun publishConversation(threadId: Long, label: String, address: String?) {
-        conversations.publish(threadId, label, address)
+    fun publishConversation(threadId: Long, label: String, address: String?, brand: Brand? = null) {
+        conversations.publish(threadId, label, address, brand)
     }
 
     private fun previewText(sms: IncomingSms): String {
@@ -126,15 +127,15 @@ class Notifier(
     }
 
     /** After a quick reply: shows the sent text in the thread notification and stops the spinner. */
-    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean) {
+    fun showReply(threadId: Long, address: String, label: String, body: String, failed: Boolean, brand: Brand? = null) {
         val shown = if (preview() == NotificationPreview.Hide) context.getString(R.string.inbox_notif_reply) else body
         val text = if (failed) context.getString(R.string.inbox_notif_not_sent, shown) else shown
-        val icon = ConversationAvatar.icon(context, label)
+        val icon = ConversationAvatar.icon(context, label, brand)
         synchronized(threadLock) {
             val style = existingStyle(threadId) ?: return
             style.addMessage(text, System.currentTimeMillis(), null as Person?)
             // A group's shortcut has no single person behind it.
-            if (!failed) conversations.publish(threadId, label, if (style.isGroupConversation) null else address, icon)
+            if (!failed) conversations.publish(threadId, label, if (style.isGroupConversation) null else address, icon = icon)
             post(TAG_THREAD, threadId.toInt(), buildThread(threadId, label, style, alert = false, icon = icon))
             recentStyles[threadId] = RecentStyle(style, System.currentTimeMillis())
         }
@@ -144,7 +145,7 @@ class Notifier(
      * "Not sent to X": a message failed after the user left it (no answer from the network, or no
      * service for too long). Tapping opens the thread, where the message can be retried.
      */
-    fun showNotSent(threadId: Long, label: String, body: String, failedAtMillis: Long) {
+    fun showNotSent(threadId: Long, label: String, body: String, failedAtMillis: Long, brand: Brand? = null) {
         // One card per thread: it stands for every failure since the oldest one not yet resolved.
         val since = notSentSince(threadId)?.let { minOf(it, failedAtMillis) } ?: failedAtMillis
         val text = if (body.isBlank() || preview() == NotificationPreview.Hide) {
@@ -154,7 +155,7 @@ class Notifier(
         }
         val notification = NotificationCompat.Builder(context, conversations.channelFor(threadId))
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(label), largeIconPx()))
+            .setLargeIcon(ConversationAvatar.bitmap(context, label, brand, largeIconPx()))
             .setContentTitle(context.getString(R.string.inbox_notif_not_sent_to, label))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -189,7 +190,7 @@ class Notifier(
         }
         val notification = NotificationCompat.Builder(context, conversations.channelFor(mms.threadId))
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(ConversationAvatar.render(ConversationAvatar.spec(sender.label), largeIconPx()))
+            .setLargeIcon(ConversationAvatar.bitmap(context, sender.label, sender.brand, largeIconPx()))
             .setContentTitle(context.getString(R.string.inbox_notif_picture_from, sender.label))
             .setContentText(mms.subject?.takeIf { it.isNotBlank() }?.let { "$it · $detail" } ?: detail)
             .setWhen(mms.dateMillis)

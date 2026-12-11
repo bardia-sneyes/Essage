@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.essage.app.R
+import com.essage.app.brands.BrandsUi
 import com.essage.app.update.UpdateUi
 import com.essage.app.conversation.SimChoice
 import com.essage.app.ui.CardRow
@@ -61,10 +62,12 @@ internal fun SettingsPageContent(
     /** Updates from GitHub, on About; null leaves the card out. */
     updates: UpdateUi? = null,
     updateActions: UpdateActions = UpdateActions(),
+    /** The list behind "Business names and logos", on the messages page. */
+    brands: BrandsUi = BrandsUi(),
 ) {
     val groups = when (page) {
         SettingsPage.Appearance -> appearanceGroups(settings, system, actions)
-        SettingsPage.Messages -> messagesGroups(settings, system, actions)
+        SettingsPage.Messages -> messagesGroups(settings, system, actions, brands)
         SettingsPage.Codes -> codesGroups(settings, system, actions)
         SettingsPage.Spam -> spamGroups(settings, actions)
         SettingsPage.Privacy -> privacyGroups(settings, system, actions)
@@ -139,7 +142,7 @@ private fun appearanceGroups(settings: AppSettings, system: SettingsSystem, acti
 }
 
 @Composable
-private fun messagesGroups(settings: AppSettings, system: SettingsSystem, actions: SettingsActions): List<PageGroup> {
+private fun messagesGroups(settings: AppSettings, system: SettingsSystem, actions: SettingsActions, brands: BrandsUi): List<PageGroup> {
     val onUpdate = actions.onUpdate
     return listOf(
         PageGroup("messages", null, setOf("delivery_reports", "auto_download_mms", "link_previews", "default_sim")) {
@@ -192,6 +195,14 @@ private fun messagesGroups(settings: AppSettings, system: SettingsSystem, action
                     divider = true,
                 )
             }
+        },
+        PageGroup("business-names", null, setOf("business_names")) {
+            BusinessNamesSection(
+                checked = settings.businessNames,
+                ui = brands,
+                onCheckedChange = { on -> onUpdate { it.copy(businessNames = on) } },
+                onRetry = actions.onRetryBrands,
+            )
         },
     )
 }

@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -29,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
+import com.essage.app.util.Addresses
 import com.essage.app.essageApp
 import com.essage.app.ui.CardRadius
 import com.essage.app.ui.LargeTitleScaffold
@@ -39,25 +42,27 @@ import com.essage.app.ui.cardFill
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.StarredMessage
 import com.essage.core.data.StarredMessages
+import com.essage.core.telephony.Brand
 import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SkeletonRows
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Every starred message, most recently starred first. A tap opens it in its conversation. */
 @Composable
 fun StarredScreen(
     onBack: () -> Unit,
-    onOpenMessage: (StarredMessage) -> Unit,
+    onOpenMessage: (message: StarredMessage, brand: Brand?) -> Unit,
 ) {
     val app = LocalContext.current.essageApp
     val store = app.data.starred
@@ -74,8 +79,16 @@ fun StarredScreen(
     // Unstarred and waiting on undo: out of the list at once, taken out of the store when the window ends.
     var pending by remember { mutableStateOf(emptySet<String>()) }
     val starred = remember(stored, pending) { stored?.filter { it.key !in pending } }
+    // Looked up as they are shown: a business's name is never kept with the star.
+    val brandsUi by app.brands.ui.collectAsStateWithLifecycle()
+    val brands by produceState(emptyMap<String, Brand>(), starred, brandsUi.revision) {
+        value = withContext(Dispatchers.IO) {
+            starred.orEmpty().filter { it.isTitledByNumber }.mapNotNull { m -> app.brands.find(m.address)?.let { m.key to it } }.toMap()
+        }
+    }
     StarredContent(
         starred = starred,
+        brands = brands,
         now = remember(starred) { System.currentTimeMillis() },
         snackbar = snackbar,
         onBack = onBack,
@@ -92,7 +105,7 @@ fun StarredScreen(
                 if (gone) {
                     unstar(store, message.key)
                 } else {
-                    onOpenMessage(message)
+                    onOpenMessage(message, brands[message.key])
                 }
             }
         },
@@ -126,6 +139,9 @@ private suspend fun unstar(store: StarredMessages, key: String) {
     }
 }
 
+/** Starred in a conversation with one unsaved sender, so its title is just the address. */
+private val StarredMessage.isTitledByNumber: Boolean get() = title.isEmpty() || title == address || Addresses.same(title, address)
+
 /** The list as drawn from [starred] (null while loading). */
 @Composable
 internal fun StarredContent(
@@ -134,6 +150,8 @@ internal fun StarredContent(
     onBack: () -> Unit,
     onOpen: (StarredMessage) -> Unit,
     onUnstar: (StarredMessage) -> Unit,
+    /** The listed businesses among [starred], by message key. */
+    brands: Map<String, Brand> = emptyMap(),
     /** Where "Removed from starred, Undo" shows; null shows nothing. */
     snackbar: EssageSnackbarHostState? = null,
 ) {
@@ -179,6 +197,7 @@ internal fun StarredContent(
                     ) {
                         StarredRow(
                             message = message,
+                            brand = brands[message.key],
                             now = now,
                             divider = index > 0,
                             onClick = { onOpen(message) },
@@ -194,6 +213,7 @@ internal fun StarredContent(
 @Composable
 private fun StarredRow(
     message: StarredMessage,
+    brand: Brand?,
     now: Long,
     divider: Boolean,
     onClick: () -> Unit,
@@ -202,15 +222,16 @@ private fun StarredRow(
     val colors = EssageTheme.colors
     val type = EssageTheme.typography
     val spacing = EssageTheme.spacing
+    val title = brand?.name ?: message.title
     com.essage.app.ui.CardRow(
-        title = if (message.outgoing) stringResource(R.string.media_starred_you_to, message.title) else message.title.ifEmpty { message.address },
+        title = if (message.outgoing) stringResource(R.string.media_starred_you_to, title) else title.ifEmpty { message.address },
         subtitle = message.text.ifEmpty { stringResource(R.string.media_attachment) },
         subtitleMaxLines = 3,
         subtitleColor = colors.content.copy(alpha = 0.82f),
         divider = divider,
         dividerInset = 72.dp,
         onClick = onClick,
-        leading = { Monogram(name = message.title.ifEmpty { message.address }, size = 44.dp) },
+        leading = { SenderAvatar(name = title.ifEmpty { message.address }, brand = brand, size = 44.dp) },
         trailing = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

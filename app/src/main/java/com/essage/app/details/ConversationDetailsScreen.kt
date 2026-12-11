@@ -86,6 +86,7 @@ import com.essage.app.conversation.MuteDialog
 import com.essage.app.conversation.MuteDuration
 import com.essage.app.conversation.kindLabel
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -117,7 +118,6 @@ import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.glass
@@ -127,6 +127,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Recipient
 import java.time.Instant
 import java.time.ZoneId
@@ -134,7 +135,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Media tiles shown before "Show all". */
 private const val MEDIA_PREVIEW = 6
@@ -148,6 +151,7 @@ fun ConversationDetailsScreen(
     threadId: Long,
     titleHint: String?,
     membersHint: Int,
+    brandHint: Brand?,
     onBack: () -> Unit,
     /** Opens (or starts) the one-to-one thread with a member of a group. */
     onMessage: (address: String) -> Unit,
@@ -167,6 +171,9 @@ fun ConversationDetailsScreen(
             spamLists = app.data.spam,
             drafts = app.data.drafts,
             onThreadDeleted = app.notifier::onThreadDeleted,
+            brandHint = brandHint,
+            hiddenBrand = { address -> withContext(Dispatchers.IO) { app.brands.hiddenFor(address) } },
+            setBrandHidden = { address, hide -> withContext(Dispatchers.IO) { app.brands.setHidden(address, hide) } },
         )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -229,10 +236,10 @@ fun ConversationDetailsScreen(
         },
         onToggleArchive = viewModel::toggleArchive,
         onNotifications = {
-            launch(context, app.notifier.conversations.notificationSettingsIntent(threadId, header.title, single))
+            launch(context, app.notifier.conversations.notificationSettingsIntent(threadId, header.title, single, header.brand))
         },
         onBubble = {
-            launch(context, app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, single))
+            launch(context, app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, single, header.brand))
         },
         onBlock = { if (state.blocked) viewModel.unblock() else blocking = true },
         onSpam = viewModel::toggleSpam,
@@ -241,6 +248,7 @@ fun ConversationDetailsScreen(
         onOpenMedia = { part -> if (part.attachment.isImage) viewing = part.attachment else handOff(part.attachment, share = false) },
         onOpenFile = { part -> handOff(part.attachment, share = false) },
         onOpenLink = { link -> launch(context, Intent(Intent.ACTION_VIEW, link.url.toUri())) },
+        onShowBrand = viewModel::showBrand,
     ))
     val actions = remember { latestActions.stable() }
 
@@ -345,6 +353,7 @@ internal class DetailsActions(
     val onOpenMedia: (SharedPart) -> Unit,
     val onOpenFile: (SharedPart) -> Unit,
     val onOpenLink: (SharedLink) -> Unit,
+    val onShowBrand: (show: Boolean) -> Unit = {},
 )
 
 /** One instance that never changes but always forwards to the actions [this] currently holds. */
@@ -365,6 +374,7 @@ internal fun State<DetailsActions>.stable() = DetailsActions(
     onOpenMedia = { value.onOpenMedia(it) },
     onOpenFile = { value.onOpenFile(it) },
     onOpenLink = { value.onOpenLink(it) },
+    onShowBrand = { value.onShowBrand(it) },
 )
 
 /**
@@ -489,7 +499,7 @@ private fun Hero(
             if (members > 1) {
                 GroupMonogram(count = members, size = 96.dp, modifier = shared)
             } else {
-                Monogram(name = header.title, size = 96.dp, modifier = shared)
+                SenderAvatar(name = header.title, brand = header.brand, size = 96.dp, modifier = shared)
             }
         }
         Spacer(Modifier.height(spacing.l))
@@ -499,7 +509,9 @@ private fun Hero(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            // As wide as the page: sized to the text, a short Persian name could still break in two.
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = spacing.textInset)
                 .semantics { heading() },
         )
@@ -643,9 +655,9 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
                 val people = header.recipients.ifEmpty { header.addresses.map { Recipient(it, null, null) } }
                 people.forEachIndexed { index, person ->
                     CardRow(
-                        title = if (person.displayName == null) ltr(person.label) else person.label,
+                        title = if (person.label == person.address) ltr(person.label) else person.label,
                         subtitle = person.address.takeIf { it != person.label }?.let(::ltr),
-                        leading = { Monogram(name = person.label, size = 34.dp) },
+                        leading = { SenderAvatar(name = person.label, brand = person.brand, size = 34.dp) },
                         trailing = { Chevron() },
                         onClick = { actions.onMember(person) },
                         divider = index > 0,
@@ -672,9 +684,25 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
                     trailing = { Glyph(GlyphType.Copy, size = 18.dp, color = EssageTheme.colors.contentMuted) },
                     onClick = { actions.onCopy(address) },
                 )
+                BrandRow(header, address, actions)
             }
         }
     }
+}
+
+/** Says where a business's name and logo come from, and turns them off (or back on) for this sender. */
+@Composable
+private fun BrandRow(header: DetailsHeader, address: String, actions: DetailsActions) {
+    val hidden = header.hiddenBrand
+    if (header.brand == null && hidden == null) return
+    CardRow(
+        title = if (hidden != null) stringResource(R.string.brands_details_show, hidden.name) else stringResource(R.string.brands_details_hide, ltr(address)),
+        subtitle = stringResource(if (hidden != null) R.string.brands_details_show_note else R.string.brands_details_hide_note),
+        subtitleMaxLines = 4,
+        leading = { IconTile { size, tint -> MessageGlyphIcon(MessageGlyph.Info, size = size, color = tint) } },
+        onClick = { actions.onShowBrand(hidden != null) },
+        divider = true,
+    )
 }
 
 private fun LazyListScope.media(
@@ -955,7 +983,7 @@ private fun MemberDialog(
     onCopy: () -> Unit,
 ) {
     EssageDialog(
-        title = if (person.displayName == null) ltr(person.label) else person.label,
+        title = if (person.label == person.address) ltr(person.label) else person.label,
         message = person.address.takeIf { it != person.label }?.let(::ltr),
         onDismiss = onDismiss,
     ) {

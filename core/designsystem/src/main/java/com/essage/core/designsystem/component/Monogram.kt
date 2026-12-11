@@ -1,5 +1,6 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -9,11 +10,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -54,8 +60,16 @@ fun avatarGradient(name: String): Pair<Color, Color> {
 private val NumberGradient = Color(0xFF34363B) to Color(0xFF1A1B1E)
 
 /**
+ * A business's avatar: [image], already laid out for the circle, on [plate]. With [initials] the
+ * business has no usable logo, so its initials show on its color instead.
+ */
+@Immutable
+class AvatarLogo(val plate: Color, val image: ImageBitmap?, val initials: Boolean = false)
+
+/**
  * A round stand-in for a contact photo: up to two initials, or # for a bare number, on a
- * gradient picked from the name. [accent] rings it in the brand gradient (unread).
+ * gradient picked from the name. [accent] rings it in the brand gradient (unread). With a [logo]
+ * it shows that instead of the initials.
  */
 @Composable
 fun Monogram(
@@ -63,6 +77,7 @@ fun Monogram(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
     accent: Boolean = false,
+    logo: AvatarLogo? = null,
 ) {
     val colors = EssageTheme.colors
     val initials = remember(name) { initialsOf(name) }
@@ -78,27 +93,43 @@ fun Monogram(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(fill, CircleShape)
-                .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)), CircleShape),
+                .then(if (logo != null) Modifier.background(logo.plate, CircleShape) else Modifier.background(fill, CircleShape))
+                // A white plate on a white screen still needs an edge.
+                .then(
+                    if (logo != null) {
+                        Modifier.clip(CircleShape)
+                    } else {
+                        Modifier.border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)), CircleShape)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            // Sized from the circle, not the system font scale, so two initials always fit inside it.
-            val inner = if (accent) size - 10.dp else size
-            val glyph = with(LocalDensity.current) { (inner * INITIALS_RATIO).toSp() }
-            Text(
-                text = initials,
-                style = EssageTheme.typography.title.copy(
-                    fontSize = glyph,
-                    lineHeight = glyph * 1.2f,
-                    fontFamily = EssageTheme.typography.fonts.semiBold,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                maxLines = 1,
-                color = Color.White,
-            )
+            if (logo != null) {
+                logo.image?.let { Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), filterQuality = FilterQuality.High) }
+                Box(Modifier.fillMaxSize().border(1.dp, if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f), CircleShape))
+            }
+            if (logo == null || logo.initials) {
+                // Sized from the circle, not the system font scale, so two initials always fit inside it.
+                val inner = if (accent) size - 10.dp else size
+                val glyph = with(LocalDensity.current) { (inner * INITIALS_RATIO).toSp() }
+                Text(
+                    text = initials,
+                    style = EssageTheme.typography.title.copy(
+                        fontSize = glyph,
+                        lineHeight = glyph * 1.2f,
+                        fontFamily = EssageTheme.typography.fonts.semiBold,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    maxLines = 1,
+                    color = if (logo == null) Color.White else inkOn(logo.plate),
+                )
+            }
         }
     }
 }
+
+/** Black or white, whichever reads better on [plate]. */
+fun inkOn(plate: Color): Color = if (plate.luminance() > 0.18f) Color(0xFF111113) else Color.White
 
 private const val INITIALS_RATIO = 17f / 44f
 

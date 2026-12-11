@@ -18,9 +18,26 @@ data class Recipient(
     val displayName: String?,
     /** content:// URI of the contact photo thumbnail, if any. */
     val photoUri: String?,
+    /**
+     * The business this sender is listed as, when business names are on and it isn't a saved
+     * contact. Only for showing: it never makes the sender a contact, so spam checks, ads, link
+     * previews and the archive still treat it as a stranger.
+     */
+    val brand: Brand? = null,
 ) {
-    val label: String get() = displayName ?: address
+    val label: String get() = displayName ?: brand?.name ?: address
 }
+
+/** A business in Essage's list: its name in the app's language and how its avatar is drawn. */
+data class Brand(
+    val id: String,
+    val name: String,
+    /** What fills the avatar circle behind the logo, per theme. */
+    val lightArgb: Int,
+    val darkArgb: Int,
+    /** The logo, laid out to fill the circle's square; null shows initials on the fill. */
+    val logoPath: String?,
+)
 
 data class Conversation(
     val threadId: Long,
@@ -35,6 +52,9 @@ data class Conversation(
 
     /** The members' names, whatever the conversation is called. */
     val membersTitle: String get() = recipients.joinToString(", ") { it.label }
+
+    /** The listed business this conversation is with; never for a group. */
+    val brand: Brand? get() = recipients.singleOrNull()?.brand
 
     /** More than one other person: replies go out as one group MMS. */
     val isGroup: Boolean get() = recipients.size > 1
@@ -249,6 +269,15 @@ interface MessagesRepository {
      * [conversations] and [contactsChanges] emit anew. Safe on any thread.
      */
     fun onContactsPermissionChanged() {}
+
+    /**
+     * Where [Recipient.brand] comes from: [find] gives the business a raw address is listed as. It
+     * runs on IO for each address that is not a saved contact, so it must be quick.
+     */
+    fun useBrands(find: (address: String) -> Brand?) {}
+
+    /** Call when [useBrands] would answer differently: [conversations] and [contactsChanges] emit anew. */
+    fun onBrandsChanged() {}
 
     /** Sent / received times, size and recipients of one message, or null when it is gone. */
     suspend fun details(message: Message): MessageDetails? = null

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_business_names">نام و لوگوی کسب‌وکارها</string>
+    <string name="set_business_names_detail">بانک‌ها، فروشگاه‌ها و سرویس‌ها به‌جای شماره با نام و لوگو نشان داده می‌شوند. فهرست رایگان آن‌ها از GitHub پروژهٔ Essage دانلود می‌شود.</string>
+    <string name="brands_loading">در حال دانلود فهرست…</string>
+    <plurals name="brands_known">
+        <item quantity="one">%1$d کسب‌وکار شناخته می‌شود</item>
+        <item quantity="other">%1$d کسب‌وکار شناخته می‌شوند</item>
+    </plurals>
+    <string name="brands_checked">آخرین بررسی %1$s. مخاطبان ذخیره‌شده نام خودشان را دارند.</string>
+    <string name="brands_failed">فهرست هنوز دانلود نشده است</string>
+    <string name="brands_check_failed">بررسی فهرست تازه‌تر انجام نشد</string>
+    <string name="brands_err_offline">دسترسی به GitHub ممکن نیست. اینترنت را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="brands_err_storage">فهرست ذخیره نشد. کمی فضا خالی کنید و دوباره امتحان کنید.</string>
+    <string name="brands_err_bad">فهرست دانلودشده بررسی‌های Essage را پشت سر نگذاشت، پس استفاده نمی‌شود.</string>
+    <string name="brands_retry">تلاش دوباره</string>
+    <string name="brands_details_hide">نمایش %1$s به‌جای نام</string>
+    <string name="brands_details_hide_note">نام و لوگو از فهرست Essage می‌آید و ثابت نمی‌کند پیام را چه کسی فرستاده است.</string>
+    <string name="brands_details_show">نمایش با نام %1$s</string>
+    <string name="brands_details_show_note">فهرست Essage برای این فرستنده نام و لوگو دارد.</string>
+    <string name="brands_change_failed">نحوهٔ نمایش این فرستنده تغییر نکرد</string>
+</resources>

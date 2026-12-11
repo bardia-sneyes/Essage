@@ -38,6 +38,7 @@ import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.otp.OtpDetector
 import com.essage.core.otp.SenderOtpRule
 import com.essage.core.telephony.AttachmentTooLargeException
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
@@ -91,6 +92,8 @@ data class ConversationHeader(
     val addresses: List<String>,
     /** Contact details for [addresses], used to name senders in a group. */
     val recipients: List<Recipient> = emptyList(),
+    /** The listed business this conversation is with; never for a group. */
+    val brand: Brand? = recipients.singleOrNull()?.brand,
 ) {
     /** Replies go out as one MMS to everyone. */
     val isGroup: Boolean get() = addresses.size > 1
@@ -102,6 +105,8 @@ class ConversationViewModel(
     private val fallbackAddresses: List<String>,
     /** The title the previous screen showed, used until the thread's own header loads. */
     titleHint: String?,
+    /** The business the previous screen showed, used until the thread's own header loads. */
+    brandHint: Brand? = null,
     initialDraft: String?,
     initialAttachments: List<OutgoingAttachment>,
     private val telephony: Telephony,
@@ -136,6 +141,7 @@ class ConversationViewModel(
             title = titleHint ?: fallbackAddresses.joinToString(", "),
             subtitle = fallbackAddresses.joinToString(", "),
             addresses = fallbackAddresses,
+            brand = brandHint,
         ),
     )
     /** The thread's own header, under the name the user gave it (a group's name) when there is one. */
@@ -649,7 +655,9 @@ class ConversationViewModel(
         val picked = selectedMessages()
         val keys = starredKeys.value
         val allStarred = picked.isNotEmpty() && picked.all { ConversationEntries.keyOf(it) in keys }
-        val title = _header.value.title
+        // A business's name can be turned off or change, so its number is what is kept.
+        val header = _header.value
+        val title = if (header.brand != null) header.addresses.singleOrNull() ?: header.title else header.title
         clearSelection()
         launchWrite(AppText.get(if (allStarred) R.string.conv_unstar else R.string.conv_star)) {
             if (allStarred) {

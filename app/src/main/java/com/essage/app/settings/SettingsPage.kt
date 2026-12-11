@@ -62,6 +62,7 @@ object SettingsIndex {
         add(SettingEntry("auto_download_mms", m, R.string.set_auto_download_mms, R.string.set_auto_download_mms_detail))
         add(SettingEntry("link_previews", m, R.string.set_link_previews, R.string.set_link_previews_detail))
         if (system.sims.size > 1) add(SettingEntry("default_sim", m, R.string.set_default_sim, R.string.set_default_sim_detail))
+        add(SettingEntry("business_names", m, R.string.set_business_names, R.string.set_business_names_detail))
         val c = SettingsPage.Codes
         add(SettingEntry("code_popup", c, R.string.set_code_popup, R.string.set_code_popup_detail))
         if (system.canOverlay) add(SettingEntry("test_popup", c, R.string.set_test_popup, R.string.set_test_popup_detail))

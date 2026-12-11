@@ -126,14 +126,16 @@ class SearchViewModel(
         }
 
     val state: StateFlow<SearchUiState> = combine(query, people, bodies, conversations, filter) { q, matchedPeople, results, all, spamFilter ->
-        // Message hits carry the members' names; a named group shows its own.
-        val names = all.mapNotNull { c -> c.customTitle?.let { c.threadId to it } }.toMap()
+        // Hits carry the members' names as they were when searched; the list has them as they are now.
+        val threads = all.associateBy { it.threadId }
         val groups = results.groups.orEmpty()
         SearchUiState(
             query = q,
             searching = results.searching,
             people = matchedPeople,
-            groups = groups.map { g -> names[g.threadId]?.let { g.copy(title = it) } ?: g },
+            groups = groups.map { g ->
+                threads[g.threadId]?.let { g.copy(title = it.title.ifBlank { g.title }, brand = it.brand) } ?: g
+            },
             resultsFor = results.query,
             hiddenHits = hiddenHits(groups, all, spamFilter, results.samples),
         )

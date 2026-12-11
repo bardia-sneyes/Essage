@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -53,11 +54,11 @@ import com.essage.core.designsystem.component.EssageTextField
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.telephony.Brand
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -228,6 +229,7 @@ internal fun NewMessageContent(
                             PickRow(
                                 title = recipient.label,
                                 subtitle = recipient.address,
+                                brand = recipient.brand,
                                 divider = index > 0,
                                 onClick = { onChoose(recipient.address, recipient.label) },
                                 onAdd = { onAdd(recipient.address, recipient.label) },
@@ -281,6 +283,7 @@ private fun PickRow(
     onAdd: () -> Unit,
     accent: Boolean = false,
     divider: Boolean = false,
+    brand: Brand? = null,
 ) {
     CardRow(
         title = title,
@@ -289,7 +292,7 @@ private fun PickRow(
         divider = divider,
         dividerInset = 72.dp,
         subtitleMaxLines = 1,
-        leading = { Monogram(name = if (accent) "#" else title, accent = accent, size = 44.dp) },
+        leading = { SenderAvatar(name = if (accent) "#" else title, brand = brand, accent = accent, size = 44.dp) },
         trailing = { GlyphButton(type = GlyphType.Plus, label = stringResource(R.string.media_new_add_to_group, title), onClick = onAdd, size = 40.dp) },
     )
 }

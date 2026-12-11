@@ -102,7 +102,17 @@ internal class ContactLookup(private val context: Context) {
         }
     }
 
+    /** The business an address is listed as (see [MessagesRepository.useBrands]). */
+    @Volatile var brands: (address: String) -> Brand? = { null }
+
+    /** [address] with its contact's name, or else the business it is listed as. A contact always wins. */
     fun lookup(address: String): Recipient {
+        // Looked up each time, not cached, so turning business names on or off needs no clearing here.
+        val contact = contactOf(address)
+        return if (contact.displayName != null) contact else brands(address)?.let { contact.copy(brand = it) } ?: contact
+    }
+
+    private fun contactOf(address: String): Recipient {
         if (address.isBlank() || isAlphanumericAddress(address)) {
             return cache.getOrPut(address) { Recipient(address, null, null) }
         }

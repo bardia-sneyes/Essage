@@ -66,7 +66,7 @@ object Routes {
     const val INBOX = "inbox"
     const val CONVERSATION =
         "conversation/{threadId}?address={address}&draft={draft}&shared={shared}&focus={focus}&q={q}" +
-            "&title={title}&members={members}&hidden={hidden}"
+            "&title={title}&members={members}&hidden={hidden}&brand={brand}"
     const val NEW_MESSAGE = "new?draft={draft}&shared={shared}"
     const val SETTINGS = "settings"
     const val SEARCH = "search"
@@ -77,13 +77,14 @@ object Routes {
     const val SETUP = "settings/setup"
     const val SETTINGS_PAGE = "settings/page/{page}?row={row}"
     const val STARRED = "starred"
-    const val DETAILS = "details/{threadId}?title={title}&members={members}"
+    const val DETAILS = "details/{threadId}?title={title}&members={members}&brand={brand}"
 
-    fun details(threadId: Long, title: String? = null, members: Int = 0): String = buildString {
+    fun details(threadId: Long, title: String? = null, members: Int = 0, brand: String? = null): String = buildString {
         append("details/").append(threadId)
         val query = listOfNotNull(
             title?.let { "title=" + Uri.encode(it) },
             "members=$members".takeIf { members > 0 },
+            brand?.let { "brand=" + Uri.encode(it) },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
@@ -94,6 +95,7 @@ object Routes {
      * [focus] is a message key to scroll to and flash; [searchQuery] is highlighted in the bubbles.
      * [title] and [members] are what the caller already shows, so the header (and the shared
      * element flying into it) is right on the first frame instead of after the thread loads.
+     * [brand] is the id of the listed business the caller shows, for the same reason.
      * [showHidden] opens the thread with the texts the spam filters hide already showing.
      */
     fun conversation(
@@ -106,6 +108,7 @@ object Routes {
         title: String? = null,
         members: Int = 0,
         showHidden: Boolean = false,
+        brand: String? = null,
     ): String = buildString {
         append("conversation/").append(threadId)
         val query = listOfNotNull(
@@ -117,6 +120,7 @@ object Routes {
             title?.let { "title=" + Uri.encode(it) },
             "members=$members".takeIf { members > 0 },
             "hidden=true".takeIf { showHidden },
+            brand?.let { "brand=" + Uri.encode(it) },
         )
         if (query.isNotEmpty()) append('?').append(query.joinToString("&"))
     }
@@ -246,6 +250,7 @@ private fun NavHostController.openConversation(conversation: Conversation, showH
             title = conversation.title,
             members = conversation.recipients.size,
             showHidden = showHidden,
+            brand = conversation.brand?.id,
         ),
     )
 }
@@ -287,6 +292,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 type = NavType.BoolType
                 defaultValue = false
             },
+            optionalString("brand"),
         ),
     ) { entry ->
         val args = entry.arguments
@@ -299,6 +305,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             searchQuery = args?.getString("q"),
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
+            brandHint = args?.getString("brand")?.let(app.brands::loaded),
             showHidden = args?.getBoolean("hidden") ?: false,
             onBack = nav::back,
             onForward = { text, attachments ->
@@ -306,8 +313,8 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 PendingShare.put(attachments)
                 nav.open(Routes.newMessage(text.ifEmpty { null }, shared = attachments.isNotEmpty()))
             },
-            onOpenDetails = { threadId, title, members ->
-                nav.open(Routes.details(threadId, title, members)) { launchSingleTop = true }
+            onOpenDetails = { threadId, title, members, brand ->
+                nav.open(Routes.details(threadId, title, members, brand?.id)) { launchSingleTop = true }
             },
         )
     }
@@ -320,6 +327,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 type = NavType.IntType
                 defaultValue = 0
             },
+            optionalString("brand"),
         ),
     ) { entry ->
         val args = entry.arguments
@@ -330,6 +338,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             threadId = args?.getLong("threadId") ?: -1L,
             titleHint = args?.getString("title"),
             membersHint = args?.getInt("members") ?: 0,
+            brandHint = args?.getString("brand")?.let(app.brands::loaded),
             onBack = nav::back,
             onMessage = { address ->
                 if (lookup?.isActive != true) lookup = scope.launch {
@@ -376,8 +385,8 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     screen(Routes.SEARCH) {
         SearchScreen(
             onBack = nav::back,
-            onOpenConversation = { threadId, title, focus, query ->
-                nav.open(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title))
+            onOpenConversation = { threadId, title, focus, query, brand ->
+                nav.open(Routes.conversation(threadId, focus = focus, searchQuery = query, title = title, brand = brand?.id))
             },
         )
     }
@@ -416,13 +425,14 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     screen(Routes.STARRED) {
         StarredScreen(
             onBack = nav::back,
-            onOpenMessage = { message ->
+            onOpenMessage = { message, brand ->
                 nav.open(
                     Routes.conversation(
                         threadId = message.threadId,
                         addresses = listOf(message.address).filter { it.isNotBlank() },
                         focus = StarredMessages.keyOf(message.messageId, message.isMms),
-                        title = message.title.ifEmpty { null },
+                        title = brand?.name ?: message.title.ifEmpty { null },
+                        brand = brand?.id,
                     ),
                 )
             },

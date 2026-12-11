@@ -36,11 +36,19 @@ internal class ProviderMessagesRepository(
 
     private val resolver: ContentResolver get() = context.contentResolver
 
-    /** Fires when the contacts permission changed, so lists that show names read them again. */
+    /** Fires when the contacts permission or the business names changed, so lists that show names read them again. */
     private val contactsRefresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     override fun onContactsPermissionChanged() {
         contacts.permissionChanged()
+        contactsRefresh.tryEmit(Unit)
+    }
+
+    override fun useBrands(find: (address: String) -> Brand?) {
+        contacts.brands = find
+    }
+
+    override fun onBrandsChanged() {
         contactsRefresh.tryEmit(Unit)
     }
 

@@ -158,11 +158,13 @@ fun SettingsScreen(
                 if (ok) store.update { it.copy(appLock = on) }
             }
         },
+        onRetryBrands = { app.brands.retry() },
         onOpenLink = { url -> openLink(context, url) },
     )
 
     val updates = app.updates
     val updateUi by updates.ui.collectAsStateWithLifecycle()
+    val brandsUi by app.brands.ui.collectAsStateWithLifecycle()
     // Back from Android's "Install unknown apps" screen: an install waiting for it carries on.
     LifecycleResumeEffect(updates) {
         updates.onResume()
@@ -197,6 +199,7 @@ fun SettingsScreen(
                     onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
                 )
             },
+            brands = brandsUi,
             updates = updateUi,
             updateActions = UpdateActions(
                 onCheck = updates::check,
@@ -232,6 +235,8 @@ class SettingsActions(
     val onLanguageChange: (AppLanguage) -> Unit = {},
     /** Null: the switch just stores the choice. */
     val onAppLockChange: ((Boolean) -> Unit)? = null,
+    /** Fetches the business list again after it failed. */
+    val onRetryBrands: () -> Unit = {},
     /** Opens a web page in the browser. */
     val onOpenLink: (String) -> Unit = {},
 )

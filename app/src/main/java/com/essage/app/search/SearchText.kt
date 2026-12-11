@@ -1,5 +1,6 @@
 package com.essage.app.search
 
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.SearchHit
 
@@ -11,6 +12,8 @@ data class SearchGroup(
     val threadId: Long,
     val title: String,
     val hits: List<SearchHit>,
+    /** The listed business the thread is with. */
+    val brand: Brand? = null,
 ) {
     val newestMillis: Long get() = hits.firstOrNull()?.message?.dateMillis ?: 0L
 }

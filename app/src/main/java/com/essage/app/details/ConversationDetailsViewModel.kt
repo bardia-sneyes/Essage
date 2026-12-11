@@ -24,6 +24,7 @@ import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.telephony.Attachment
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessagesRepository
 import com.essage.core.telephony.Recipient
@@ -116,6 +117,10 @@ data class DetailsHeader(
     val name: String?,
     val recipients: List<Recipient>,
     val addresses: List<String>,
+    /** The listed business this conversation is with; never for a group. */
+    val brand: Brand? = recipients.singleOrNull()?.brand,
+    /** The business it would be shown as, had "show the number" not been chosen for it. */
+    val hiddenBrand: Brand? = null,
 ) {
     val isGroup: Boolean get() = addresses.size > 1
 }
@@ -146,9 +151,13 @@ class ConversationDetailsViewModel(
     private val spamLists: SpamLists,
     private val drafts: Drafts?,
     private val onThreadDeleted: (Long) -> Unit,
+    brandHint: Brand? = null,
+    /** The business an address is listed as while its number is shown instead. */
+    private val hiddenBrand: suspend (address: String) -> Brand? = { null },
+    private val setBrandHidden: suspend (address: String, hide: Boolean) -> Unit = { _, _ -> },
 ) : ViewModel() {
 
-    private val header = MutableStateFlow(DetailsHeader(titleHint.orEmpty(), titleHint.orEmpty(), null, emptyList(), emptyList()))
+    private val header = MutableStateFlow(DetailsHeader(titleHint.orEmpty(), titleHint.orEmpty(), null, emptyList(), emptyList(), brandHint))
 
     private val messages: StateFlow<List<Message>?> = repository.messages(threadId)
         .withoutPartialWindow()
@@ -219,6 +228,9 @@ class ConversationDetailsViewModel(
                 name = null,
                 recipients = conversation.recipients,
                 addresses = conversation.recipients.map { it.address },
+                hiddenBrand = conversation.recipients.singleOrNull()
+                    ?.takeIf { it.displayName == null && it.brand == null }
+                    ?.let { hiddenBrand(it.address) },
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -231,6 +243,12 @@ class ConversationDetailsViewModel(
     fun rename(name: String?) = write("Rename", R.string.media_details_rename_failed) {
         prefs.rename(threadId, addresses, name)
         _notice.value = if (name.isNullOrBlank()) AppText.get(R.string.media_details_name_removed) else AppText.get(R.string.media_details_renamed, name.trim())
+    }
+
+    /** Between the business's name and logo and the plain number; the header follows by itself. */
+    fun showBrand(show: Boolean) {
+        val address = addresses.singleOrNull() ?: return
+        write("Show brand", R.string.brands_change_failed) { setBrandHidden(address, !show) }
     }
 
     fun togglePin() {

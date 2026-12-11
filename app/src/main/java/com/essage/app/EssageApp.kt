@@ -7,6 +7,8 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import com.essage.app.brands.Brands
 import com.essage.app.inbox.InboxSnapshot
 import com.essage.app.inbox.InboxSource
 import java.io.File
@@ -55,7 +57,7 @@ import kotlinx.coroutines.withContext
 /** Process-wide singletons, wired by hand. */
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 class EssageApp : Application() {
-    val telephony: Telephony by lazy { Telephony.create(this) }
+    val telephony: Telephony by lazy { Telephony.create(this).also { it.repository.useBrands(brands::find) } }
     val settings: SettingsStore by lazy { SettingsStore(this) }
     val notifier: Notifier by lazy { Notifier(this) { settings.current.notificationPreview } }
     val incomingHandler: IncomingMessageHandler by lazy { IncomingMessageHandler(this) }
@@ -85,7 +87,7 @@ class EssageApp : Application() {
             hideCodes = settings.settings.map { it.otpHideFromInbox },
             drafts = data.drafts,
             scope = appScope,
-            snapshot = InboxSnapshot(File(noBackupFilesDir, "inbox.json")),
+            snapshot = InboxSnapshot(File(noBackupFilesDir, "inbox.json"), brands::find),
             canRead = ::canReadMessages,
             canReadContacts = { granted(Manifest.permission.READ_CONTACTS) },
         ).also { source ->
@@ -107,6 +109,33 @@ class EssageApp : Application() {
     /** Checks GitHub for a newer Essage and installs it (Settings > About). */
     val updates: Updates by lazy { Updates(this, appScope) }
 
+    /** Names and logos for businesses that text from a number (Settings > Messages), off unless turned on. */
+    val brands: Brands by lazy {
+        Brands(
+            context = this,
+            scope = appScope,
+            enabled = { settings.current.businessNames },
+            persian = { resources.configuration.locales[0].language == "fa" },
+            onChange = ::onBrandsChanged,
+        )
+    }
+
+    /** Rows, open threads and the widget read names again; shortcuts carry theirs, so they are rewritten. */
+    private fun onBrandsChanged() {
+        telephony.repository.onBrandsChanged()
+        appScope.launch(Dispatchers.IO) {
+            try {
+                notifier.conversations.refreshNames { threadId ->
+                    val conversation = telephony.repository.conversation(threadId)
+                    conversation?.copy(customTitle = data.conversations.nameOf(threadId))
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w("EssageApp", "Could not rename shortcuts", e)
+            }
+        }
+    }
+
     @Volatile private var inForeground = false
 
     /** For work that must outlive a screen, e.g. a receiver's goAsync() job. */
@@ -118,6 +147,7 @@ class EssageApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppText.install(this)
+        language = resources.configuration.locales[0].language
         createChannelsIfStale()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
@@ -127,6 +157,7 @@ class EssageApp : Application() {
                     sweepSpam()
                     // At most about once a week, and only a plain request for the latest release.
                     updates.maybeCheckInBackground(settings.current.autoUpdateCheck)
+                    brands.maybeCheckInBackground()
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
@@ -137,6 +168,9 @@ class EssageApp : Application() {
         )
         appScope.launch {
             settings.settings.map { it.appLock }.distinctUntilChanged().collectGuarded("App lock setting") { lock.onSettingChanged(it) }
+        }
+        appScope.launch {
+            settings.settings.map { it.businessNames }.distinctUntilChanged().drop(1).collectGuarded("Business names setting") { brands.onEnabledChanged() }
         }
         // The widget masks itself with the app lock or hidden previews: redraw when they change.
         appScope.launch {
@@ -195,6 +229,15 @@ class EssageApp : Application() {
         appScope.launch {
             settings.settings.collectGuarded("Telephony options") { current -> applyTelephonyOptions(current) }
         }
+    }
+
+    private var language: String? = null
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val now = newConfig.locales[0].language
+        if (language != null && language != now) brands.onLanguageChanged()
+        language = now
     }
 
     /**

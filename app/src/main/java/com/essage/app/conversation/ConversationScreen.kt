@@ -137,6 +137,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.ActiveConversation
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import androidx.compose.ui.res.stringResource
 import com.essage.app.PendingShare
 import com.essage.app.essageApp
@@ -162,7 +163,6 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.LoadingBar
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -171,6 +171,7 @@ import com.essage.core.data.ScheduledMessage
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.AttachmentRules
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
@@ -204,6 +205,7 @@ fun ConversationScreen(
     searchQuery: String? = null,
     titleHint: String? = null,
     membersHint: Int = 0,
+    brandHint: Brand? = null,
     /** Start with the messages the spam filters hide showing (opened from the Spam section). */
     showHidden: Boolean = false,
     /** Shown inside a notification bubble (BubbleActivity): no "Bubble" menu item. */
@@ -211,7 +213,7 @@ fun ConversationScreen(
     /** Opens the recipient picker with this text and media in the composer (Forward). */
     onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
     /** Opens the conversation's details (people, shared media, settings); null hides the way in. */
-    onOpenDetails: ((threadId: Long, title: String, members: Int) -> Unit)? = null,
+    onOpenDetails: ((threadId: Long, title: String, members: Int, brand: Brand?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -226,6 +228,7 @@ fun ConversationScreen(
             threadId = threadId,
             fallbackAddresses = addresses,
             titleHint = titleHint,
+            brandHint = brandHint,
             initialShowHidden = showHidden,
             initialDraft = initialDraft,
             initialAttachments = shared,
@@ -484,7 +487,7 @@ fun ConversationScreen(
             } else {
                 {
                     val current = viewModel.header.value
-                    currentOpenDetails?.invoke(threadId, current.title, current.addresses.size.takeIf { it > 0 } ?: currentMembersHint)
+                    currentOpenDetails?.invoke(threadId, current.title, current.addresses.size.takeIf { it > 0 } ?: currentMembersHint, current.brand)
                 }
             },
             onUnblock = viewModel::unblock,
@@ -615,7 +618,7 @@ fun ConversationScreen(
                 // Sending is the other moment the conversation shortcut is refreshed.
                 val sentTo = viewModel.header.value
                 app.appScope.launch {
-                    app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull())
+                    app.notifier.publishConversation(threadId, sentTo.title, sentTo.addresses.singleOrNull(), sentTo.brand)
                 }
             },
             onSchedule = { currentRequestSchedule() },
@@ -676,7 +679,7 @@ fun ConversationScreen(
             onDetails = onOpenDetails?.let { open ->
                 {
                     showMenu = false
-                    open(threadId, header.title, header.addresses.size.takeIf { it > 0 } ?: membersHint)
+                    open(threadId, header.title, header.addresses.size.takeIf { it > 0 } ?: membersHint, header.brand)
                 }
             },
             muted = mutedUntil != null,
@@ -703,7 +706,7 @@ fun ConversationScreen(
             onNotifications = {
                 showMenu = false
                 openSystemSettings(context) {
-                    app.notifier.conversations.notificationSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                    app.notifier.conversations.notificationSettingsIntent(threadId, header.title, header.addresses.singleOrNull(), header.brand)
                 }
             },
             onBubble = if (inBubble) {
@@ -712,7 +715,7 @@ fun ConversationScreen(
                 {
                     showMenu = false
                     openSystemSettings(context) {
-                        app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, header.addresses.singleOrNull())
+                        app.notifier.conversations.bubbleSettingsIntent(threadId, header.title, header.addresses.singleOrNull(), header.brand)
                     }
                 }
             },
@@ -1164,7 +1167,7 @@ internal fun ConversationContent(
                                 if (members > 1) {
                                     GroupMonogram(count = members, size = 40.dp, modifier = shared)
                                 } else {
-                                    Monogram(name = header.title, size = 40.dp, modifier = shared)
+                                    SenderAvatar(name = header.title, brand = header.brand, size = 40.dp, modifier = shared)
                                 }
                             }
                         },

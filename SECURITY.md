@@ -21,7 +21,9 @@ Examples of what counts:
 - one-time codes leaking: to the clipboard after it should be cleared, onto the lock screen when
   hidden, or into notifications;
 - App lock being bypassed;
-- link previews reaching the network for texts they should skip.
+- link previews reaching the network for texts they should skip;
+- Essage using a list of business names that wasn't signed with its key, or treating a listed business as
+  a saved contact.
 
 Problems in Android itself or in your carrier's network are out of scope, but tell us anyway if
 Essage could protect against them.

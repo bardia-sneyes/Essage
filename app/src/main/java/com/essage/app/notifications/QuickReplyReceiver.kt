@@ -80,7 +80,7 @@ class QuickReplyReceiver : BroadcastReceiver() {
                     Log.w(TAG, "Quick reply failed", e)
                     true
                 }
-                app.notifier.showReply(threadId, address, label, text, failed)
+                app.notifier.showReply(threadId, address, label, text, failed, conversation.brand)
             } finally {
                 pending.finish()
             }

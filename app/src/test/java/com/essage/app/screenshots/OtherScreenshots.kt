@@ -140,7 +140,7 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun scheduled() = snap("scheduled") {
         ScheduledContent(
             messages = Fakes.scheduledList,
-            labels = Fakes.scheduledLabels,
+            people = Fakes.scheduledLabels.mapValues { (address, name) -> Fakes.person(name, address) },
             canExact = false,
             now = Fakes.now,
             snackbar = remember { EssageSnackbarHostState() },
@@ -154,7 +154,7 @@ class OtherScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun scheduledEmpty() = snap("scheduled-empty") {
         ScheduledContent(
             messages = emptyList(),
-            labels = emptyMap(),
+            people = emptyMap(),
             canExact = true,
             now = Fakes.now,
             snackbar = remember { EssageSnackbarHostState() },

@@ -97,6 +97,9 @@ three ideas:
 - **Search** across every conversation, including messages the spam filters hid.
 - **Notifications** that are real Android conversations, each with its own shortcut, channel and
   mute. They can open as bubbles, and you can reply or mark as read from the notification.
+- **Business names and logos**, if you turn them on: banks, shops and services show their name and logo
+  instead of a number, from [a list anyone can read](https://github.com/bardia-sneyes/Essage-brands).
+  The number stays in sight, and a listed sender is checked for spam like any other.
 - **Home screen widget** with your latest code.
 
 ### One-time codes
@@ -144,7 +147,9 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
-| Link previews | The only network use. Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
+| Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
+| Business names and logos | Off unless you turn it on. Downloads one list from GitHub, the same for everyone, and looks senders up on the phone, so nobody learns who texts you. Checks for a newer list about once a week. |
+| Updates | Asks GitHub for the newest release and downloads it when you say so. The automatic check can be turned off. |
 | Backups | A file written where you choose. Essage never uploads it. |
 
 Essage turns off Android's app backup for its own data (`allowBackup="false"`), so your spam lists,
@@ -165,7 +170,7 @@ whichever messages app you use.
 | Location | Only when you share where you are. |
 | Alarms and reminders | Only for scheduled messages, so they go out on the minute. |
 | Ignore battery optimizations | Only if you ask for it, so some phones never delay a code. |
-| Internet | Link previews. |
+| Internet | Link previews, updates and, if you turn it on, the list of business names. |
 
 ## Install
 

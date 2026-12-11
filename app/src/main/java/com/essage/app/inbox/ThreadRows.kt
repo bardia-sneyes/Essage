@@ -30,6 +30,7 @@ import com.essage.app.conversation.SelectionCheck
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.conversation.Quotes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -78,7 +79,6 @@ import com.essage.core.designsystem.component.Counter
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeActionsBox
 import com.essage.core.designsystem.component.Tag
@@ -302,7 +302,7 @@ internal fun ConversationRow(
                     if (conversation.isGroup) {
                         GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = flying)
                     } else {
-                        Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = flying)
+                        SenderAvatar(name = conversation.title, brand = conversation.brand, accent = unread, size = 52.dp, modifier = flying)
                     }
                 }
             }

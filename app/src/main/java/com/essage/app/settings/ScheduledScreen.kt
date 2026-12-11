@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.conversation.SchedulePickerDialog
 import com.essage.app.conversation.scheduledStatus
 import com.essage.app.essageApp
@@ -44,9 +45,9 @@ import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.LoadingBar
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.telephony.Recipient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -71,14 +72,14 @@ fun ScheduledScreen(
     }
     val messages by flow.collectAsStateWithLifecycle(initialValue = null)
     // Recipient names, looked up once per distinct address.
-    val labels by produceState(emptyMap<String, String>(), messages) {
+    val people by produceState(emptyMap<String, Recipient>(), messages) {
         val addresses = messages.orEmpty().flatMap { it.addresses }.distinct()
         value = addresses.associateWith { address ->
             try {
-                app.telephony.repository.recipient(address).label
+                app.telephony.repository.recipient(address)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                address
+                Recipient(address, null, null)
             }
         }
     }
@@ -113,7 +114,7 @@ fun ScheduledScreen(
 
     ScheduledContent(
         messages = messages,
-        labels = labels,
+        people = people,
         canExact = canExact,
         now = now,
         snackbar = snackbar,
@@ -200,11 +201,11 @@ fun ScheduledScreen(
     }
 }
 
-/** Scheduled messages, soonest first ([messages] null while loading); [labels] names each address. */
+/** Scheduled messages, soonest first ([messages] null while loading); [people] names each address. */
 @Composable
 internal fun ScheduledContent(
     messages: List<ScheduledMessage>?,
-    labels: Map<String, String>,
+    people: Map<String, Recipient>,
     canExact: Boolean,
     now: Long,
     snackbar: EssageSnackbarHostState,
@@ -260,7 +261,7 @@ internal fun ScheduledContent(
                 val attachment = stringResource(R.string.set_attachment)
                 GroupCard {
                     list.forEachIndexed { index, message ->
-                        val to = message.addresses.joinToString(", ") { labels[it] ?: it }
+                        val to = message.addresses.joinToString(", ") { people[it]?.label ?: it }
                         val problem = message.state == ScheduledState.Failed || message.state == ScheduledState.Missed
                         CardRow(
                             title = to,
@@ -275,7 +276,7 @@ internal fun ScheduledContent(
                                 if (message.addresses.size > 1) {
                                     GroupMonogram(count = message.addresses.size, size = 44.dp)
                                 } else {
-                                    Monogram(name = labels[message.addresses.firstOrNull()] ?: to, size = 44.dp)
+                                    SenderAvatar(name = to, brand = people[message.addresses.firstOrNull()]?.brand, size = 44.dp)
                                 }
                             },
                             trailing = {

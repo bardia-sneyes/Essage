@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
+import com.essage.app.brands.SenderAvatar
 import com.essage.app.conversation.ConversationEntries
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
@@ -78,7 +79,6 @@ import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
 import com.essage.core.designsystem.component.LoadingBar
-import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.SearchField
 import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.rememberBackdrop
@@ -89,6 +89,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.core.designsystem.theme.withPersianFont
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.SearchHit
@@ -100,7 +101,7 @@ import com.essage.core.telephony.SearchHit
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
-    onOpenConversation: (threadId: Long, title: String, focusKey: String?, query: String?) -> Unit,
+    onOpenConversation: (threadId: Long, title: String, focusKey: String?, query: String?, brand: Brand?) -> Unit,
 ) {
     val app = LocalContext.current.essageApp
     val viewModel: SearchViewModel = viewModel { SearchViewModel(app.telephony.repository, app.data.conversations, app.data.spam) }
@@ -109,7 +110,10 @@ fun SearchScreen(
         state = state,
         onBack = onBack,
         onQueryChange = viewModel::setQuery,
-        onOpenConversation = onOpenConversation,
+        onOpenConversation = { threadId, title, focusKey, query ->
+            val brand = state.people.firstOrNull { it.threadId == threadId }?.brand ?: state.groups.firstOrNull { it.threadId == threadId }?.brand
+            onOpenConversation(threadId, title, focusKey, query, brand)
+        },
     )
 }
 
@@ -342,7 +346,7 @@ private fun ThreadMonogram(conversation: Conversation) {
     if (conversation.isGroup) {
         GroupMonogram(count = conversation.recipients.size, size = 40.dp)
     } else {
-        Monogram(name = conversation.title, size = 40.dp)
+        SenderAvatar(name = conversation.title, brand = conversation.brand, size = 40.dp)
     }
 }
 
@@ -356,7 +360,7 @@ private fun GroupHeader(group: SearchGroup) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.m),
     ) {
-        Monogram(name = group.title, size = 32.dp)
+        SenderAvatar(name = group.title, brand = group.brand, size = 32.dp)
         Text(
             text = rememberPersianText(group.title),
             style = EssageTheme.typography.bodyStrong.copy(textDirection = TextDirection.ContentOrLtr),

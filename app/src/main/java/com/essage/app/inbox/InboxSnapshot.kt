@@ -1,6 +1,7 @@
 package com.essage.app.inbox
 
 import com.essage.core.intelligence.MessageCategory
+import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Recipient
 import java.io.File
@@ -13,7 +14,11 @@ import org.json.JSONObject
  * the inbox and the archive. One-time codes are not kept: the code is left out and its digits are
  * masked in the saved text. Blocking: call off the main thread.
  */
-class InboxSnapshot(private val file: File) {
+class InboxSnapshot(
+    private val file: File,
+    /** The business an address is listed as now: looked up again rather than saved, so a name turned off never comes back. */
+    private val brandOf: (address: String) -> Brand? = { null },
+) {
 
     /** The text last read or written, so an unchanged inbox is not written again. */
     @Volatile private var lastText: String? = null
@@ -95,7 +100,9 @@ class InboxSnapshot(private val file: File) {
                 threadId = o.getLong("t"),
                 recipients = (0 until people.length()).map { j ->
                     val p = people.getJSONObject(j)
-                    Recipient(p.getString("a"), p.optStringOrNull("n"), p.optStringOrNull("p"))
+                    val address = p.getString("a")
+                    val name = p.optStringOrNull("n")
+                    Recipient(address, name, p.optStringOrNull("p"), brand = if (name == null) brandOf(address) else null)
                 },
                 snippet = o.getString("s"),
                 dateMillis = o.getLong("d"),

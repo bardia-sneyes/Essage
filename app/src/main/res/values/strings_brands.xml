@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_business_names">Business names and logos</string>
+    <string name="set_business_names_detail">Show banks, shops and services by name and logo instead of a number. Downloads a free list from Essage\'s GitHub.</string>
+    <string name="brands_loading">Downloading the list…</string>
+    <plurals name="brands_known">
+        <item quantity="one">%1$d business recognized</item>
+        <item quantity="other">%1$d businesses recognized</item>
+    </plurals>
+    <!-- %1$s is a relative time, like "2 days ago". -->
+    <string name="brands_checked">Last checked %1$s. Saved contacts keep their own names.</string>
+    <string name="brands_failed">The list isn\'t here yet</string>
+    <string name="brands_check_failed">Couldn\'t check for a newer list</string>
+    <string name="brands_err_offline">Can\'t reach GitHub. Check your internet and try again.</string>
+    <string name="brands_err_storage">Couldn\'t save the list. Free up some space and try again.</string>
+    <string name="brands_err_bad">The downloaded list didn\'t pass Essage\'s checks, so it isn\'t used.</string>
+    <string name="brands_retry">Try again</string>
+    <!-- %1$s is the number or sender name the messages come from. -->
+    <string name="brands_details_hide">Show %1$s instead</string>
+    <string name="brands_details_hide_note">The name and logo come from Essage\'s list. They don\'t prove who sent a message.</string>
+    <!-- %1$s is a business's name. -->
+    <string name="brands_details_show">Show as %1$s</string>
+    <string name="brands_details_show_note">Essage\'s list has a name and logo for this sender.</string>
+    <string name="brands_change_failed">Couldn\'t change how this sender is shown</string>
+</resources>
