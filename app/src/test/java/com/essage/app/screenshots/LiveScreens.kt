@@ -13,13 +13,17 @@ import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationViewState
 import com.essage.app.conversation.ImageViewer
 import com.essage.app.conversation.MessageSelection
+import com.essage.app.conversation.MuteDuration
 import com.essage.app.conversation.SelectionActions
 import com.essage.app.inbox.InboxClassifier
 import com.essage.app.inbox.InboxContent
 import com.essage.app.inbox.InboxFilter
 import com.essage.app.inbox.InboxItem
 import com.essage.app.inbox.InboxUiState
-import com.essage.app.inbox.ThreadActionsDialog
+import com.essage.app.inbox.ThreadActions
+import com.essage.app.inbox.ThreadMenuSheet
+import com.essage.app.inbox.ThreadMenuTarget
+import com.essage.app.inbox.ThreadSelection
 import com.essage.app.settings.BlockedContent
 import com.essage.app.ui.ShowUndoNotices
 import com.essage.app.ui.UndoNotice
@@ -35,7 +39,12 @@ import kotlinx.coroutines.launch
 internal class LiveInbox(threads: List<InboxItem>, private val archived: List<InboxItem> = emptyList()) {
     private var all by mutableStateOf(threads)
     private var filter by mutableStateOf(InboxFilter.All)
-    private var menuFor by mutableStateOf<InboxItem?>(null)
+    private var menu by mutableStateOf<ThreadMenuTarget?>(null)
+    var selection by mutableStateOf(ThreadSelection.None)
+
+    /** What was done, in words: "archive 4,5". */
+    val done = ArrayList<String>()
+    private var blocked by mutableStateOf(emptySet<Long>())
 
     val unread: Int get() = all.count { it.conversation.unreadCount > 0 && !it.isSpam }
 
@@ -70,28 +79,76 @@ internal class LiveInbox(threads: List<InboxItem>, private val archived: List<In
             onOpenSearch = onOpenSearch,
             onOpenArchived = {},
             onSelectFilter = { filter = it },
-            onLongPress = { menuFor = it },
+            onLongPress = { menu = ThreadMenuTarget(listOf(it), bulk = false) },
             onArchive = {},
             onDelete = {},
             onMarkAllRead = { all = all.map { it.copy(conversation = it.conversation.copy(unreadCount = 0)) } },
+            selection = selection,
+            onSelectionChange = { selection = it },
+            held = menu?.heldThread,
+            onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
         )
-        menuFor?.let { item ->
-            ThreadActionsDialog(
-                item = item,
-                archived = false,
-                onDismiss = { menuFor = null },
-                onTogglePin = {},
-                onToggleRead = {},
-                onToggleArchive = {},
-                onDelete = {},
-                onSpam = {
-                    menuFor = null
-                    change(item.threadId) { it.copy(category = MessageCategory.Spam) }
-                    scope.launch {
-                        if (snackbar.show("${item.conversation.title} moved to Spam", "Undo", 5_000)) change(item.threadId) { item }
-                    }
-                },
-            )
+        ThreadMenuSheet(
+            target = menu,
+            archived = false,
+            actions = remember { Actions { message, undo -> scope.launch { if (snackbar.show(message, "Undo", 5_000)) undo() } } },
+            onDismiss = { menu = null },
+            onSelect = { selection = ThreadSelection.startWith(it.threadId) },
+            onActed = { selection = ThreadSelection.None },
+        )
+    }
+
+    private inner class Actions(private val say: (String, () -> Unit) -> Unit) : ThreadActions {
+        private fun did(what: String, items: List<InboxItem>) {
+            done += "$what ${items.joinToString(",") { it.threadId.toString() }}"
+        }
+
+        private fun each(items: List<InboxItem>, to: (InboxItem) -> InboxItem) = items.forEach { change(it.threadId, to) }
+
+        override fun pin(item: InboxItem, pinned: Boolean) {
+            did("pin $pinned", listOf(item))
+            change(item.threadId) { it.copy(isPinned = pinned) }
+        }
+
+        override fun markRead(items: List<InboxItem>, read: Boolean) {
+            did("read $read", items)
+            each(items) { it.copy(conversation = it.conversation.copy(unreadCount = if (read) 0 else 1)) }
+        }
+
+        override fun mute(items: List<InboxItem>, duration: MuteDuration) {
+            did("mute $duration", items)
+            each(items) { it.copy(isMuted = true) }
+        }
+
+        override fun unmute(items: List<InboxItem>) = did("unmute", items)
+        override fun copyCode(item: InboxItem) = did("copy ${item.code}", listOf(item))
+        override fun archive(items: List<InboxItem>) = remove("archive", items)
+        override fun unarchive(items: List<InboxItem>) = did("unarchive", items)
+
+        override fun judgeSpam(items: List<InboxItem>, isSpam: Boolean) {
+            did("spam $isSpam", items)
+            each(items) { it.copy(category = MessageCategory.Spam) }
+            say("${items.first().conversation.title} moved to Spam") { items.forEach { old -> change(old.threadId) { old } } }
+        }
+
+        override fun block(items: List<InboxItem>, delete: Boolean) {
+            did("block $delete", items)
+            blocked = blocked + items.map { it.threadId }
+        }
+
+        override fun unblock(item: InboxItem) {
+            did("unblock", listOf(item))
+            blocked = blocked - item.threadId
+        }
+
+        override fun delete(items: List<InboxItem>) = remove("delete", items)
+        override suspend fun isBlocked(item: InboxItem) = item.threadId in blocked
+
+        private fun remove(what: String, items: List<InboxItem>) {
+            did(what, items)
+            val before = all
+            all = all - items.toSet()
+            say("$what ${items.size}") { all = before }
         }
     }
 

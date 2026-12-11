@@ -1,13 +1,24 @@
 package com.essage.app.inbox
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -15,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.core.designsystem.component.EmptyState
+import com.essage.core.designsystem.component.EssageFab
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.designsystem.component.GlyphType
@@ -23,6 +35,7 @@ import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.telephony.Conversation
 
 /**
@@ -38,49 +51,29 @@ fun ArchivedScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
-    var menuFor by remember { mutableStateOf<InboxItem?>(null) }
-    var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
+    var menu by remember { mutableStateOf<ThreadMenuTarget?>(null) }
+    var selection by rememberSaveable(stateSaver = ThreadSelection.Saver) { mutableStateOf(ThreadSelection.None) }
     ArchivedContent(
         state = state,
         snackbar = snackbar,
         onBack = onBack,
         onOpenConversation = onOpenConversation,
-        onLongPress = { menuFor = it },
-        onUnarchive = actions.unarchive,
-        onDelete = actions.delete,
+        onLongPress = { menu = ThreadMenuTarget(listOf(it), bulk = false) },
+        onUnarchive = { actions.unarchive(listOf(it)) },
+        onDelete = { actions.delete(listOf(it)) },
+        selection = selection,
+        onSelectionChange = { selection = it },
+        held = menu?.heldThread,
+        onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
     )
-
-    menuFor?.let { item ->
-        ThreadActionsDialog(
-            item = item,
-            archived = true,
-            onDismiss = { menuFor = null },
-            onTogglePin = {},
-            onToggleRead = {
-                menuFor = null
-                viewModel.toggleRead(item)
-            },
-            onToggleArchive = {
-                menuFor = null
-                actions.unarchive(item)
-            },
-            onDelete = {
-                menuFor = null
-                pendingDelete = item
-            },
-        )
-    }
-
-    pendingDelete?.let { item ->
-        DeleteThreadDialog(
-            item = item,
-            onConfirm = {
-                pendingDelete = null
-                actions.delete(item)
-            },
-            onDismiss = { pendingDelete = null },
-        )
-    }
+    ThreadMenuSheet(
+        target = menu,
+        archived = true,
+        actions = actions,
+        onDismiss = { menu = null },
+        onSelect = { selection = ThreadSelection.startWith(it.threadId) },
+        onActed = { selection = ThreadSelection.None },
+    )
 }
 
 /** The archive as drawn from [state]; menus and undo live in [ArchivedScreen]. */
@@ -93,8 +86,19 @@ internal fun ArchivedContent(
     onLongPress: (InboxItem) -> Unit,
     onUnarchive: (InboxItem) -> Unit,
     onDelete: (InboxItem) -> Unit,
+    selection: ThreadSelection = ThreadSelection.None,
+    onSelectionChange: (ThreadSelection) -> Unit = {},
+    /** The thread whose menu is open. */
+    held: Long? = null,
+    onBulkActions: (List<InboxItem>) -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
+    val selecting = selection.active
+    val listState = rememberLazyListState()
+    val order = remember(state.archived) { state.archived.map { it.threadId } }
+    val rowSelection = rememberRowSelection(selection, order, held, onSelectionChange)
+    if (selecting && !state.loading) LaunchedEffect(order) { onSelectionChange(selection.retain(order)) }
+    BackHandler(enabled = selecting) { onSelectionChange(ThreadSelection.None) }
     val count = state.archived.size
     // Threads present on the first load glide in one after another, after the title.
     val introKeys = remember(state.loading) {
@@ -112,7 +116,46 @@ internal fun ArchivedContent(
             else -> pluralStringResource(R.plurals.inbox_conversations, count, count)
         },
         onBack = onBack,
-        overlay = { EssageSnackbarHost(state = snackbar) },
+        listState = listState,
+        listModifier = Modifier.dragToSelect(listState, selection, order, onSelectionChange),
+        replacementBar = if (selecting) {
+            { backdrop, collapse ->
+                ThreadSelectionBar(
+                    count = selection.count,
+                    allSelected = order.isNotEmpty() && selection.ids.containsAll(order),
+                    collapse = collapse,
+                    backdrop = backdrop,
+                    onClose = { onSelectionChange(ThreadSelection.None) },
+                    onToggleAll = { onSelectionChange(selection.toggleAll(order)) },
+                )
+            }
+        } else {
+            null
+        },
+        overlay = {
+            Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
+                EssageSnackbarHost(state = snackbar)
+                // The archive has no button of its own to turn into this one: it pops up.
+                AnimatedVisibility(
+                    visible = selecting,
+                    enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleIn(EssageMotion.expressive<Float>().orSnap(reduced), initialScale = 0.5f),
+                    exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.5f),
+                ) {
+                    EssageFab(
+                        text = stringResource(R.string.inbox_bulk_actions),
+                        glyph = GlyphType.Checklist,
+                        expanded = true,
+                        // Selecting ends with none selected: it leaves as it was.
+                        enabled = !selecting || selection.count > 0,
+                        nudge = selection.count,
+                        onClick = { if (selecting) onBulkActions(state.archived.filter { it.threadId in selection }) },
+                        modifier = Modifier.padding(top = EssageTheme.spacing.m),
+                    )
+                }
+            }
+        },
     ) {
         when {
             state.loading -> item(key = "loading") { SkeletonRows() }
@@ -135,7 +178,7 @@ internal fun ArchivedContent(
                     startAction = { item ->
                         SwipeAction(
                             label = unarchiveLabel,
-                            glyph = GlyphType.Archive,
+                            glyph = GlyphType.Unarchive,
                             tone = SwipeTone.Accent,
                             dismisses = true,
                             onSwipe = { onUnarchive(item) },
@@ -153,6 +196,7 @@ internal fun ArchivedContent(
                     entranceIndex = { item, _ ->
                         introKeys[item.threadId]?.takeIf { played.add(item.threadId) }?.plus(1)
                     },
+                    selection = rowSelection,
                 )
             }
         }

@@ -76,6 +76,9 @@ data class InboxItem(
     val isSpam: Boolean get() = category == MessageCategory.Spam
     val addresses: List<String> get() = conversation.recipients.map { it.address }
 
+    /** The other side of a one-to-one thread, who can be blocked or reported; null for a group. */
+    val sender: String? get() = if (conversation.isGroup) null else addresses.singleOrNull()?.takeIf { it.isNotBlank() }
+
     /** The row as the Spam section shows it: the real latest message and its time, nothing held back. */
     fun revealed(): InboxItem = if (hiddenText == null) {
         this

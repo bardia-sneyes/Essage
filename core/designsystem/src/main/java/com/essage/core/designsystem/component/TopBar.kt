@@ -91,6 +91,8 @@ fun GlassTopBar(
     collapse: () -> Float,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
+    /** How frosted the bar is, when that is not up to [collapse]: a title that always shows, say. */
+    frost: () -> Float = collapse,
     titleAlpha: () -> Float = { 1f },
     onTitleClick: (() -> Unit)? = null,
     navigation: (@Composable () -> Unit)? = null,
@@ -111,7 +113,7 @@ fun GlassTopBar(
         GlassSurface(
             modifier = Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = collapse().coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = frost().coerceIn(0f, 1f) }
                 .drawBehind {
                     drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
                 },

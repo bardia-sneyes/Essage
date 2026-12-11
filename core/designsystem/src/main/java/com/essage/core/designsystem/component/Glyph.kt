@@ -44,6 +44,7 @@ enum class GlyphType {
     Plus, Back, Send, Settings, Close, Check, Image, Share,
     Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
     More, Clock, Mute, Block, Compose, Sparkle, ChevronDown,
+    Unmute, Unpin, Unarchive, Select, SelectAll, Checklist, Flag,
 }
 
 @Composable
@@ -178,6 +179,44 @@ private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
         }
         GlyphType.ChevronDown -> path {
             m(6f, 9.5f); l(12f, 15.5f); l(18f, 9.5f)
+        }
+        GlyphType.Unmute -> {
+            path { m(4f, 9.5f); l(7f, 9.5f); l(11.5f, 5.5f); l(11.5f, 18.5f); l(7f, 14.5f); l(4f, 14.5f); close() }
+            path { m(15f, 9f); q(17f, 12f, 15f, 15f) }
+            path { m(18f, 6.5f); q(22f, 12f, 18f, 17.5f) }
+        }
+        GlyphType.Unpin -> {
+            // The pin, open where the slash crosses it.
+            path { m(10f, 3.5f); l(15f, 3.5f); l(14.5f, 9.5f) }
+            path { m(9.3f, 10.2f); l(6f, 14f); l(13f, 14f) }
+            line(12f, 14f, 12f, 20.5f)
+            line(4.5f, 4.5f, 19.5f, 19.5f)
+        }
+        GlyphType.Unarchive -> {
+            box(3f, 4f, 18f, 5f, 1.8f)
+            path { m(5f, 9f); l(5f, 18f); q(5f, 20f, 7f, 20f); l(17f, 20f); q(19f, 20f, 19f, 18f); l(19f, 9f) }
+            line(12f, 17f, 12f, 12.2f)
+            path { m(9.6f, 14.4f); l(12f, 12f); l(14.4f, 14.4f) }
+        }
+        GlyphType.Select -> {
+            ring(12f, 12f, 8.5f)
+            path { m(8.2f, 12.3f); l(11f, 15f); l(16f, 9.5f) }
+        }
+        GlyphType.SelectAll -> {
+            // A checked card with another behind it.
+            box(3.5f, 7.5f, 13f, 13f, 3.5f)
+            path { m(7f, 14.2f); l(9.3f, 16.4f); l(13.2f, 12f) }
+            path { m(8f, 3.5f); l(17f, 3.5f); q(20.5f, 3.5f, 20.5f, 7f); l(20.5f, 16f) }
+        }
+        GlyphType.Flag -> {
+            line(5.5f, 4f, 5.5f, 20.5f)
+            path { m(5.5f, 5f); q(9f, 3f, 12f, 5f); q(15f, 7f, 18.5f, 5f); l(18.5f, 13f); q(15f, 15f, 12f, 13f); q(9f, 11f, 5.5f, 13f) }
+        }
+        GlyphType.Checklist -> {
+            path { m(3.5f, 7f); l(5.3f, 8.8f); l(8.7f, 5f) }
+            path { m(3.5f, 16.5f); l(5.3f, 18.3f); l(8.7f, 14.5f) }
+            line(12.5f, 7f, 20.5f, 7f)
+            line(12.5f, 16.5f, 20.5f, 16.5f)
         }
     }
 }

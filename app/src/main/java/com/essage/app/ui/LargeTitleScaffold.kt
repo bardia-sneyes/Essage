@@ -1,5 +1,11 @@
 package com.essage.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
@@ -32,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.component.AuroraBackground
+import com.essage.core.designsystem.component.Backdrop
 import com.essage.core.designsystem.component.GlassTopBar
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
@@ -42,7 +50,9 @@ import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.entrance
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +92,10 @@ fun LargeTitleScaffold(
     imeAware: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
+    /** On the list itself, e.g. a gesture over its rows. */
+    listModifier: Modifier = Modifier,
+    /** Takes the bar's place while set (a selection's bar, say); the two trade places with motion. */
+    replacementBar: (@Composable (backdrop: Backdrop, collapse: () -> Float) -> Unit)? = null,
     content: LazyListScope.(Stagger) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -123,7 +137,7 @@ fun LargeTitleScaffold(
             )
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(listModifier),
                 contentPadding = PaddingValues(
                     top = topInset,
                     bottom = bottomInset + FloatingClearance,
@@ -141,14 +155,16 @@ fun LargeTitleScaffold(
                 content(stagger)
             }
         }
-        GlassTopBar(
-            title = title,
-            collapse = { collapse },
-            backdrop = backdrop,
-            onTitleClick = { scope.launch { listState.glideToStart(reduced) } },
-            navigation = onBack?.let { back -> { GlyphButton(type = GlyphType.Back, label = stringResource(R.string.inbox_back), onClick = back) } },
-            actions = actions,
-        )
+        BarSwap(replacement = replacementBar?.let { bar -> { bar(backdrop) { collapse } } }) {
+            GlassTopBar(
+                title = title,
+                collapse = { collapse },
+                backdrop = backdrop,
+                onTitleClick = { scope.launch { listState.glideToStart(reduced) } },
+                navigation = onBack?.let { back -> { GlyphButton(type = GlyphType.Back, label = stringResource(R.string.inbox_back), onClick = back) } },
+                actions = actions,
+            )
+        }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -157,6 +173,34 @@ fun LargeTitleScaffold(
                 .padding(spacing.gutter),
             content = overlay,
         )
+    }
+}
+
+/**
+ * A screen's [bar] and the one that takes its place while [replacement] is set: the replacement drops
+ * in from above as the bar fades, and lifts away again. It is drawn as it last was while it leaves.
+ */
+@Composable
+fun BarSwap(replacement: (@Composable () -> Unit)?, modifier: Modifier = Modifier, bar: @Composable () -> Unit) {
+    val reduced = EssageTheme.reducedMotion
+    val last = remember { arrayOfNulls<@Composable () -> Unit>(1) }
+    if (replacement != null) last[0] = replacement
+    AnimatedContent(
+        targetState = replacement != null,
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = {
+            val entering = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced))
+            val leaving = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced))
+            if (targetState) {
+                (entering + slideInVertically(EssageMotion.standard<IntOffset>().orSnap(reduced)) { -it / 3 }) togetherWith leaving using null
+            } else {
+                entering togetherWith (leaving + slideOutVertically(EssageMotion.snappy<IntOffset>().orSnap(reduced)) { -it / 3 }) using null
+            }
+        },
+        label = "barSwap",
+        modifier = modifier,
+    ) { replaced ->
+        if (replaced) (replacement ?: last[0])?.invoke() else bar()
     }
 }
 

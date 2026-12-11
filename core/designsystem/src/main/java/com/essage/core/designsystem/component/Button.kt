@@ -1,6 +1,15 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -17,11 +26,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -148,6 +159,10 @@ internal val TopSheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0
  * The floating primary action: a brand-gradient pill with a glow. While [expanded] it shows its
  * [text]; collapsed (say, while a list scrolls) it morphs into a round icon-only button, the
  * label folding away on a spring.
+ *
+ * It can turn into another action in place: a changed [glyph] spins in as the old one spins out, and
+ * a changed [text] rolls over while the pill stretches to fit it. Each change of [nudge] (a count
+ * this button acts on, say) gives it a small bounce. Not [enabled], it dims and takes no taps.
  */
 @Composable
 fun EssageFab(
@@ -156,6 +171,8 @@ fun EssageFab(
     expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    nudge: Int = 0,
 ) {
     val colors = EssageTheme.colors
     val shape = EssageTheme.shapes.pill
@@ -164,22 +181,38 @@ fun EssageFab(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
+        targetValue = if (pressed && enabled) 1f else 0f,
         animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
         label = "fabPress",
     )
+    val strength by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.45f,
+        animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
+        label = "fabEnabled",
+    )
+    val bounce = remember { Animatable(0f) }
+    val nudged = remember { intArrayOf(nudge) }
+    LaunchedEffect(nudge) {
+        if (nudged[0] == nudge) return@LaunchedEffect
+        nudged[0] = nudge
+        // Thrown from where it is, so quick changes add up instead of starting over.
+        if (!reduced) bounce.animateTo(0f, EssageMotion.bouncy(), initialVelocity = NUDGE_VELOCITY)
+    }
     Row(
         modifier = modifier
             .graphicsLayer {
-                val s = 1f - (1f - 0.94f) * press
+                val s = (1f - (1f - 0.94f) * press) * (1f + bounce.value)
                 scaleX = s
                 scaleY = s
+                alpha = strength
+                // No offscreen buffer: it would cut the glow off at the button's bounds while dimmed.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .glow(shape, 22.dp, brush = colors.brand, offsetY = 10.dp, alpha = 0.32f)
             .background(colors.brand, shape)
             .gradientBorder(1.dp, TopSheen, shape)
             .clip(shape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) {
                 haptics.press()
                 onClick()
             }
@@ -191,19 +224,51 @@ fun EssageFab(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Glyph(glyph, color = colors.onAccent, size = 24.dp)
+        AnimatedContent(
+            targetState = glyph,
+            transitionSpec = {
+                (fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) + scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.4f)) togetherWith
+                    (fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) + scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.4f)) using null
+            },
+            contentAlignment = Alignment.Center,
+            label = "fabGlyph",
+        ) { shown ->
+            val turn by transition.animateFloat(
+                transitionSpec = { EssageMotion.expressive<Float>().orSnap(reduced) },
+                label = "fabGlyphTurn",
+            ) { state ->
+                when (state) {
+                    EnterExitState.PreEnter -> -90f
+                    EnterExitState.Visible -> 0f
+                    EnterExitState.PostExit -> 90f
+                }
+            }
+            Glyph(shown, color = colors.onAccent, size = 24.dp, modifier = Modifier.graphicsLayer { rotationZ = turn })
+        }
         if (expanded) {
-            Text(
-                text = text,
-                style = EssageTheme.typography.label.copy(
-                    fontSize = 15.sp,
-                    fontFamily = EssageTheme.typography.fonts.semiBold,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.onAccent,
-                maxLines = 1,
+            AnimatedContent(
+                targetState = text,
+                // The pill animates to the new width itself ([animateContentSize]): no second size spring here.
+                transitionSpec = { roll(up = true, reduced = reduced) using null },
+                contentAlignment = Alignment.CenterStart,
+                label = "fabText",
                 modifier = Modifier.padding(start = 10.dp, end = 6.dp),
-            )
+            ) { label ->
+                Text(
+                    text = label,
+                    style = EssageTheme.typography.label.copy(
+                        fontSize = 15.sp,
+                        fontFamily = EssageTheme.typography.fonts.semiBold,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.onAccent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
+
+/** How hard a nudge throws the button, in scale per second: it peaks about 5% larger. */
+private const val NUDGE_VELOCITY = 2.4f

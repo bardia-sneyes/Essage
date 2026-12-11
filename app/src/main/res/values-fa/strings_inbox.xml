@@ -53,8 +53,6 @@
         <item quantity="one">%d گفت‌وگو</item>
         <item quantity="other">%d گفت‌وگو</item>
     </plurals>
-    <string name="inbox_delete_thread_title">گفت‌وگو حذف شود؟</string>
-    <string name="inbox_delete_thread_message">همهٔ پیام‌های گفت‌وگو با %1$s از این گوشی پاک می‌شود.</string>
     <string name="inbox_open">باز کردن</string>
     <string name="inbox_more_actions">کارهای بیشتر</string>
     <string name="inbox_muted">بی‌صدا</string>
@@ -105,4 +103,42 @@
     <string name="inbox_otp_window_title">کد Essage</string>
     <string name="inbox_back">بازگشت</string>
     <string name="inbox_cancel">لغو</string>
+    <!-- The menu a held conversation opens, and selecting several -->
+    <string name="inbox_select">انتخاب</string>
+    <string name="inbox_deselect">لغو انتخاب</string>
+    <string name="inbox_select_all">انتخاب همه</string>
+    <string name="inbox_deselect_all">لغو انتخاب همه</string>
+    <string name="inbox_selection_done">پایان انتخاب</string>
+    <string name="inbox_bulk_actions">کارهای گروهی</string>
+    <plurals name="inbox_selected">
+        <item quantity="one">%d مورد انتخاب شد</item>
+        <item quantity="other">%d مورد انتخاب شد</item>
+    </plurals>
+    <string name="inbox_mute">بی‌صدا کردن</string>
+    <string name="inbox_unmute">لغو بی‌صدا</string>
+    <string name="inbox_block">مسدود کردن</string>
+    <string name="inbox_unblock">رفع مسدودی</string>
+    <string name="inbox_block_delete">مسدود کردن و حذف</string>
+    <string name="inbox_copy_code">کپی کد %1$s</string>
+    <plurals name="inbox_block_many_title">
+        <item quantity="one">%d فرستنده مسدود شود؟</item>
+        <item quantity="other">%d فرستنده مسدود شوند؟</item>
+    </plurals>
+    <string name="inbox_block_many_message">پیام‌های جدید آن‌ها بدون اعلان کنار گذاشته می‌شوند. تماس‌های شماره‌های تلفن هم مسدود می‌شوند.</string>
+    <plurals name="inbox_delete_many_ask">
+        <item quantity="one">%d گفت‌وگو حذف شود؟</item>
+        <item quantity="other">%d گفت‌وگو حذف شوند؟</item>
+    </plurals>
+    <plurals name="inbox_senders">
+        <item quantity="one">%d فرستنده</item>
+        <item quantity="other">%d فرستنده</item>
+    </plurals>
+    <string name="inbox_snack_pinned">%1$s سنجاق شد</string>
+    <string name="inbox_snack_unpinned">سنجاق %1$s برداشته شد</string>
+    <string name="inbox_snack_muted">%1$s بی‌صدا شد</string>
+    <string name="inbox_snack_unmuted">%1$s از حالت بی‌صدا خارج شد</string>
+    <string name="inbox_snack_blocked">%1$s مسدود شد</string>
+    <string name="inbox_snack_unblocked">%1$s از مسدودی خارج شد</string>
+    <string name="inbox_snack_blocked_deleted">%1$s مسدود و حذف شد</string>
+    <string name="inbox_snack_block_failed">%1$s مسدود نشد</string>
 </resources>

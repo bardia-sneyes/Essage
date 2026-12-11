@@ -15,6 +15,20 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.core.designsystem.theme.withPersianFont
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.selected
+import com.essage.app.conversation.SelectionCheck
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import com.essage.app.R
 import com.essage.app.conversation.Quotes
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -55,15 +69,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.essage.app.ui.EssageDialog
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedElement
 import com.essage.app.ui.SharedKeys
 import com.essage.app.util.TimeFormat
 import com.essage.core.intelligence.ReactionParser
 import com.essage.core.designsystem.component.Counter
-import com.essage.core.designsystem.component.EssageButton
-import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.GroupMonogram
@@ -82,6 +93,8 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  *
  * [grouped] sets the rows on one rounded card (the pinned block). [entranceIndex] gives a row
  * its place in the first-load stagger, or null for no entrance (see [rememberEntrance]).
+ *
+ * While [selection] is active a tap (or a hold) picks the row instead, and it doesn't swipe.
  */
 internal fun LazyListScope.threadRows(
     items: List<InboxItem>,
@@ -97,7 +110,9 @@ internal fun LazyListScope.threadRows(
     shared: (InboxItem) -> Boolean = { true },
     /** Marks spam threads "Likely spam"; off in the Spam section, where every row is. */
     spamTag: Boolean = true,
+    selection: RowSelection? = null,
 ) {
+    val selecting = selection?.selection?.active == true
     itemsIndexed(
         items = items,
         key = { _, item -> item.threadId },
@@ -138,18 +153,22 @@ internal fun LazyListScope.threadRows(
                 ),
         ) {
             SwipeActionsBox(
-                startAction = startAction(item),
-                endAction = endAction(item),
+                startAction = if (selecting) null else startAction(item),
+                endAction = if (selecting) null else endAction(item),
                 contentBackground = if (shape != null) colors.surfaceRaised else colors.background,
             ) {
                 ConversationRow(
                     item = item,
                     now = now,
-                    onClick = { onOpen(item) },
-                    onLongClick = { onLongPress(item) },
+                    onClick = { if (selecting) selection.onToggle(item) else onOpen(item) },
+                    onLongClick = { if (selecting) selection.onToggle(item) else onLongPress(item) },
                     inset = shape != null,
                     shared = shared(item),
                     spamTag = spamTag,
+                    selecting = selecting,
+                    selected = selecting && item.threadId in selection.selection,
+                    held = selection?.held == item.threadId,
+                    checkDelay = selection?.distance(item.threadId) ?: 0,
                 )
             }
         }
@@ -208,7 +227,15 @@ internal fun ConversationRow(
     /** The avatar and name fly into the conversation when it opens. */
     shared: Boolean = true,
     spamTag: Boolean = true,
+    /** Threads are being picked: the row carries a check, filled when [selected]. */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    /** Its menu is open: the row stays lit and stands out a little. */
+    held: Boolean = false,
+    /** Steps the check waits before coming in (see [RowSelection.distance]). */
+    checkDelay: Int = 0,
 ) {
+    val reduced = EssageTheme.reducedMotion
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
@@ -220,28 +247,64 @@ internal fun ConversationRow(
     val pinnedLabel = stringResource(R.string.inbox_pinned)
     val draftPrefix = stringResource(R.string.inbox_draft_label)
     val attachmentLabel = stringResource(R.string.inbox_attachment)
+    val pickLabel = stringResource(if (selected) R.string.inbox_deselect else R.string.inbox_select)
+    val lit by animateFloatAsState(if (selected || held) 1f else 0f, EssageMotion.standard<Float>().orSnap(reduced), label = "rowLit")
+    val lift by animateFloatAsState(if (held) 1f else 0f, EssageMotion.expressive<Float>().orSnap(reduced), label = "rowLift")
+    val picked by animateFloatAsState(if (selected) 1f else 0f, EssageMotion.bouncy<Float>().orSnap(reduced), label = "rowPicked")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val s = 1f + 0.02f * lift
+                scaleX = s
+                scaleY = s
+            }
+            .drawBehind {
+                if (lit <= 0f) return@drawBehind
+                // Clear of the screen's edge, and of the neighbours' highlights.
+                val side = 8.dp.toPx()
+                val gap = 1.dp.toPx()
+                drawRoundRect(
+                    color = colors.content,
+                    topLeft = Offset(side, gap),
+                    size = Size(size.width - side * 2, size.height - gap * 2),
+                    cornerRadius = CornerRadius(18.dp.toPx()),
+                    alpha = 0.07f * lit.coerceIn(0f, 1f),
+                )
+            }
             .combinedClickable(
-                onClickLabel = stringResource(R.string.inbox_open),
-                onLongClickLabel = stringResource(R.string.inbox_more_actions),
+                onClickLabel = if (selecting) pickLabel else stringResource(R.string.inbox_open),
+                onLongClickLabel = if (selecting) null else stringResource(R.string.inbox_more_actions),
                 onClick = onClick,
                 onLongClick = {
                     haptics.longPress()
                     onLongClick()
                 },
             )
+            .semantics { if (selecting) this.selected = selected }
             .padding(horizontal = if (inset) spacing.cardPadding else spacing.textInset, vertical = spacing.rowV),
         horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SharedElement(SharedKeys.monogram(conversation.threadId), enabled = shared) { flying ->
-            if (conversation.isGroup) {
-                GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = flying)
-            } else {
-                Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = flying)
+        // One slot, so the gap the check brings along grows in with it.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RowCheck(selecting, selected, checkDelay)
+            Box(
+                // Picked, the avatar gives way a little to the check.
+                Modifier.graphicsLayer {
+                    val s = 1f - 0.08f * picked
+                    scaleX = s
+                    scaleY = s
+                },
+            ) {
+                SharedElement(SharedKeys.monogram(conversation.threadId), enabled = shared) { flying ->
+                    if (conversation.isGroup) {
+                        GroupMonogram(count = conversation.recipients.size, accent = unread, size = 52.dp, modifier = flying)
+                    } else {
+                        Monogram(name = conversation.title, accent = unread, size = 52.dp, modifier = flying)
+                    }
+                }
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -301,8 +364,7 @@ internal fun ConversationRow(
                         }
                     } else {
                         remember(conversation.snippet, attachmentLabel, type.fonts.persian) {
-                            val snippet = Quotes.parse(conversation.snippet)?.reply ?: conversation.snippet
-                            AnnotatedString(ReactionParser.preview(snippet) ?: snippet.ifBlank { attachmentLabel }).withPersianFont(type.fonts.persian)
+                            AnnotatedString(threadPreview(conversation.snippet).ifBlank { attachmentLabel }).withPersianFont(type.fonts.persian)
                         }
                     },
                     style = type.bodySmall,
@@ -324,6 +386,45 @@ internal fun ConversationRow(
     }
 }
 
+/**
+ * The check in front of a row while threads are picked. It pushes the row aside as it springs in,
+ * [delaySteps] after the first, so the checks spread down and up the list from where selecting
+ * began; they all leave together. A row scrolled into view later has its check already.
+ */
+@Composable
+private fun RowCheck(selecting: Boolean, selected: Boolean, delaySteps: Int) {
+    val reduced = EssageTheme.reducedMotion
+    val shown = remember { Animatable(if (selecting) 1f else 0f) }
+    LaunchedEffect(selecting) {
+        if (selecting && shown.value < 1f && !reduced) delay(CHECK_STEP_MILLIS * delaySteps.coerceAtMost(CHECK_STEPS))
+        val spec = if (selecting) EssageMotion.expressive<Float>() else EssageMotion.standard<Float>()
+        shown.animateTo(if (selecting) 1f else 0f, spec.orSnap(reduced))
+    }
+    val present by remember { derivedStateOf { shown.value > 0f } }
+    if (!selecting && !present) return
+    SelectionCheck(
+        selected = selected,
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val check = measurable.measure(constraints)
+                val width = (check.width * shown.value.coerceAtLeast(0f)).roundToInt()
+                layout(width, check.height) { check.placeRelative(width - check.width, 0) }
+            }
+            .graphicsLayer {
+                val p = shown.value
+                alpha = p.coerceIn(0f, 1f)
+                val s = 0.4f + 0.6f * p
+                scaleX = s
+                scaleY = s
+            }
+            .padding(end = EssageTheme.spacing.m),
+    )
+}
+
+/** Between one row's check and the next one's, and how many rows take part in the wave. */
+private const val CHECK_STEP_MILLIS = 26L
+private const val CHECK_STEPS = 12
+
 /** The row's unread count: read, it shrinks away and the preview eases into its room. */
 @Composable
 private fun RowScope.UnreadBadge(count: Int) {
@@ -342,6 +443,12 @@ private fun RowScope.UnreadBadge(count: Int) {
     ) {
         Counter(shown.intValue, Modifier.padding(start = EssageTheme.spacing.s))
     }
+}
+
+/** A thread's latest message in one line: a reply without its quote, a reaction in words. */
+internal fun threadPreview(snippet: String): String {
+    val text = Quotes.parse(snippet)?.reply ?: snippet
+    return ReactionParser.preview(text) ?: text
 }
 
 /** "Draft: <text>" with the label ([prefix]) emphasized; line breaks fold into spaces for the one-line preview. */
@@ -379,32 +486,5 @@ private fun CodePill(code: String) {
             ),
             color = colors.accentText,
         )
-    }
-}
-
-/** Long-press menu of a thread row. */
-@Composable
-internal fun ThreadActionsDialog(
-    item: InboxItem,
-    onDismiss: () -> Unit,
-    onTogglePin: () -> Unit,
-    onToggleRead: () -> Unit,
-    onToggleArchive: () -> Unit,
-    onDelete: () -> Unit,
-    archived: Boolean,
-    /** "Report spam" or "Not spam" for one-to-one threads; null hides it. */
-    onSpam: (() -> Unit)? = null,
-) {
-    val unread = item.conversation.unreadCount > 0
-    EssageDialog(title = item.conversation.title, onDismiss = onDismiss) {
-        if (onSpam != null) {
-            EssageButton(text = stringResource(if (item.isSpam) R.string.inbox_not_spam else R.string.inbox_report_spam), style = EssageButtonStyle.Outline, onClick = onSpam)
-        }
-        EssageButton(text = stringResource(R.string.inbox_delete), style = EssageButtonStyle.Outline, onClick = onDelete)
-        EssageButton(text = stringResource(if (archived) R.string.inbox_unarchive else R.string.inbox_archive), style = EssageButtonStyle.Outline, onClick = onToggleArchive)
-        EssageButton(text = stringResource(if (unread) R.string.inbox_mark_read else R.string.inbox_mark_unread), style = EssageButtonStyle.Outline, onClick = onToggleRead)
-        if (!archived) {
-            EssageButton(text = stringResource(if (item.isPinned) R.string.inbox_unpin else R.string.inbox_pin), onClick = onTogglePin)
-        }
     }
 }

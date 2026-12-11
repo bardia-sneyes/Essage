@@ -3,6 +3,8 @@ package com.essage.app.inbox
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.essage.app.conversation.MuteDuration
+import com.essage.core.data.Blocking
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.Drafts
 import com.essage.core.data.SpamLists
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -70,6 +74,8 @@ class InboxViewModel(
     private val onThreadRead: (Long) -> Unit = {},
     /** Drafts of deleted threads go with them; null keeps them. */
     private val drafts: Drafts? = null,
+    /** The block list; null blocks nothing. */
+    private val blocking: Blocking? = null,
 ) : ViewModel() {
     private val selectedFilter = MutableStateFlow(InboxFilter.All)
 
@@ -158,34 +164,59 @@ class InboxViewModel(
     }
 
     /**
-     * "Report spam" ([isSpam]): the sender goes on the spam numbers list, and the ad filter learns the
-     * thread's texts as ones to hide. "Not spam": the sender goes on the allow list and off the spam
-     * numbers list, and the filter learns to keep its texts. The inbox re-sorts on its own. The
-     * result is what [undoJudgeSpam] takes back.
+     * "Report spam" ([isSpam]): the senders go on the spam numbers list, and the ad filter learns the
+     * threads' texts as ones to hide. "Not spam": they go on the allow list and off the spam numbers
+     * list, and the filter learns to keep their texts. Groups are passed over. The inbox re-sorts on
+     * its own. The result is what [undoJudgeSpam] takes back.
      */
-    fun judgeSpam(item: InboxItem, isSpam: Boolean): Deferred<SpamMark?> = commitScope.async {
-        val address = item.addresses.singleOrNull() ?: return@async null
-        try {
-            spam.judgeThread(repository, item.threadId, address, isSpam)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Log.e(TAG, if (isSpam) "Report spam failed" else "Not spam failed", e)
-            null
+    fun judgeSpam(items: List<InboxItem>, isSpam: Boolean): Deferred<List<SpamMark>> = commitScope.async {
+        items.mapNotNull { item ->
+            val address = item.sender ?: return@mapNotNull null
+            attempt(if (isSpam) "Report spam" else "Not spam") { spam.judgeThread(repository, item.threadId, address, isSpam) }
         }
     }
 
-    /** Takes back a [judgeSpam], once it is through. */
-    fun undoJudgeSpam(mark: Deferred<SpamMark?>) {
-        write("Undo spam") { mark.await()?.let { spam.undo(it) } }
+    /** Takes back a [judgeSpam], once it is through: the last change first. */
+    fun undoJudgeSpam(marks: Deferred<List<SpamMark>>) {
+        commitScope.launch {
+            marks.await().asReversed().forEach { mark -> attempt("Undo spam") { spam.undo(mark) } }
+        }
+    }
+
+    /** What [block] did. */
+    class Blocked(
+        /** Newly blocked: what an undo unblocks. Senders blocked before are not among them. */
+        val added: List<String>,
+        /** Could not be blocked. */
+        val failed: Set<String>,
+    )
+
+    /** Blocks the senders of the one-to-one threads among [items]. */
+    fun block(items: List<InboxItem>): Deferred<Blocked> = commitScope.async {
+        val added = ArrayList<String>()
+        val failed = HashSet<String>()
+        for (address in items.mapNotNull { it.sender }.distinct()) {
+            val before = attempt("Block check") { blocking?.isBlocked(address) } == true
+            when {
+                before -> Unit
+                attempt("Block") { blocking?.block(address) } == true -> added += address
+                else -> failed += address
+            }
+        }
+        Blocked(added, failed)
+    }
+
+    fun unblock(addresses: List<String>) {
+        commitScope.launch { addresses.forEach { address -> attempt("Unblock") { blocking?.unblock(address) } } }
+    }
+
+    suspend fun isBlocked(item: InboxItem): Boolean {
+        val address = item.sender ?: return false
+        return attempt("Block check") { blocking?.isBlocked(address) } == true
     }
 
     fun setFilter(value: InboxFilter) {
         selectedFilter.value = value
-    }
-
-    /** Hides the thread at once; [commitDelete] or [undoDelete] decides its fate. */
-    fun requestDelete(threadId: Long) {
-        pendingDeletes.update { it + threadId }
     }
 
     /** Addresses of threads waiting on undo, so their draft goes with them. */
@@ -194,11 +225,16 @@ class InboxViewModel(
     /** Titles of threads waiting on undo, so a recreated screen can offer the undo again. */
     private val pendingTitles = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
-    /** [requestDelete] that also forgets the thread's draft when the delete goes through. */
-    fun requestDelete(item: InboxItem) {
-        pendingAddresses[item.threadId] = item.addresses
-        pendingTitles[item.threadId] = item.conversation.title
-        requestDelete(item.threadId)
+    /**
+     * Hides the threads at once; [commitDelete] or [undoDelete] decides their fate. Their drafts are
+     * forgotten with them when the delete goes through.
+     */
+    fun requestDelete(items: List<InboxItem>) {
+        items.forEach { item ->
+            pendingAddresses[item.threadId] = item.addresses
+            pendingTitles[item.threadId] = item.conversation.title
+        }
+        pendingDeletes.update { ids -> ids + items.map { it.threadId } }
     }
 
     private val _deleteFailures = Channel<Long>(Channel.BUFFERED)
@@ -224,47 +260,55 @@ class InboxViewModel(
 
     /**
      * The screen that showed the undo went away (rotation, navigation) before the window ended:
-     * finish the delete here once it has, unless it was undone meanwhile.
+     * finish the deletes here once it has, unless they were undone meanwhile.
      */
-    fun commitDeleteAfter(threadId: Long, delayMillis: Long) {
-        val job = viewModelScope.launch {
-            delay(delayMillis)
-            scheduledCommits.remove(threadId)
-            commitDelete(threadId)
+    fun commitDeleteAfter(threadIds: Collection<Long>, delayMillis: Long) {
+        threadIds.forEach { threadId ->
+            val job = viewModelScope.launch {
+                delay(delayMillis)
+                scheduledCommits.remove(threadId)
+                commitDelete(listOf(threadId))
+            }
+            scheduledCommits.put(threadId, job)?.cancel()
         }
-        scheduledCommits.put(threadId, job)?.cancel()
     }
 
-    fun undoDelete(threadId: Long) {
-        scheduledCommits.remove(threadId)?.cancel()
-        pendingAddresses.remove(threadId)
-        pendingTitles.remove(threadId)
-        pendingDeletes.update { it - threadId }
+    fun undoDelete(threadIds: Collection<Long>) {
+        threadIds.forEach { threadId ->
+            scheduledCommits.remove(threadId)?.cancel()
+            pendingAddresses.remove(threadId)
+            pendingTitles.remove(threadId)
+        }
+        pendingDeletes.update { it - threadIds.toSet() }
     }
 
-    /** Deletes for real. Safe to call twice or after an undo (then it does nothing). */
-    fun commitDelete(threadId: Long) {
-        pendingTitles.remove(threadId)
-        if (threadId !in pendingDeletes.value) return
-        deleted.update { it + threadId }
-        pendingDeletes.update { it - threadId }
-        commitScope.launch {
-            try {
-                val addresses = (pendingAddresses.remove(threadId)).orEmpty()
-                if (repository.deleteThread(threadId)) {
-                    prefs.forget(threadId)
-                    drafts?.clear(threadId, addresses)
-                    onThreadDeleted(threadId)
-                } else {
-                    // Nothing was removed: the thread comes back and the user is told, not shown a deletion.
-                    Log.w(TAG, "Delete removed nothing for thread $threadId")
-                    deleteFailed(threadId)
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.e(TAG, "Delete failed", e)
+    /** Deletes for real, one thread after another. Safe to call twice or after an undo (then it does nothing). */
+    fun commitDelete(threadIds: Collection<Long>) {
+        val waiting = threadIds.filter { it in pendingDeletes.value }
+        threadIds.forEach(pendingTitles::remove)
+        if (waiting.isEmpty()) return
+        val going = waiting.toSet()
+        deleted.update { it + going }
+        pendingDeletes.update { it - going }
+        commitScope.launch { waiting.forEach { deleteNow(it) } }
+    }
+
+    private suspend fun deleteNow(threadId: Long) {
+        try {
+            val addresses = (pendingAddresses.remove(threadId)).orEmpty()
+            if (repository.deleteThread(threadId)) {
+                prefs.forget(threadId)
+                drafts?.clear(threadId, addresses)
+                onThreadDeleted(threadId)
+            } else {
+                // Nothing was removed: the thread comes back and the user is told, not shown a deletion.
+                Log.w(TAG, "Delete removed nothing for thread $threadId")
                 deleteFailed(threadId)
             }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Delete failed", e)
+            deleteFailed(threadId)
         }
     }
 
@@ -273,76 +317,98 @@ class InboxViewModel(
         _deleteFailures.trySend(threadId)
     }
 
-    /** Read <-> unread. */
-    fun toggleRead(item: InboxItem) {
-        val threadId = item.threadId
-        val unread = item.conversation.unreadCount > 0
-        viewModelScope.launch {
-            try {
-                if (unread) {
-                    repository.markThreadRead(threadId)
-                    // Read here, so its notification has no reason to stay.
-                    withContext(Dispatchers.IO) { onThreadRead(threadId) }
-                } else {
-                    repository.markThreadUnread(threadId)
+    /** Marks [items] read, or unread; those that are already are left alone. */
+    fun markRead(items: List<InboxItem>, read: Boolean) {
+        val changing = items.filter { (it.conversation.unreadCount > 0) == read }.map { it.threadId }
+        commitScope.launch {
+            changing.forEach { threadId ->
+                attempt("Read toggle") {
+                    if (read) {
+                        repository.markThreadRead(threadId)
+                        // Read here, so its notification has no reason to stay.
+                        withContext(Dispatchers.IO) { onThreadRead(threadId) }
+                    } else {
+                        repository.markThreadUnread(threadId)
+                    }
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.e(TAG, "Read toggle failed", e)
             }
         }
     }
 
     /** Every thread read at once, archived and spam included; their notifications go too. */
     fun markAllRead() {
-        write("Mark all read") {
-            repository.markAllRead()
-            onAllRead()
-        }
-    }
-
-    fun togglePin(item: InboxItem) {
-        write("Pin") { if (item.isPinned) prefs.unpin(item.threadId) else prefs.pin(item.threadId, item.addresses) }
-    }
-
-    /** Moves the thread to the archive at once (the list hides it before the store answers). */
-    fun archive(item: InboxItem) {
-        val threadId = item.threadId
-        archiving.update { it + threadId }
-        write("Archive", onError = { archiving.update { it - threadId } }) { prefs.archive(threadId, item.addresses) }
-    }
-
-    fun unarchive(item: InboxItem) {
-        val threadId = item.threadId
-        unarchiving.update { it + threadId }
-        write("Unarchive", onError = { unarchiving.update { it - threadId } }) { prefs.unarchive(threadId) }
-    }
-
-    /** Undo of [archive]: back to the inbox, and back among the pins if it was pinned (archiving unpins). */
-    fun undoArchive(item: InboxItem) {
-        val threadId = item.threadId
-        unarchiving.update { it + threadId }
-        write("Undo archive", onError = { unarchiving.update { it - threadId } }) {
-            prefs.unarchive(threadId)
-            if (item.isPinned) prefs.pin(threadId, item.addresses)
-        }
-    }
-
-    private fun write(what: String, onError: () -> Unit = {}, block: suspend () -> Unit) {
         commitScope.launch {
-            try {
-                block()
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                Log.e(TAG, "$what failed", e)
-                onError()
+            attempt("Mark all read") {
+                repository.markAllRead()
+                onAllRead()
             }
         }
     }
 
+    fun setPinned(item: InboxItem, pinned: Boolean) {
+        write("Pin", listOf(item)) { if (pinned) prefs.pin(it.threadId, it.addresses) else prefs.unpin(it.threadId) }
+    }
+
+    fun mute(items: List<InboxItem>, duration: MuteDuration) {
+        val until = duration.untilMillis(System.currentTimeMillis())
+        write("Mute", items) { prefs.mute(it.threadId, it.addresses, until) }
+    }
+
+    fun unmute(items: List<InboxItem>) = write("Unmute", items) { prefs.unmute(it.threadId) }
+
+    /** Moves the threads to the archive at once (the list hides them before the store answers). */
+    fun archive(items: List<InboxItem>) {
+        move(items, from = unarchiving, to = archiving)
+        write("Archive", items, onError = { item -> archiving.update { it - item.threadId } }) { prefs.archive(it.threadId, it.addresses) }
+    }
+
+    fun unarchive(items: List<InboxItem>) {
+        move(items, from = archiving, to = unarchiving)
+        write("Unarchive", items, onError = { item -> unarchiving.update { it - item.threadId } }) { prefs.unarchive(it.threadId) }
+    }
+
+    /** Undo of [archive]: back to the inbox, and back among the pins if pinned (archiving unpins). */
+    fun undoArchive(items: List<InboxItem>) {
+        move(items, from = archiving, to = unarchiving)
+        write("Undo archive", items, onError = { item -> unarchiving.update { it - item.threadId } }) {
+            prefs.unarchive(it.threadId)
+            if (it.isPinned) prefs.pin(it.threadId, it.addresses)
+        }
+    }
+
+    /**
+     * The other way wins: a move undone before the store ever reported it would otherwise stay
+     * expected, and keep its thread hidden.
+     */
+    private fun move(items: List<InboxItem>, from: MutableStateFlow<Set<Long>>, to: MutableStateFlow<Set<Long>>) {
+        val ids = items.mapTo(HashSet()) { it.threadId }
+        from.update { it - ids }
+        to.update { it + ids }
+    }
+
+    /** Changes to [prefs] one at a time and in order, so an undo never overtakes what it takes back. */
+    private val writes = Mutex()
+
+    private fun write(what: String, items: List<InboxItem>, onError: (InboxItem) -> Unit = {}, block: suspend (InboxItem) -> Unit) {
+        commitScope.launch {
+            writes.withLock {
+                items.forEach { item -> attempt(what) { block(item) } ?: onError(item) }
+            }
+        }
+    }
+
+    /** [block]'s result, or null (and a line in the log) when it fails: the next item still gets its turn. */
+    private suspend fun <T : Any> attempt(what: String, block: suspend () -> T?): T? = try {
+        block()
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        Log.e(TAG, "$what failed", e)
+        null
+    }
+
     override fun onCleared() {
         // The screen is gone for good: whatever is still waiting on undo goes through.
-        pendingDeletes.value.forEach(::commitDelete)
+        commitDelete(pendingDeletes.value)
     }
 
     private data class Hidden(val everywhere: Set<Long>, val fromInbox: Set<Long>, val fromArchive: Set<Long>) {

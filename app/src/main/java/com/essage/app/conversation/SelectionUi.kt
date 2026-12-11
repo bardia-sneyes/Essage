@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +43,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -248,14 +252,26 @@ internal fun SelectionCheck(selected: Boolean, modifier: Modifier = Modifier) {
                 .background(colors.brand, RoundedCornerShape(50)),
             contentAlignment = Alignment.Center,
         ) {
-            com.essage.core.designsystem.component.Glyph(
-                type = GlyphType.Check,
-                size = 14.dp,
-                color = colors.onAccent,
-            )
+            val ink = colors.onAccent
+            Canvas(Modifier.size(14.dp)) {
+                // The tick is written a little behind the fill: its short leg, then the long one.
+                val written = ((fill.value - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                if (written <= 0f) return@Canvas
+                val start = Offset(size.width * 0.2f, size.height * 0.52f)
+                val corner = Offset(size.width * 0.42f, size.height * 0.73f)
+                val end = Offset(size.width * 0.8f, size.height * 0.29f)
+                val stroke = size.width * 0.12f
+                drawLine(ink, start, lerp(start, corner, (written / TICK_CORNER).coerceAtMost(1f)), stroke, StrokeCap.Round)
+                if (written > TICK_CORNER) {
+                    drawLine(ink, corner, lerp(corner, end, (written - TICK_CORNER) / (1f - TICK_CORNER)), stroke, StrokeCap.Round)
+                }
+            }
         }
     }
 }
+
+/** How far through its stroke the tick turns from its short leg to its long one. */
+private const val TICK_CORNER = 0.35f
 
 /** Confirms deleting the selected messages. */
 @Composable

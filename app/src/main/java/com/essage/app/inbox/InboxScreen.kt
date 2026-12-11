@@ -1,5 +1,7 @@
 package com.essage.app.inbox
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,12 +60,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
 import com.essage.app.essageApp
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.essage.app.ui.ConfirmDialog
+import com.essage.app.ui.BarSwap
 import com.essage.app.ui.FloatingClearance
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedContainer
 import com.essage.app.ui.SharedKeys
-import com.essage.app.ui.UNDO_WINDOW_MILLIS
 import com.essage.app.ui.glideToStart
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Counter
@@ -77,7 +78,6 @@ import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.LargeTitle
 import com.essage.core.designsystem.component.SkeletonRows
-import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.component.SwipeAction
 import com.essage.core.designsystem.component.SwipeTone
 import com.essage.core.designsystem.component.Tag
@@ -89,9 +89,8 @@ import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.telephony.Conversation
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -110,91 +109,15 @@ internal fun inboxViewModel(): InboxViewModel {
             onAllRead = app.notifier::cancelAllThreads,
             onThreadRead = app.notifier::cancelThread,
             drafts = app.data.drafts,
+            blocking = app.data.blocking,
         )
     }
 }
 
 /**
- * Undo window of a pending delete, timed by the snackbar (which stretches it for screen
- * readers). Undone or expired decides it. If the screen goes away first (rotation), the view
- * model finishes the delete after the window instead of committing it on the spot.
- */
-private suspend fun awaitDeleteUndo(
-    viewModel: InboxViewModel,
-    snackbar: EssageSnackbarHostState,
-    res: android.content.res.Resources,
-    threadId: Long,
-    title: String,
-) {
-    val undone = try {
-        snackbar.show(
-            message = res.getString(R.string.inbox_snack_deleted, title),
-            actionLabel = res.getString(R.string.inbox_undo),
-            durationMillis = UNDO_WINDOW_MILLIS,
-        )
-    } catch (e: CancellationException) {
-        viewModel.commitDeleteAfter(threadId, UNDO_WINDOW_MILLIS)
-        throw e
-    }
-    if (undone) viewModel.undoDelete(threadId) else viewModel.commitDelete(threadId)
-}
-
-/** Delete, archive and unarchive, each with an undo snackbar. */
-internal class ThreadActions(
-    val delete: (InboxItem) -> Unit,
-    val archive: (InboxItem) -> Unit,
-    val unarchive: (InboxItem) -> Unit,
-)
-
-@Composable
-internal fun rememberThreadActions(viewModel: InboxViewModel, snackbar: EssageSnackbarHostState): ThreadActions {
-    val scope = rememberCoroutineScope()
-    val res = LocalContext.current.resources
-    // A rotation rebuilds the screen but not the view model: offer the undo again for deletes
-    // that are still waiting.
-    LaunchedEffect(viewModel, snackbar) {
-        viewModel.reclaimPendingDeletes().forEach { (threadId, title) ->
-            // Undispatched, so a cancel right after still reaches awaitDeleteUndo's handler.
-            launch(start = CoroutineStart.UNDISPATCHED) { awaitDeleteUndo(viewModel, snackbar, res, threadId, title) }
-        }
-    }
-    // A delete the store did not carry out: say so (the thread is back in the list).
-    LaunchedEffect(viewModel, snackbar) {
-        viewModel.deleteFailures.collect {
-            snackbar.show(res.getString(R.string.inbox_snack_delete_failed), tone = SnackbarTone.Danger)
-        }
-    }
-    return remember(viewModel, snackbar) {
-        ThreadActions(
-            // The undo window is timed by the snackbar (which stretches it for screen readers).
-            // Leaving the screen cancels it; the view model then finishes the delete after the window.
-            delete = { item ->
-                viewModel.requestDelete(item)
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { awaitDeleteUndo(viewModel, snackbar, res, item.threadId, item.conversation.title) }
-            },
-            archive = { item ->
-                viewModel.archive(item)
-                scope.launch {
-                    if (snackbar.show(res.getString(R.string.inbox_snack_archived, item.conversation.title), res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) {
-                        viewModel.undoArchive(item)
-                    }
-                }
-            },
-            unarchive = { item ->
-                viewModel.unarchive(item)
-                scope.launch {
-                    if (snackbar.show(res.getString(R.string.inbox_snack_moved_to_inbox, item.conversation.title), res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) {
-                        viewModel.archive(item)
-                    }
-                }
-            },
-        )
-    }
-}
-
-/**
- * Inbox gestures: swipe toward the end (right in LTR) archives, toward the start deletes with
- * undo. Pin and read/unread live in the long-press menu, next to archive and delete.
+ * Inbox gestures: swipe toward the end (right in LTR) archives, toward the start deletes with undo.
+ * A held row opens its menu with everything else, where "Select" starts picking several; the New
+ * message button then turns into "Bulk actions", which opens the same menu for all of them.
  */
 @Composable
 fun InboxScreen(
@@ -209,8 +132,8 @@ fun InboxScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
-    var menuFor by remember { mutableStateOf<InboxItem?>(null) }
-    var pendingDelete by remember { mutableStateOf<InboxItem?>(null) }
+    var menu by remember { mutableStateOf<ThreadMenuTarget?>(null) }
+    var selection by rememberSaveable(stateSaver = ThreadSelection.Saver) { mutableStateOf(ThreadSelection.None) }
     val scope = rememberCoroutineScope()
     val res = LocalContext.current.resources
     InboxContent(
@@ -222,9 +145,9 @@ fun InboxScreen(
         onOpenSearch = onOpenSearch,
         onOpenArchived = onOpenArchived,
         onSelectFilter = viewModel::setFilter,
-        onLongPress = { menuFor = it },
-        onArchive = actions.archive,
-        onDelete = actions.delete,
+        onLongPress = { menu = ThreadMenuTarget(listOf(it), bulk = false) },
+        onArchive = { actions.archive(listOf(it)) },
+        onDelete = { actions.delete(listOf(it)) },
         onMarkAllRead = {
             val count = (state.pinned + state.items).count { it.conversation.unreadCount > 0 } +
                 state.archived.count { it.conversation.unreadCount > 0 }
@@ -233,51 +156,19 @@ fun InboxScreen(
                 snackbar.show(res.getQuantityString(R.plurals.inbox_marked_read, count, count))
             }
         },
+        selection = selection,
+        onSelectionChange = { selection = it },
+        held = menu?.heldThread,
+        onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
     )
-
-
-    menuFor?.let { item ->
-        ThreadActionsDialog(
-            item = item,
-            archived = false,
-            onDismiss = { menuFor = null },
-            onTogglePin = {
-                menuFor = null
-                viewModel.togglePin(item)
-            },
-            onToggleRead = {
-                menuFor = null
-                viewModel.toggleRead(item)
-            },
-            onToggleArchive = {
-                menuFor = null
-                actions.archive(item)
-            },
-            onDelete = {
-                menuFor = null
-                pendingDelete = item
-            },
-            onSpam = if (item.conversation.isGroup) null else ({
-                menuFor = null
-                val mark = viewModel.judgeSpam(item, isSpam = !item.isSpam)
-                val message = res.getString(if (item.isSpam) R.string.inbox_snack_not_spam else R.string.inbox_snack_moved_to_spam, item.conversation.title)
-                scope.launch {
-                    if (snackbar.show(message, res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) viewModel.undoJudgeSpam(mark)
-                }
-            }),
-        )
-    }
-
-    pendingDelete?.let { item ->
-        DeleteThreadDialog(
-            item = item,
-            onConfirm = {
-                pendingDelete = null
-                actions.delete(item)
-            },
-            onDismiss = { pendingDelete = null },
-        )
-    }
+    ThreadMenuSheet(
+        target = menu,
+        archived = false,
+        actions = actions,
+        onDismiss = { menu = null },
+        onSelect = { selection = ThreadSelection.startWith(it.threadId) },
+        onActed = { selection = ThreadSelection.None },
+    )
 }
 
 /** The inbox as drawn from [state]; long-press menus and undo live in [InboxScreen]. */
@@ -297,6 +188,12 @@ internal fun InboxContent(
     onDelete: (InboxItem) -> Unit,
     /** The top bar's "Mark all read", offered while anything is unread; it has asked already. */
     onMarkAllRead: () -> Unit = {},
+    selection: ThreadSelection = ThreadSelection.None,
+    onSelectionChange: (ThreadSelection) -> Unit = {},
+    /** The thread whose menu is open. */
+    held: Long? = null,
+    /** The New message button while selecting: the selected threads, in list order. */
+    onBulkActions: (List<InboxItem>) -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val spacing = EssageTheme.spacing
@@ -319,6 +216,14 @@ internal fun InboxContent(
     val filters = state.filters
     val pinned = state.pinned
     val rows = state.items
+    val selecting = selection.active
+    val order = remember(pinned, rows) { pinned.map { it.threadId } + rows.map { it.threadId } }
+    val rowSelection = rememberRowSelection(selection, order, held, onSelectionChange)
+    // A thread that left the list (archived elsewhere, filtered out) is no longer selected.
+    if (selecting && !state.loading) LaunchedEffect(order) { onSelectionChange(selection.retain(order)) }
+    BackHandler(enabled = selecting) { onSelectionChange(ThreadSelection.None) }
+    // What doesn't belong to selecting steps back meanwhile.
+    val quiet by animateFloatAsState(if (selecting) 0.35f else 1f, EssageMotion.standard<Float>().orSnap(reduced), label = "quiet")
     // Threads present on the first load glide in one after another; anything later just appears.
     // Only once per process: coming back to the inbox shows it as it was, with nothing to wait for.
     val intro = remember { !InboxIntro.played }
@@ -389,7 +294,9 @@ internal fun InboxContent(
                 val showArchiveEntry = filter == InboxFilter.All && state.archived.isNotEmpty()
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .dragToSelect(listState, selection, order, onSelectionChange),
                     contentPadding = PaddingValues(
                         top = topInset,
                         bottom = navBars.calculateBottomPadding() + FloatingClearance,
@@ -412,7 +319,9 @@ internal fun InboxContent(
                         SearchPill(
                             onClick = onOpenSearch,
                             shared = !searchInBar,
+                            enabled = !selecting,
                             modifier = Modifier
+                                .graphicsLayer { alpha = quiet }
                                 .entrance({ appear.value })
                                 .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.l),
                         )
@@ -460,6 +369,7 @@ internal fun InboxContent(
                             entranceIndex = entranceIndex,
                             shared = sharedRow,
                             spamTag = filter != InboxFilter.Spam,
+                            selection = rowSelection,
                         )
                         if (rows.isNotEmpty()) listLabel("label-inbox", recentLabel)
                     } else if (rows.isNotEmpty()) {
@@ -502,6 +412,7 @@ internal fun InboxContent(
                         entranceIndex = entranceIndex,
                         shared = sharedRow,
                         spamTag = filter != InboxFilter.Spam,
+                        selection = rowSelection,
                     )
                     if (showArchiveEntry) {
                         item(key = "archived-entry", contentType = "archived") {
@@ -509,7 +420,8 @@ internal fun InboxContent(
                                 count = state.archived.size,
                                 unread = state.archived.sumOf { it.conversation.unreadCount },
                                 onClick = onOpenArchived,
-                                modifier = Modifier.essageItem(this, reduced),
+                                enabled = !selecting,
+                                modifier = Modifier.essageItem(this, reduced).graphicsLayer { alpha = quiet },
                             )
                         }
                     }
@@ -517,18 +429,35 @@ internal fun InboxContent(
             }
         }
 
-        InboxTopBar(
-            // Further down the filter chips are out of sight: the bar says which one is in effect.
-            title = if (filter == InboxFilter.All) title else stringResource(filter.label),
-            collapse = { if (state.loading) 0f else collapse },
-            backdrop = backdrop,
-            searchShown = searchInBar && !state.loading,
-            markAllShown = unread > 0 && !state.loading,
-            onTitleClick = { openScope.launch { listState.glideToStart(reduced) } },
-            onOpenSearch = onOpenSearch,
-            onMarkAllRead = onMarkAllRead,
-            onOpenSettings = onOpenSettings,
-        )
+        BarSwap(
+            replacement = if (selecting) {
+                {
+                    ThreadSelectionBar(
+                        count = selection.count,
+                        allSelected = order.isNotEmpty() && selection.ids.containsAll(order),
+                        collapse = { collapse },
+                        backdrop = backdrop,
+                        onClose = { onSelectionChange(ThreadSelection.None) },
+                        onToggleAll = { onSelectionChange(selection.toggleAll(order)) },
+                    )
+                }
+            } else {
+                null
+            },
+        ) {
+            InboxTopBar(
+                // Further down the filter chips are out of sight: the bar says which one is in effect.
+                title = if (filter == InboxFilter.All) title else stringResource(filter.label),
+                collapse = { if (state.loading) 0f else collapse },
+                backdrop = backdrop,
+                searchShown = searchInBar && !state.loading,
+                markAllShown = unread > 0 && !state.loading,
+                onTitleClick = { openScope.launch { listState.glideToStart(reduced) } },
+                onOpenSearch = onOpenSearch,
+                onMarkAllRead = onMarkAllRead,
+                onOpenSettings = onOpenSettings,
+            )
+        }
 
         Column(
             Modifier
@@ -539,14 +468,17 @@ internal fun InboxContent(
             verticalArrangement = Arrangement.spacedBy(spacing.m),
         ) {
             EssageSnackbarHost(state = snackbar)
-            if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || state.loading) {
+            if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || state.loading || selecting) {
                 // Grows into the New message screen, and that screen shrinks back into it.
                 SharedContainer(SharedKeys.NEW_MESSAGE, small = true) { container ->
+                    // One button all along, so it turns from one into the other in place.
                     EssageFab(
-                        text = stringResource(R.string.inbox_new_message),
-                        glyph = GlyphType.Compose,
-                        expanded = fabExpanded,
-                        onClick = onNewMessage,
+                        text = stringResource(if (selecting) R.string.inbox_bulk_actions else R.string.inbox_new_message),
+                        glyph = if (selecting) GlyphType.Checklist else GlyphType.Compose,
+                        expanded = selecting || fabExpanded,
+                        enabled = !selecting || selection.count > 0,
+                        nudge = selection.count,
+                        onClick = { if (selecting) onBulkActions((pinned + rows).filter { it.threadId in selection }) else onNewMessage() },
                         modifier = container,
                     )
                 }
@@ -573,6 +505,7 @@ private fun SearchPill(
     onClick: () -> Unit,
     /** False while the bar's search button stands in for it: only one of them opens into the field. */
     shared: Boolean,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = EssageTheme.colors
@@ -586,7 +519,7 @@ private fun SearchPill(
                 .heightIn(min = 48.dp)
                 .glass(EssageTheme.shapes.pill, colors)
                 .clip(EssageTheme.shapes.pill)
-                .clickable(role = Role.Button, onClickLabel = searchLabel) { onClick() }
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = searchLabel) { onClick() }
                 .padding(horizontal = spacing.l),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s + spacing.xxs),
@@ -598,7 +531,7 @@ private fun SearchPill(
 }
 
 @Composable
-private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     Row(
@@ -606,7 +539,7 @@ private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier
             .padding(horizontal = spacing.gutter, vertical = spacing.s)
             .fillMaxWidth()
             .clip(EssageTheme.shapes.l)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = spacing.textInset - spacing.gutter, vertical = spacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.m + spacing.xxs),
@@ -630,17 +563,6 @@ private fun ArchivedEntry(count: Int, unread: Int, onClick: () -> Unit, modifier
         if (unread > 0) Counter(unread, accent = false)
         Glyph(GlyphType.Back, size = 18.dp, color = colors.contentMuted, modifier = Modifier.graphicsLayer { rotationZ = 180f })
     }
-}
-
-@Composable
-internal fun DeleteThreadDialog(item: InboxItem, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ConfirmDialog(
-        title = stringResource(R.string.inbox_delete_thread_title),
-        message = stringResource(R.string.inbox_delete_thread_message, item.conversation.title),
-        confirmLabel = stringResource(R.string.inbox_delete),
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-    )
 }
 
 @Composable

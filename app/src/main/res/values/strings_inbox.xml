@@ -29,7 +29,7 @@
         <item quantity="one">1 conversation marked read</item>
         <item quantity="other">%d conversations marked read</item>
     </plurals>
-    <string name="inbox_snack_not_spam">%1$s is not spam</string>
+    <string name="inbox_snack_not_spam">Marked %1$s as not spam</string>
     <string name="inbox_snack_moved_to_spam">Moved %1$s to spam</string>
     <string name="inbox_title">Messages</string>
     <string name="inbox_all_caught_up">All caught up</string>
@@ -53,8 +53,6 @@
         <item quantity="one">%d conversation</item>
         <item quantity="other">%d conversations</item>
     </plurals>
-    <string name="inbox_delete_thread_title">Delete thread?</string>
-    <string name="inbox_delete_thread_message">Every message with %1$s is removed from this phone.</string>
     <string name="inbox_open">Open</string>
     <string name="inbox_more_actions">More actions</string>
     <string name="inbox_muted">Muted</string>
@@ -105,4 +103,42 @@
     <string name="inbox_otp_window_title">Essage code</string>
     <string name="inbox_back">Back</string>
     <string name="inbox_cancel">Cancel</string>
+    <!-- The menu a held conversation opens, and selecting several -->
+    <string name="inbox_select">Select</string>
+    <string name="inbox_deselect">Deselect</string>
+    <string name="inbox_select_all">Select all</string>
+    <string name="inbox_deselect_all">Deselect all</string>
+    <string name="inbox_selection_done">Done selecting</string>
+    <string name="inbox_bulk_actions">Bulk actions</string>
+    <plurals name="inbox_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="inbox_mute">Mute</string>
+    <string name="inbox_unmute">Unmute</string>
+    <string name="inbox_block">Block</string>
+    <string name="inbox_unblock">Unblock</string>
+    <string name="inbox_block_delete">Block &amp; delete</string>
+    <string name="inbox_copy_code">Copy code %1$s</string>
+    <plurals name="inbox_block_many_title">
+        <item quantity="one">Block %d sender?</item>
+        <item quantity="other">Block %d senders?</item>
+    </plurals>
+    <string name="inbox_block_many_message">New texts from them are dropped without a notification. Phone numbers are also blocked for calls.</string>
+    <plurals name="inbox_delete_many_ask">
+        <item quantity="one">Delete %d conversation?</item>
+        <item quantity="other">Delete %d conversations?</item>
+    </plurals>
+    <plurals name="inbox_senders">
+        <item quantity="one">%d sender</item>
+        <item quantity="other">%d senders</item>
+    </plurals>
+    <string name="inbox_snack_pinned">Pinned %1$s</string>
+    <string name="inbox_snack_unpinned">Unpinned %1$s</string>
+    <string name="inbox_snack_muted">Muted %1$s</string>
+    <string name="inbox_snack_unmuted">Unmuted %1$s</string>
+    <string name="inbox_snack_blocked">Blocked %1$s</string>
+    <string name="inbox_snack_unblocked">Unblocked %1$s</string>
+    <string name="inbox_snack_blocked_deleted">Blocked and deleted %1$s</string>
+    <string name="inbox_snack_block_failed">Couldn\'t block %1$s</string>
 </resources>
