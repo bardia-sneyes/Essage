@@ -235,7 +235,7 @@ internal fun SearchContent(
                 ) {
                     GlyphButton(type = GlyphType.Back, label = stringResource(R.string.media_back), onClick = onBack)
                     Box(Modifier.weight(1f)) {
-                        SharedBounds(SharedKeys.SEARCH) { shared ->
+                        SharedBounds(SharedKeys.SEARCH, remeasure = true) { shared ->
                             SearchField(
                                 value = text,
                                 onValueChange = {

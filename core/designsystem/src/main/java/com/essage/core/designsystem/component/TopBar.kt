@@ -67,7 +67,8 @@ fun EssageTopBar(
 /**
  * A bar that floats over scrolling content. Transparent at rest; as [collapse] goes 0 -> 1 (the
  * large title scrolling away) it frosts into glass with a hairline, and the compact [title]
- * glides in, centered. [collapse] is read in the draw phase only.
+ * glides in, centered. [titleAlpha] fades that title away when a slot needs its room. Both are read
+ * in the draw phase only.
  */
 @Composable
 fun GlassTopBar(
@@ -75,6 +76,7 @@ fun GlassTopBar(
     collapse: () -> Float,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
+    titleAlpha: () -> Float = { 1f },
     navigation: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -132,7 +134,7 @@ fun GlassTopBar(
                     .padding(horizontal = titleInset)
                     .graphicsLayer {
                         val c = ((collapse() - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                        alpha = c
+                        alpha = c * titleAlpha().coerceIn(0f, 1f)
                         translationY = (1f - c) * 10.dp.toPx()
                     },
             )

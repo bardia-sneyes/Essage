@@ -69,7 +69,9 @@ fun SharedElement(key: Any, enabled: Boolean = true, content: @Composable (Modif
 
 /**
  * Content that changes style between places (a title at two sizes, a button becoming a field):
- * the bounds travel and the two versions crossfade, scaled to fit while in flight.
+ * the bounds travel and the two versions crossfade, scaled to fit while in flight. With
+ * [remeasure] this side is laid out at the travelling size instead, so a wide pill keeps its round
+ * ends while it grows out of something much narrower.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -77,6 +79,7 @@ fun SharedBounds(
     key: Any,
     alignment: Alignment = Alignment.CenterStart,
     enabled: Boolean = true,
+    remeasure: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
     val shared = LocalSharedTransitionScope.current
@@ -92,7 +95,11 @@ fun SharedBounds(
             enter = fadeIn(EssageMotion.snappy()),
             exit = fadeOut(EssageMotion.snappy()),
             boundsTransform = springBounds,
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillHeight, alignment),
+            resizeMode = if (remeasure) {
+                SharedTransitionScope.ResizeMode.RemeasureToBounds
+            } else {
+                SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillHeight, alignment)
+            },
         )
     }
     content(modifier)

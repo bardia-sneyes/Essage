@@ -45,6 +45,7 @@
     <string name="inbox_empty_detail">پیام‌هایی که می‌فرستید و دریافت می‌کنید این‌جا می‌آیند</string>
     <string name="inbox_new_message">پیام جدید</string>
     <string name="inbox_mark_all_read">خواندن همه</string>
+    <string name="inbox_mark_all_read_ask">همه خوانده شوند؟</string>
     <string name="inbox_settings">تنظیمات</string>
     <string name="inbox_search">جست‌وجو</string>
     <string name="inbox_search_messages">جست‌وجوی پیام‌ها</string>

@@ -1,11 +1,6 @@
 package com.essage.app.inbox
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -76,9 +71,7 @@ import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.EssageFab
 import com.essage.core.designsystem.component.EssageSnackbarHost
 import com.essage.core.designsystem.component.EssageSnackbarHostState
-import com.essage.core.designsystem.component.GlassTopBar
 import com.essage.core.designsystem.component.Glyph
-import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.LargeTitle
 import com.essage.core.designsystem.component.SkeletonRows
@@ -94,7 +87,6 @@ import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
-import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -303,7 +295,7 @@ internal fun InboxContent(
     onLongPress: (InboxItem) -> Unit,
     onArchive: (InboxItem) -> Unit,
     onDelete: (InboxItem) -> Unit,
-    /** The top bar's "Mark all read", offered while anything is unread. */
+    /** The top bar's "Mark all read", offered while anything is unread; it has asked already. */
     onMarkAllRead: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
@@ -318,6 +310,8 @@ internal fun InboxContent(
             if (listState.firstVisibleItemIndex > 0) 1f else (listState.firstVisibleItemScrollOffset / collapseDistance).coerceIn(0f, 1f)
         }
     }
+    // The search pill (the second item) is wholly under the bar, which then offers search itself.
+    val searchInBar by remember { derivedStateOf { listState.firstVisibleItemIndex > 1 } }
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
     // Across the whole inbox, not just the chip in effect.
     val unread = state.unreadThreads
@@ -417,6 +411,7 @@ internal fun InboxContent(
                         val appear = rememberEntrance("search", 1, play = played.add(SEARCH_KEY))
                         SearchPill(
                             onClick = onOpenSearch,
+                            shared = !searchInBar,
                             modifier = Modifier
                                 .entrance({ appear.value })
                                 .padding(start = spacing.gutter, end = spacing.gutter, top = spacing.l),
@@ -522,22 +517,15 @@ internal fun InboxContent(
             }
         }
 
-        GlassTopBar(
+        InboxTopBar(
             title = title,
             collapse = { if (state.loading) 0f else collapse },
             backdrop = backdrop,
-            actions = {
-                AnimatedVisibility(
-                    visible = unread > 0 && !state.loading,
-                    enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
-                        scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
-                    exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
-                        scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
-                ) {
-                    GlyphButton(type = GlyphType.Read, label = stringResource(R.string.inbox_mark_all_read), onClick = onMarkAllRead)
-                }
-                GlyphButton(type = GlyphType.Settings, label = stringResource(R.string.inbox_settings), onClick = onOpenSettings)
-            },
+            searchShown = searchInBar && !state.loading,
+            markAllShown = unread > 0 && !state.loading,
+            onOpenSearch = onOpenSearch,
+            onMarkAllRead = onMarkAllRead,
+            onOpenSettings = onOpenSettings,
         )
 
         Column(
@@ -579,14 +567,19 @@ private const val HEADER_STAGGER = 3
 
 /** Looks like a search field; tapping it opens search, where it becomes the real field. */
 @Composable
-private fun SearchPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SearchPill(
+    onClick: () -> Unit,
+    /** False while the bar's search button stands in for it: only one of them opens into the field. */
+    shared: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val searchLabel = stringResource(R.string.inbox_search)
-    SharedBounds(SharedKeys.SEARCH) { shared ->
+    SharedBounds(SharedKeys.SEARCH, enabled = shared, remeasure = true) { bounds ->
         Row(
             modifier
-                .then(shared)
+                .then(bounds)
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .glass(EssageTheme.shapes.pill, colors)
