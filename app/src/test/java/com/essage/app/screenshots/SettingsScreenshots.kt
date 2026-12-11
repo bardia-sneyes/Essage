@@ -14,6 +14,13 @@ import com.essage.app.settings.SettingsPageContent
 import com.essage.app.settings.SettingsRootContent
 import com.essage.app.settings.SettingsSystem
 import com.essage.app.settings.TextSize
+import com.essage.app.update.Release
+import com.essage.app.update.ReleaseAsset
+import com.essage.app.update.UpdateError
+import com.essage.app.update.UpdateOffer
+import com.essage.app.update.UpdatePhase
+import com.essage.app.update.UpdateSupport
+import com.essage.app.update.UpdateUi
 import com.essage.core.designsystem.theme.ThemeMode
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -24,13 +31,21 @@ class SettingsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     private val system = SettingsSystem(sims = Fakes.twoSims, language = AppLanguage.System, version = "0.0.3 (1013)")
     private val actions = SettingsActions(onOpenStarred = {}, onOpenSpamFilters = {})
 
-    private fun root(name: String, rtl: Boolean = false, query: String = "", system: SettingsSystem = this.system, settings: AppSettings = AppSettings()) =
+    private fun root(
+        name: String,
+        rtl: Boolean = false,
+        query: String = "",
+        system: SettingsSystem = this.system,
+        settings: AppSettings = AppSettings(),
+        updateAvailable: Boolean = false,
+    ) =
         snap(name, rtl = rtl) {
             SettingsRootContent(
                 settings = settings,
                 system = system,
                 actions = actions,
                 onBack = {},
+                updateAvailable = updateAvailable,
                 setupPending = if (query.isEmpty()) listOf(SetupStep.Popup, SetupStep.Spam) else emptyList(),
                 initialQuery = query,
             )
@@ -46,6 +61,7 @@ class SettingsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         fontScale: Float = 1f,
         focusRow: String? = null,
         advanceMillis: Long? = null,
+        updates: UpdateUi? = null,
     ) = snap(name, rtl = rtl, fontScale = fontScale, textScale = settings.textSize.scale, advanceMillis = advanceMillis) {
         SettingsPageContent(
             page = page,
@@ -57,6 +73,7 @@ class SettingsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             backupSection = {
                 BackupSectionContent(state = backup, includeMedia = false, onIncludeMediaChange = {}, onExport = {}, onImport = {}, onCancel = {}, onDismiss = {})
             },
+            updates = updates,
         )
     }
 
@@ -72,6 +89,11 @@ class SettingsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     @Config(qualifiers = "fa-ldrtl-w412dp-h1400dp-xxhdpi")
     fun rootPersian() = root("settings-root-fa", rtl = true, system = system.copy(canOverlay = false))
+
+    /** A newer Essage is out: the About row says so. */
+    @Test
+    @Config(qualifiers = "w412dp-h1400dp-xxhdpi")
+    fun rootUpdate() = root("settings-root-update", updateAvailable = true)
 
     @Test
     fun searchEnglish() = root("settings-search", query = "clipboard")
@@ -154,7 +176,58 @@ class SettingsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     @Test
     @Config(qualifiers = "fa-ldrtl$TALL_SUFFIX")
-    fun aboutPersian() = page("settings-about-fa", SettingsPage.About, rtl = true)
+    fun aboutPersian() = page("settings-about-fa", SettingsPage.About, rtl = true, updates = upToDate)
+
+    private val offer = UpdateOffer(
+        release = Release(
+            tag = "v9.9.9",
+            name = "Essage 9.9.9",
+            notes = "**New**\n- A pocket calendar, made up for this picture.\n- Faster search.\n\n**Fixed**\n- Scrolling no longer jumps.\n\n**Verify the download**\n\n| | |\n",
+            pageUrl = "https://example.com/release",
+            draft = false,
+            prerelease = false,
+            assets = emptyList(),
+        ),
+        apk = ReleaseAsset("essage-9.9.9-9999.apk", 7_547_173, "https://example.com/a.apk"),
+        checksums = ReleaseAsset("SHA256SUMS.txt", 88, "https://example.com/s.txt"),
+        versionName = "9.9.9",
+        versionCode = 9999,
+    )
+    private val available = UpdateUi(support = UpdateSupport.Supported, currentVersion = "0.0.3", offer = offer)
+    private val upToDate = UpdateUi(support = UpdateSupport.Supported, currentVersion = "0.0.3", lastChecked = System.currentTimeMillis() - 2 * 60 * 60 * 1000)
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun updateAvailable() = page("settings-update-available", SettingsPage.About, updates = available)
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl$TALL_SUFFIX")
+    fun updateAvailablePersian() = page("settings-update-available-fa", SettingsPage.About, rtl = true, updates = available)
+
+    @Test
+    fun updateDownloading() = page("settings-update-downloading", SettingsPage.About, updates = available.copy(phase = UpdatePhase.Downloading(3_100_000, 7_547_173)))
+
+    @Test
+    fun updateNeedsPermission() = page("settings-update-permission", SettingsPage.About, updates = available.copy(phase = UpdatePhase.NeedsPermission))
+
+    @Test
+    fun updateInstalling() = page("settings-update-installing", SettingsPage.About, updates = available.copy(phase = UpdatePhase.Installing(confirming = true)))
+
+    @Test
+    fun updateCancelled() = page("settings-update-cancelled", SettingsPage.About, updates = available.copy(phase = UpdatePhase.Ready, error = UpdateError.InstallCancelled))
+
+    @Test
+    fun updateOffline() = page("settings-update-offline", SettingsPage.About, updates = upToDate.copy(error = UpdateError.Offline))
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl$PIXEL_SUFFIX")
+    fun updateCorruptPersian() = page("settings-update-corrupt-fa", SettingsPage.About, rtl = true, updates = available.copy(error = UpdateError.Corrupt))
+
+    @Test
+    fun updateUpToDate() = page("settings-update-up-to-date", SettingsPage.About, updates = upToDate)
+
+    @Test
+    fun updateTestBuild() = page("settings-update-test-build", SettingsPage.About, updates = UpdateUi(support = UpdateSupport.TestBuild))
 }
 
 private const val TALL_SUFFIX = "-w412dp-h2400dp-xxhdpi"

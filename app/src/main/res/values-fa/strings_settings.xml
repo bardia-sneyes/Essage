@@ -292,14 +292,13 @@
     <string name="set_page_storage">فضا و پشتیبان‌گیری</string>
     <string name="set_page_storage_summary">پشتیبان‌گیری، بازیابی، حذف پیام‌های قدیمی</string>
     <string name="set_page_about">دربارهٔ Essage</string>
-    <string name="set_page_about_summary">برنامهٔ پیش‌فرض پیامک و نسخه</string>
+    <string name="set_page_about_summary">به‌روزرسانی‌ها، برنامهٔ پیش‌فرض پیامک، سازنده</string>
     <string name="set_group_popup">پنجره</string>
     <string name="set_group_copying">کپی</string>
     <string name="set_group_codes_privacy">حریم خصوصی و پاک‌سازی</string>
     <string name="set_group_troubleshooting">عیب‌یابی</string>
     <string name="set_group_notifications">اعلان‌ها</string>
     <string name="set_not_default_notice">Essage هنوز برنامهٔ پیامک شما نیست و پیامک‌ها به برنامهٔ دیگری می‌روند. آن را پیش‌فرض کنید تا پیامک‌ها را همین‌جا بفرستید و دریافت کنید.</string>
-    <string name="upd_badge">به‌روزرسانی</string>
 
     <!-- About: who made Essage -->
     <string name="about_made_by">سازنده</string>

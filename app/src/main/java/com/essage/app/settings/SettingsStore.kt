@@ -133,6 +133,8 @@ data class AppSettings(
     val setupSpamChosen: Boolean = false,
     /** The "finish setting up" card at the top of Settings was put away. */
     val setupCardDismissed: Boolean = false,
+    /** Ask GitHub about once a week whether a newer Essage is out (About > Updates). */
+    val autoUpdateCheck: Boolean = true,
 ) {
     /** How the spam lists are applied, for core:data's [com.essage.core.data.SpamLists]. */
     val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts, ads = spamAds)
@@ -203,6 +205,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_SETUP_SEEN, next.setupSeen)
             putBoolean(KEY_SETUP_SPAM, next.setupSpamChosen)
             putBoolean(KEY_SETUP_CARD_DISMISSED, next.setupCardDismissed)
+            putBoolean(KEY_AUTO_UPDATE_CHECK, next.autoUpdateCheck)
         }
     }
 
@@ -241,6 +244,7 @@ class SettingsStore(context: Context) {
             setupSeen = prefs.getBoolean(KEY_SETUP_SEEN, defaults.setupSeen),
             setupSpamChosen = prefs.getBoolean(KEY_SETUP_SPAM, defaults.setupSpamChosen),
             setupCardDismissed = prefs.getBoolean(KEY_SETUP_CARD_DISMISSED, defaults.setupCardDismissed),
+            autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, defaults.autoUpdateCheck),
         )
     }
 
@@ -281,5 +285,6 @@ class SettingsStore(context: Context) {
         private const val KEY_SETUP_SEEN = "setup_seen"
         private const val KEY_SETUP_SPAM = "setup_spam_chosen"
         private const val KEY_SETUP_CARD_DISMISSED = "setup_card_dismissed"
+        private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
     }
 }

@@ -17,6 +17,7 @@ import com.essage.app.lock.AppLock
 import com.essage.app.widget.EssageWidget
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import com.essage.app.update.Updates
 import com.essage.app.settings.NotificationPreview
 import kotlinx.coroutines.flow.filterNotNull
 import com.essage.app.notifications.Notifier
@@ -103,6 +104,9 @@ class EssageApp : Application() {
     /** Runs export / import outside any screen so leaving Settings doesn't cancel them. */
     val backup: BackupController by lazy { BackupController(data.backup, appScope) }
 
+    /** Checks GitHub for a newer Essage and installs it (Settings > About). */
+    val updates: Updates by lazy { Updates(this, appScope) }
+
     @Volatile private var inForeground = false
 
     /** For work that must outlive a screen, e.g. a receiver's goAsync() job. */
@@ -121,6 +125,8 @@ class EssageApp : Application() {
                     lock.onForeground()
                     inForeground = true
                     sweepSpam()
+                    // At most about once a week, and only a plain request for the latest release.
+                    updates.maybeCheckInBackground(settings.current.autoUpdateCheck)
                 }
 
                 override fun onStop(owner: LifecycleOwner) {

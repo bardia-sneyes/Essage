@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > About > Updates: new versions from GitHub releases -->
+    <string name="upd_title">Updates</string>
+    <string name="upd_search_detail">Check for a new version of Essage and install it</string>
+    <string name="upd_check">Check for updates</string>
+    <string name="upd_check_now">Check now</string>
+    <string name="upd_checking">Asking GitHub…</string>
+    <string name="upd_up_to_date">Essage is up to date</string>
+    <string name="upd_checked_at">You have %1$s · checked %2$s</string>
+    <string name="upd_never_checked">You have %1$s</string>
+    <string name="upd_available">Essage %1$s is available</string>
+    <string name="upd_available_detail">You have %1$s · %2$s download</string>
+    <string name="upd_whats_new">What\'s new</string>
+    <string name="upd_download">Download and install</string>
+    <string name="upd_downloading">Downloading %1$s of %2$s</string>
+    <string name="upd_cancel">Cancel</string>
+    <string name="upd_verifying">Checking the download is genuine…</string>
+    <string name="upd_ready">Downloaded, and checked against the release\'s checksum and signing key.</string>
+    <string name="upd_install">Install</string>
+    <string name="upd_permission">Android asks you once to let Essage install apps. It only ever installs Essage\'s own updates.</string>
+    <string name="upd_allow">Allow</string>
+    <string name="upd_installing">Waiting for Android to install it. Your messages and settings stay.</string>
+    <string name="upd_continue_install">Continue installing</string>
+    <string name="upd_auto">Check automatically</string>
+    <string name="upd_auto_detail">About once a week. Only asks GitHub for the latest release; nothing about you is sent.</string>
+    <string name="upd_all_releases">All releases on GitHub</string>
+    <string name="upd_test_build">This is a test build (%1$s). Android treats it as a separate app, so releases from GitHub can\'t update it. Install the release APK from GitHub to get updates.</string>
+    <string name="upd_other_key">This copy of Essage isn\'t signed with the release key, so Android won\'t let a release from GitHub replace it.</string>
+    <string name="upd_err_offline">No connection. Check your internet and try again.</string>
+    <string name="upd_err_rate_limited">GitHub is limiting requests from your network. Try again after %1$s.</string>
+    <string name="upd_err_rate_limited_later">GitHub is limiting requests from your network. Try again in a while.</string>
+    <string name="upd_err_server">GitHub answered with an error (%1$d). Try again later.</string>
+    <string name="upd_err_bad_release">The latest release on GitHub doesn\'t look right, so Essage won\'t use it.</string>
+    <string name="upd_err_no_checksum">The release lists no checksum for its APK, so Essage won\'t install it.</string>
+    <string name="upd_err_corrupt">The download didn\'t match its checksum, so it was deleted. Try again.</string>
+    <string name="upd_err_not_genuine">The download isn\'t a genuine Essage update (wrong app, version or signature), so it was deleted.</string>
+    <string name="upd_err_no_space">Not enough free storage to download the update.</string>
+    <string name="upd_err_storage">Couldn\'t save the download. Try again.</string>
+    <string name="upd_err_install_cancelled">Not installed. Tap Install when you\'re ready.</string>
+    <string name="upd_err_install_failed">Android couldn\'t install the update. Try again.</string>
+    <string name="upd_err_install_storage">Not enough free storage to install the update.</string>
+    <string name="upd_err_install_incompatible">This phone can\'t run this version of Essage.</string>
+    <string name="upd_err_install_blocked">Android blocked the install. Check that Essage may install apps.</string>
+    <string name="upd_err_install_conflict">Android refused the update because it doesn\'t match the installed app.</string>
+    <string name="upd_badge">Update</string>
+</resources>

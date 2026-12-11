@@ -85,6 +85,8 @@ object SettingsIndex {
         add(SettingEntry("analysis_export", st, R.string.set_backup_analysis_export, R.string.set_backup_analysis_detail))
         add(SettingEntry("delete_old_messages", st, R.string.set_delete_old_messages, R.string.set_delete_old_messages_detail))
         val ab = SettingsPage.About
+        add(SettingEntry("updates", ab, R.string.upd_title, R.string.upd_search_detail))
+        add(SettingEntry("auto_update", ab, R.string.upd_auto, R.string.upd_auto_detail))
         add(SettingEntry("default_app", ab, R.string.set_section_default, R.string.set_is_default_detail))
         add(SettingEntry("creator", ab, R.string.about_made_by, R.string.about_creator_name))
         add(SettingEntry("github", ab, R.string.about_github, R.string.about_creator_name))

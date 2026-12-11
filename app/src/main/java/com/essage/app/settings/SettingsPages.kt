@@ -12,9 +12,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.essage.app.R
+import com.essage.app.update.UpdateUi
 import com.essage.app.conversation.SimChoice
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.CardRowTextStart
@@ -56,6 +58,9 @@ internal fun SettingsPageContent(
     focusRow: String? = null,
     /** The backup and restore controls, on the storage page. */
     backupSection: @Composable () -> Unit = {},
+    /** Updates from GitHub, on About; null leaves the card out. */
+    updates: UpdateUi? = null,
+    updateActions: UpdateActions = UpdateActions(),
 ) {
     val groups = when (page) {
         SettingsPage.Appearance -> appearanceGroups(settings, system, actions)
@@ -64,7 +69,7 @@ internal fun SettingsPageContent(
         SettingsPage.Spam -> spamGroups(settings, actions)
         SettingsPage.Privacy -> privacyGroups(settings, system, actions)
         SettingsPage.Storage -> storageGroups(settings, actions, backupSection)
-        SettingsPage.About -> aboutGroups(system, actions)
+        SettingsPage.About -> aboutGroups(settings, system, actions, updates, updateActions)
     }
     val listState = rememberLazyListState()
     LaunchedEffect(focusRow) {
@@ -417,7 +422,24 @@ private fun storageGroups(settings: AppSettings, actions: SettingsActions, backu
 }
 
 @Composable
-private fun aboutGroups(system: SettingsSystem, actions: SettingsActions): List<PageGroup> = listOf(
+private fun aboutGroups(
+    settings: AppSettings,
+    system: SettingsSystem,
+    actions: SettingsActions,
+    updates: UpdateUi?,
+    updateActions: UpdateActions,
+): List<PageGroup> = listOfNotNull(
+    updates?.takeIf { it.support != null }?.let { ui ->
+        PageGroup("updates", stringResource(R.string.upd_title), setOf("updates", "auto_update")) {
+            UpdateCard(
+                ui = ui,
+                autoCheck = settings.autoUpdateCheck,
+                packageName = LocalContext.current.packageName,
+                actions = updateActions,
+                onOpenLink = actions.onOpenLink,
+            )
+        }
+    },
     PageGroup("default", stringResource(R.string.set_section_default), setOf("default_app")) {
         val isDefault = system.isDefault
         CardRow(

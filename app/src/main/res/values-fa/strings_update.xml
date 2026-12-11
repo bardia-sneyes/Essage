@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > About > Updates: new versions from GitHub releases -->
+    <string name="upd_title">به‌روزرسانی‌ها</string>
+    <string name="upd_search_detail">بررسی و نصب نسخهٔ تازهٔ Essage</string>
+    <string name="upd_check">بررسی به‌روزرسانی</string>
+    <string name="upd_check_now">بررسی</string>
+    <string name="upd_checking">در حال پرسیدن از GitHub…</string>
+    <string name="upd_up_to_date">Essage به‌روز است</string>
+    <string name="upd_checked_at">نسخهٔ شما %1$s · بررسی‌شده %2$s</string>
+    <string name="upd_never_checked">نسخهٔ شما %1$s</string>
+    <string name="upd_available">Essage %1$s آماده است</string>
+    <string name="upd_available_detail">نسخهٔ شما %1$s · دانلود %2$s</string>
+    <string name="upd_whats_new">چه چیزهایی تازه است</string>
+    <string name="upd_download">دانلود و نصب</string>
+    <string name="upd_downloading">در حال دانلود %1$s از %2$s</string>
+    <string name="upd_cancel">لغو</string>
+    <string name="upd_verifying">در حال بررسی اصالت فایل دانلودشده…</string>
+    <string name="upd_ready">دانلود شد و با چک‌سام و کلید امضای نسخه تطبیق داده شد.</string>
+    <string name="upd_install">نصب</string>
+    <string name="upd_permission">اندروید یک بار از شما می‌خواهد اجازه دهید Essage برنامه نصب کند. Essage فقط به‌روزرسانی‌های خودش را نصب می‌کند.</string>
+    <string name="upd_allow">اجازه دادن</string>
+    <string name="upd_installing">در انتظار نصب توسط اندروید. پیام‌ها و تنظیمات شما می‌مانند.</string>
+    <string name="upd_continue_install">ادامهٔ نصب</string>
+    <string name="upd_auto">بررسی خودکار</string>
+    <string name="upd_auto_detail">حدوداً هفته‌ای یک بار. فقط آخرین نسخه را از GitHub می‌پرسد و هیچ چیزی دربارهٔ شما فرستاده نمی‌شود.</string>
+    <string name="upd_all_releases">همهٔ نسخه‌ها در GitHub</string>
+    <string name="upd_test_build">این یک نسخهٔ آزمایشی است (%1$s). اندروید آن را برنامه‌ای جدا می‌داند، پس نسخه‌های GitHub نمی‌توانند آن را به‌روز کنند. برای دریافت به‌روزرسانی، APK اصلی را از GitHub نصب کنید.</string>
+    <string name="upd_other_key">این نسخه از Essage با کلید رسمی امضا نشده است، پس اندروید اجازه نمی‌دهد نسخه‌ای از GitHub جایگزینش شود.</string>
+    <string name="upd_err_offline">اتصال برقرار نیست. اینترنت را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="upd_err_rate_limited">GitHub درخواست‌های شبکهٔ شما را محدود کرده است. بعد از %1$s دوباره امتحان کنید.</string>
+    <string name="upd_err_rate_limited_later">GitHub درخواست‌های شبکهٔ شما را محدود کرده است. کمی بعد دوباره امتحان کنید.</string>
+    <string name="upd_err_server">GitHub با خطا پاسخ داد (%1$d). بعداً دوباره امتحان کنید.</string>
+    <string name="upd_err_bad_release">آخرین نسخه در GitHub درست به نظر نمی‌رسد، پس Essage از آن استفاده نمی‌کند.</string>
+    <string name="upd_err_no_checksum">این نسخه چک‌سامی برای فایل APK ندارد، پس Essage آن را نصب نمی‌کند.</string>
+    <string name="upd_err_corrupt">فایل دانلودشده با چک‌سامش جور نبود و پاک شد. دوباره امتحان کنید.</string>
+    <string name="upd_err_not_genuine">فایل دانلودشده به‌روزرسانی اصلی Essage نیست (برنامه، نسخه یا امضای نادرست)، پس پاک شد.</string>
+    <string name="upd_err_no_space">فضای خالی کافی برای دانلود به‌روزرسانی نیست.</string>
+    <string name="upd_err_storage">ذخیرهٔ فایل دانلودشده ممکن نشد. دوباره امتحان کنید.</string>
+    <string name="upd_err_install_cancelled">نصب نشد. هر وقت آماده بودید «نصب» را بزنید.</string>
+    <string name="upd_err_install_failed">اندروید نتوانست به‌روزرسانی را نصب کند. دوباره امتحان کنید.</string>
+    <string name="upd_err_install_storage">فضای خالی کافی برای نصب به‌روزرسانی نیست.</string>
+    <string name="upd_err_install_incompatible">این گوشی نمی‌تواند این نسخهٔ Essage را اجرا کند.</string>
+    <string name="upd_err_install_blocked">اندروید نصب را مسدود کرد. بررسی کنید که Essage اجازهٔ نصب برنامه داشته باشد.</string>
+    <string name="upd_err_install_conflict">اندروید به‌روزرسانی را نپذیرفت، چون با برنامهٔ نصب‌شده جور نیست.</string>
+    <string name="upd_badge">به‌روزرسانی</string>
+</resources>

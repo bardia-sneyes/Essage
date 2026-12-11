@@ -292,14 +292,13 @@
     <string name="set_page_storage">Storage &amp; backup</string>
     <string name="set_page_storage_summary">Back up, restore, delete old messages</string>
     <string name="set_page_about">About Essage</string>
-    <string name="set_page_about_summary">Default SMS app and version</string>
+    <string name="set_page_about_summary">Updates, default SMS app, who made it</string>
     <string name="set_group_popup">Popup</string>
     <string name="set_group_copying">Copying</string>
     <string name="set_group_codes_privacy">Privacy &amp; clean-up</string>
     <string name="set_group_troubleshooting">Troubleshooting</string>
     <string name="set_group_notifications">Notifications</string>
     <string name="set_not_default_notice">Essage isn\'t your SMS app yet, so texts go to another app. Make it the default to send and receive them here.</string>
-    <string name="upd_badge">Update</string>
 
     <!-- About: who made Essage -->
     <string name="about_made_by">Made by</string>

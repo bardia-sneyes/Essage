@@ -161,12 +161,21 @@ fun SettingsScreen(
         onOpenLink = { url -> openLink(context, url) },
     )
 
+    val updates = app.updates
+    val updateUi by updates.ui.collectAsStateWithLifecycle()
+    // Back from Android's "Install unknown apps" screen: an install waiting for it carries on.
+    LifecycleResumeEffect(updates) {
+        updates.onResume()
+        onPauseOrDispose {}
+    }
+
     if (page == null) {
         SettingsRootContent(
             settings = settings,
             system = system,
             actions = actions,
             onBack = onBack,
+            updateAvailable = updateUi.updateAvailable,
             setupPending = if (onOpenSetup != null && settings.setupSeen && !settings.setupCardDismissed) {
                 pendingSetupSteps(settings.otpOverlay, system.canOverlay, settings.setupSpamChosen)
             } else {
@@ -188,6 +197,16 @@ fun SettingsScreen(
                     onIncludeMediaChange = { on -> store.update { it.copy(backupIncludeMedia = on) } },
                 )
             },
+            updates = updateUi,
+            updateActions = UpdateActions(
+                onCheck = updates::check,
+                onDownload = { updates.download(install = true) },
+                onCancel = updates::cancel,
+                onInstall = updates::install,
+                onAllowInstall = { updates.openInstallPermission(context) },
+                onContinueInstall = { updates.continueInstall(context) },
+                onAutoCheckChange = { on -> store.update { it.copy(autoUpdateCheck = on) } },
+            ),
         )
     }
 }
