@@ -202,4 +202,9 @@
     </plurals>
     <string name="conv_delete_one_message">It\'s removed from this phone.</string>
     <string name="conv_delete_many_message">They\'re removed from this phone.</string>
+    <string name="conv_jump_latest">Jump to the latest message</string>
+    <plurals name="conv_new_below">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
 </resources>

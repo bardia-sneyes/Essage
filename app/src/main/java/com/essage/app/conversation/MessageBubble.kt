@@ -1,5 +1,17 @@
 package com.essage.app.conversation
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.shrinkOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.core.designsystem.theme.directionOf
 import com.essage.core.designsystem.theme.withPersianFont
@@ -10,11 +22,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -199,6 +209,38 @@ internal fun MessageBubble(
         label = "bubbleInset",
     )
     val starredLabel = stringResource(R.string.conv_starred)
+    // A status change seen on screen plays (the label rolls, "Not sent" shakes); a bubble scrolled
+    // back into view shows its status as it is. [liveStatus] is true for the composition that first
+    // sees a new status.
+    var seenStatus by remember(message.id) { mutableStateOf(message.status) }
+    val liveStatus = seenStatus != message.status
+    val shake = remember { Animatable(0f) }
+    if (outgoing) {
+        val haptics = rememberEssageHaptics()
+        LaunchedEffect(message.status) {
+            val was = seenStatus
+            seenStatus = message.status
+            if (was != message.status && message.status == MessageStatus.Failed) {
+                haptics.threshold()
+                // One small side-to-side shake, dying out.
+                if (!reduced) shake.animateTo(0f, FailShake, initialVelocity = 260f)
+            }
+        }
+    }
+    // Brand face to danger face: a crossfade, not a cut. Starts settled, so only a live failure fades.
+    val failure by animateFloatAsState(
+        targetValue = if (failed) 1f else 0f,
+        animationSpec = EssageMotion.crossfade<Float>().orSnap(reduced),
+        label = "bubbleFailure",
+    )
+    // Still on its way: a touch see-through, solid once the text is out.
+    val landing = animateFloatAsState(
+        targetValue = if (outgoing && message.status.isOnItsWay) IN_FLIGHT_ALPHA else 1f,
+        animationSpec = EssageMotion.crossfade<Float>().orSnap(reduced),
+        label = "bubbleLanding",
+    )
+    // The star pops only when starred while on screen, not each time the bubble scrolls back in.
+    val starArrives = remember(message.id) { !starred }
     val onRetryOrToggle: () -> Unit = if (selectionMode) onToggleSelect else onRetry
     val retryLabel = stringResource(R.string.conv_load_retry)
     val tint = colors.content
@@ -299,21 +341,34 @@ internal fun MessageBubble(
                 // A message with nothing to show still gets an empty bubble, so it can be long-pressed.
                 if (hasText || (pending == null && message.attachments.isEmpty())) {
                     val face = when {
-                        failed -> Modifier
+                        outgoing && failure >= 1f -> Modifier
                             .background(colors.danger.copy(alpha = if (colors.isDark) 0.16f else 0.10f), shape)
                             .border(1.dp, colors.danger.copy(alpha = 0.55f), shape)
-                        outgoing -> Modifier
-                            .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = if (entry.endsRun) 0.14f else 0.08f)
-                            .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape)
+                        outgoing -> {
+                            // [failure] is 0 for a normal bubble; between 0 and 1 the brand face fades
+                            // out under the danger one.
+                            val brand = 1f - failure
+                            Modifier
+                                .glow(shape, 16.dp, brush = colors.brand, offsetY = 6.dp, alpha = (if (entry.endsRun) 0.14f else 0.08f) * brand)
+                                .background(outgoingBrush(colors.brandStart, colors.brandMid, colors.brandEnd), shape, alpha = brand)
+                                .background(colors.danger.copy(alpha = (if (colors.isDark) 0.16f else 0.10f) * failure), shape)
+                                .border(1.dp, colors.danger.copy(alpha = 0.55f * failure), shape)
+                        }
                         else -> Modifier
                             .softShadow(shape, EssageTheme.elevation.low, colors.shadow, enabled = !colors.isDark)
                             .background(colors.incoming, shape)
                             .border(1.dp, colors.glassBorder, shape)
                     }
-                    val ink = if (outgoing && !failed) colors.onAccent else colors.content
+                    val ink = if (outgoing) lerp(colors.onAccent, colors.content, failure) else colors.content
                     ReactionOverlay(entry.reactions, outgoing) {
                     Box(
                         Modifier
+                            .graphicsLayer {
+                                translationX = shake.value.dp.toPx()
+                                alpha = landing.value
+                                // Fades the glow with the fill instead of clipping it to an offscreen layer.
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            }
                             .then(face)
                             .gradientBorder(2.dp, Brush.linearGradient(colors.glowColors), shape, alpha = ring)
                             .clip(shape)
@@ -395,28 +450,22 @@ internal fun MessageBubble(
                             style = type.caption,
                             color = colors.contentMuted,
                         )
-                        if (starred) StarMark(Modifier.semantics { contentDescription = starredLabel })
+                        if (starred) StarMark(Modifier.semantics { contentDescription = starredLabel }, animate = starArrives)
                         val sim = simMarkers[message.subscriptionId]
                         if (sim != null) {
                             Text(text = "·  $sim", style = type.caption, color = colors.contentMuted)
                         }
-                        val status = if (outgoing) statusLabel(message.status) else null
-                        if (status != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (message.status == MessageStatus.Delivered) {
-                                    Glyph(GlyphType.Check, size = 13.dp, color = colors.accentText)
-                                }
-                                Text(
-                                    text = status,
-                                    style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
-                                    color = when {
-                                        failed -> colors.danger
-                                        message.status == MessageStatus.Delivered -> colors.accentText
-                                        else -> colors.contentMuted
-                                    },
-                                    // "Not sent" is announced when it happens, not only when the bubble is reached.
-                                    modifier = if (failed) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
-                                )
+                        if (outgoing && statusLabel(message.status) != null) {
+                            // A new status rolls up into place; Delivered's check pops in.
+                            AnimatedContent(
+                                targetState = message.status,
+                                transitionSpec = {
+                                    (slideInVertically(EssageMotion.snappy<IntOffset>().orSnap(reduced)) { it } + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)))
+                                        .togetherWith(slideOutVertically(EssageMotion.snappy<IntOffset>().orSnap(reduced)) { -it } + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)))
+                                },
+                                label = "bubbleStatus",
+                            ) { status ->
+                                StatusLabel(status, popCheck = liveStatus && !reduced)
                             }
                         }
                         // A text usually goes within a second: Cancel appears only once sending is taking a
@@ -434,9 +483,11 @@ internal fun MessageBubble(
                         // Folds away on a spring once the text is out, so the thread doesn't lurch by its height.
                         AnimatedVisibility(
                             visible = onItsWay && cancelReady && !selectionMode,
-                            enter = expandVertically(EssageMotion.standard<IntSize>().orSnap(reduced)) +
+                            // Both ways: folding only its height would hold its width, and the time
+                            // and status beside it would jump when it finally went.
+                            enter = expandIn(EssageMotion.standard<IntSize>().orSnap(reduced)) +
                                 fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
-                            exit = shrinkVertically(EssageMotion.snappy<IntSize>().orSnap(reduced)) +
+                            exit = shrinkOut(EssageMotion.snappy<IntSize>().orSnap(reduced)) +
                                 fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
                         ) {
                             Tag(
@@ -452,6 +503,7 @@ internal fun MessageBubble(
                         Modifier
                             .padding(top = spacing.xs, start = spacing.s, end = spacing.s)
                             .semantics { contentDescription = starredLabel },
+                        animate = starArrives,
                     )
                 }
             }
@@ -459,6 +511,47 @@ internal fun MessageBubble(
     }
     }
 }
+
+/** An outgoing bubble's status under it: Delivered in the accent with a check, Not sent in danger. */
+@Composable
+private fun StatusLabel(status: MessageStatus, popCheck: Boolean) {
+    val colors = EssageTheme.colors
+    val type = EssageTheme.typography
+    val text = statusLabel(status) ?: return
+    val failed = status == MessageStatus.Failed
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (status == MessageStatus.Delivered) {
+            val pop = remember { Animatable(if (popCheck) 0.3f else 1f) }
+            LaunchedEffect(Unit) { if (pop.value < 1f) pop.animateTo(1f, EssageMotion.bouncy()) }
+            Glyph(
+                GlyphType.Check,
+                size = 13.dp,
+                color = colors.accentText,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
+            )
+        }
+        Text(
+            text = text,
+            style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
+            color = when {
+                failed -> colors.danger
+                status == MessageStatus.Delivered -> colors.accentText
+                else -> colors.contentMuted
+            },
+            // "Not sent" is announced when it happens, not only when the bubble is reached.
+            modifier = if (failed) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        )
+    }
+}
+
+/** A sending bubble's opacity until the text is out. */
+private const val IN_FLIGHT_ALPHA = 0.72f
+
+/** The "Not sent" shake: loose and quick, so a kick dies out in a couple of swings. */
+private val FailShake = spring<Float>(dampingRatio = 0.3f, stiffness = 900f)
 
 /** How long a text has been on its way; "Cancel sending" waits for [CANCEL_AFTER_MILLIS] of it. */
 private fun sendingFor(sentAtMillis: Long): Long = System.currentTimeMillis() - sentAtMillis
@@ -559,7 +652,7 @@ private fun annotate(
 private fun QuoteBlock(quote: Quote, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val type = EssageTheme.typography
     val spacing = EssageTheme.spacing
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier
             .clip(shape)

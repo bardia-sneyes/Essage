@@ -1,6 +1,17 @@
 package com.essage.app.conversation
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
@@ -1164,6 +1175,16 @@ internal fun ConversationContent(
             state.summary?.let { SummaryBlock(it) }
         }
 
+        JumpToLatest(
+            listState = listState,
+            entries = entries,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                // Rides just above the composer; its height is read when placing, not composing.
+                .offset { IntOffset(0, -bottomHeight) }
+                .padding(bottom = spacing.s),
+        )
+
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -1180,6 +1201,82 @@ internal fun ConversationContent(
             onPick = actions.onPickAttachment,
             onDismiss = actions.onDismissAttach,
         )
+    }
+}
+
+/**
+ * A pill over the bottom of the thread once the newest messages have scrolled out of view. It
+ * counts texts that came in since, lighting up in the brand fill when there are any, and a tap
+ * glides back to the newest message.
+ */
+@Composable
+private fun JumpToLatest(listState: LazyListState, entries: List<ConversationEntry>?, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val spacing = EssageTheme.spacing
+    val reduced = EssageTheme.reducedMotion
+    val scope = rememberCoroutineScope()
+    val haptics = rememberEssageHaptics()
+    val away by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
+    val latest by rememberUpdatedState(entries)
+    // The newest message when the reader scrolled away: incoming texts newer than it are unseen.
+    var anchor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(away) { anchor = if (away) latest?.firstOrNull { it is ConversationEntry.Bubble }?.key else null }
+    val unseen = remember(entries, anchor) {
+        val at = entries?.indexOfFirst { it.key == anchor } ?: -1
+        if (anchor == null || entries == null || at <= 0) {
+            0
+        } else {
+            entries.subList(0, at).count { it is ConversationEntry.Bubble && it.message.direction == Direction.Incoming }
+        }
+    }
+    AnimatedVisibility(
+        visible = away,
+        modifier = modifier,
+        enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
+        exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
+    ) {
+        val label = stringResource(R.string.conv_jump_latest)
+        val count = if (unseen > 0) pluralStringResource(R.plurals.conv_new_below, unseen, unseen) else null
+        val lit by animateFloatAsState(
+            targetValue = if (unseen > 0) 1f else 0f,
+            animationSpec = EssageMotion.standard<Float>().orSnap(reduced),
+            label = "jumpLit",
+        )
+        val pill = EssageTheme.shapes.pill
+        val ink = lerp(colors.content, colors.onAccent, lit)
+        Row(
+            Modifier
+                .clip(pill)
+                .clickable(role = Role.Button, onClickLabel = label) {
+                    haptics.tick()
+                    scope.launch {
+                        // From far up, jump most of the way first so the glide stays short.
+                        if (listState.firstVisibleItemIndex > 24) listState.scrollToItem(8)
+                        listState.animateScrollToItem(0)
+                    }
+                }
+                .semantics(mergeDescendants = true) { contentDescription = if (count != null) "$count. $label" else label }
+                .glass(pill, colors)
+                .drawBehind { drawRoundRect(colors.brand, alpha = lit, cornerRadius = CornerRadius(size.height / 2)) }
+                .heightIn(min = 40.dp)
+                .padding(horizontal = spacing.m, vertical = spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            Glyph(GlyphType.ChevronDown, size = 18.dp, color = ink)
+            AnimatedVisibility(
+                visible = count != null,
+                enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) + fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)),
+                exit = shrinkHorizontally(EssageMotion.snappy<IntSize>().orSnap(reduced)) + fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)),
+            ) {
+                // Keeps the last count while it folds away.
+                var shown by remember { mutableStateOf(count.orEmpty()) }
+                if (count != null) shown = count
+                Text(shown, style = EssageTheme.typography.label, color = ink, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -1425,23 +1522,44 @@ private fun Composer(
                     }
                 }
             }
-            // Nothing typed or attached: the mic takes Send's place (hold to record a voice note).
-            if (onVoiceStart != null && canSend && (recording != null || (draft.isBlank() && attachments.isEmpty()))) {
-                MicButton(
-                    recording = recording,
-                    onStart = onVoiceStart,
-                    onRelease = onVoiceFinish,
-                    onCancel = onVoiceCancel,
-                    onSlide = { slide = it },
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            } else {
-                SendButton(
-                    ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
-                    onSend = onSend,
-                    onSchedule = onSchedule,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
+            // Nothing typed or attached: the mic takes Send's place (hold to record a voice note). The
+            // two read as one disc: the mic fades as the first letter lands, and Send, appearing in its
+            // place, lights up and lifts its arrow.
+            val micMode = onVoiceStart != null && canSend && (recording != null || (draft.isBlank() && attachments.isEmpty()))
+            // A short fade between the two, each faded draw by draw (no offscreen layer), so Send's glow
+            // isn't cut square as it fades in. The one being shown sits on top and takes touches.
+            val micShown by animateFloatAsState(
+                targetValue = if (micMode) 1f else 0f,
+                animationSpec = tween<Float>(MIC_SEND_FADE_MILLIS).orSnap(reduced),
+                label = "micOrSend",
+            )
+            Box(Modifier.padding(bottom = 2.dp), contentAlignment = Alignment.Center) {
+                if (micShown < 1f) {
+                    SendButton(
+                        ready = canSend && (draft.isNotBlank() || attachments.isNotEmpty()),
+                        onSend = onSend,
+                        onSchedule = onSchedule,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = 1f - micShown
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                    )
+                }
+                if (micShown > 0f && onVoiceStart != null) {
+                    MicButton(
+                        recording = recording,
+                        onStart = onVoiceStart,
+                        onRelease = onVoiceFinish,
+                        onCancel = onVoiceCancel,
+                        onSlide = { slide = it },
+                        modifier = Modifier
+                            .zIndex(if (micMode) 1f else 0f)
+                            .graphicsLayer {
+                                alpha = micShown
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            },
+                    )
+                }
             }
         }
     }
@@ -1465,6 +1583,8 @@ private class BarPadding(
     override fun calculateBottomPadding(): Dp = with(density) { bottom().toDp() } + gap
 }
 
+private const val MIC_SEND_FADE_MILLIS = 110
+
 /** The attach button beside the field, and Send / mic on the other side. */
 private val ComposerSideButton = 44.dp
 
@@ -1480,11 +1600,14 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
     val haptics = rememberEssageHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val morph by animateFloatAsState(
-        targetValue = if (ready) 1f else 0f,
-        animationSpec = EssageMotion.bouncy<Float>().orSnap(reduced),
-        label = "sendMorph",
-    )
+    // Starts dark even when it appears ready (taking the mic's place as the first letter is typed),
+    // so it always lights up on screen.
+    val lightUp = remember { Animatable(if (reduced) (if (ready) 1f else 0f) else 0f) }
+    LaunchedEffect(ready) { lightUp.animateTo(if (ready) 1f else 0f, EssageMotion.bouncy<Float>().orSnap(reduced)) }
+    val morph = lightUp.value
+    // On send the arrow flies up, toward the bubble it just made.
+    val flick = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     val press by animateFloatAsState(
         targetValue = if (pressed && ready) 1f else 0f,
         animationSpec = EssageMotion.snappy<Float>().orSnap(reduced),
@@ -1511,7 +1634,16 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
                     onSchedule()
                 },
                 // The screen plays a confirm haptic for a send instead of the generic press.
-                onClick = onSend,
+                onClick = {
+                    onSend()
+                    if (!reduced) {
+                        scope.launch {
+                            flick.snapTo(0f)
+                            flick.animateTo(1f, EssageMotion.crossfade())
+                            flick.snapTo(0f)
+                        }
+                    }
+                },
             )
             .semantics { contentDescription = sendLabel }
             .minimumInteractiveComponentSize()
@@ -1533,7 +1665,8 @@ private fun SendButton(ready: Boolean, onSend: () -> Unit, onSchedule: () -> Uni
             color = lerp(colors.contentMuted, colors.onAccent, m),
             modifier = Modifier.graphicsLayer {
                 rotationZ = (1f - morph) * restAngle
-                translationY = (1f - m) * 1.dp.toPx()
+                translationY = (1f - m) * 1.dp.toPx() - flick.value * 18.dp.toPx()
+                alpha = 1f - flick.value
             },
         )
     }

@@ -202,4 +202,9 @@
     </plurals>
     <string name="conv_delete_one_message">از این گوشی حذف می‌شود.</string>
     <string name="conv_delete_many_message">این پیام‌ها از این گوشی حذف می‌شوند.</string>
+    <string name="conv_jump_latest">رفتن به آخرین پیام</string>
+    <plurals name="conv_new_below">
+        <item quantity="one">%d پیام جدید</item>
+        <item quantity="other">%d پیام جدید</item>
+    </plurals>
 </resources>
