@@ -4,4 +4,5 @@
     <string name="ds_search">جست‌وجو</string>
     <string name="ds_clear_search">پاک کردن جست‌وجو</string>
     <string name="ds_dismiss">بستن</string>
+    <string name="ds_back_to_top">بازگشت به بالا</string>
 </resources>

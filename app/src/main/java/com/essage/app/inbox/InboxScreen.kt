@@ -63,6 +63,8 @@ import com.essage.app.ui.FloatingClearance
 import com.essage.app.ui.SharedBounds
 import com.essage.app.ui.SharedContainer
 import com.essage.app.ui.SharedKeys
+import com.essage.app.ui.UNDO_WINDOW_MILLIS
+import com.essage.app.ui.glideToStart
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Counter
 import com.essage.core.designsystem.component.EmptyState
@@ -92,9 +94,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-
-/** How long a swiped-away thread can still be brought back. */
-private const val UNDO_WINDOW_MILLIS = 5_000L
 
 /** One inbox view model per screen; the archive gets its own instance of the same class. */
 @Composable
@@ -260,9 +259,10 @@ fun InboxScreen(
             },
             onSpam = if (item.conversation.isGroup) null else ({
                 menuFor = null
-                if (item.isSpam) viewModel.markNotSpam(item) else viewModel.reportSpam(item)
+                val mark = viewModel.judgeSpam(item, isSpam = !item.isSpam)
+                val message = res.getString(if (item.isSpam) R.string.inbox_snack_not_spam else R.string.inbox_snack_moved_to_spam, item.conversation.title)
                 scope.launch {
-                    snackbar.show(res.getString(if (item.isSpam) R.string.inbox_snack_not_spam else R.string.inbox_snack_moved_to_spam, item.conversation.title))
+                    if (snackbar.show(message, res.getString(R.string.inbox_undo), UNDO_WINDOW_MILLIS)) viewModel.undoJudgeSpam(mark)
                 }
             }),
         )
@@ -518,11 +518,13 @@ internal fun InboxContent(
         }
 
         InboxTopBar(
-            title = title,
+            // Further down the filter chips are out of sight: the bar says which one is in effect.
+            title = if (filter == InboxFilter.All) title else stringResource(filter.label),
             collapse = { if (state.loading) 0f else collapse },
             backdrop = backdrop,
             searchShown = searchInBar && !state.loading,
             markAllShown = unread > 0 && !state.loading,
+            onTitleClick = { openScope.launch { listState.glideToStart(reduced) } },
             onOpenSearch = onOpenSearch,
             onMarkAllRead = onMarkAllRead,
             onOpenSettings = onOpenSettings,

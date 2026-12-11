@@ -8,10 +8,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import com.essage.app.ui.ShowUndoNotices
+import com.essage.app.ui.glideToStart
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.app.settings.LinkPreviews as LinkPreviewsSetting
@@ -405,6 +408,8 @@ fun ConversationScreen(
             if (viewModel.notice.value == message) viewModel.clearNotice()
         }
     }
+
+    ShowUndoNotices(viewModel.undoNotices, snackbar)
 
     val onChip: (ChipAction) -> Unit = { chip ->
         haptics.confirm()
@@ -967,6 +972,16 @@ internal fun ConversationContent(
     // Older history that pages in later is not new either: only entries after the newest one seen then are.
     val initialNewest = remember(entries == null) { entries?.let { list -> list.maxOfOrNull { it.timeMillis() } ?: Long.MIN_VALUE } }
     val entered = remember { HashSet<String>() }
+    // A scheduled message that joins or comes back goes under the newest one, where the list would not
+    // show it: it keeps what was at the bottom in place. At the bottom already, follow it down.
+    var waiting by remember { mutableIntStateOf(scheduled.size) }
+    LaunchedEffect(scheduled.size) {
+        val joined = scheduled.size - waiting
+        waiting = scheduled.size
+        if (joined <= 0) return@LaunchedEffect
+        withFrameNanos { }
+        if (listState.firstVisibleItemIndex <= joined) listState.glideToStart(reduced)
+    }
     val backdrop = rememberBackdrop()
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
@@ -1254,16 +1269,7 @@ private fun JumpToLatest(listState: LazyListState, entries: List<ConversationEnt
                 .clip(pill)
                 .clickable(role = Role.Button, onClickLabel = label) {
                     haptics.tick()
-                    scope.launch {
-                        // From far up, jump most of the way first so the glide stays short; with
-                        // animations off, just jump.
-                        if (reduced) {
-                            listState.scrollToItem(0)
-                        } else {
-                            if (listState.firstVisibleItemIndex > 24) listState.scrollToItem(8)
-                            listState.animateScrollToItem(0)
-                        }
-                    }
+                    scope.launch { listState.glideToStart(reduced) }
                 }
                 .semantics(mergeDescendants = true) { contentDescription = if (count != null) "$count. $label" else label }
                 .glass(pill, colors)

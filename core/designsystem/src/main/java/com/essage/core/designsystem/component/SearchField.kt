@@ -45,13 +45,13 @@ fun SearchField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = stringResource(R.string.ds_search),
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val shape = EssageTheme.shapes.pill
     val keyboard = LocalSoftwareKeyboardController.current
     val interaction = remember { MutableInteractionSource() }
-    val focusRequester = remember { FocusRequester() }
     val focused by interaction.collectIsFocusedAsState()
     val ring by animateFloatAsState(
         targetValue = if (focused) 1f else 0f,

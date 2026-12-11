@@ -9,7 +9,9 @@ import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationHeader
 import com.essage.app.conversation.ConversationViewModel
 import com.essage.app.conversation.MuteDuration
-import com.essage.app.inbox.learnFromThread
+import com.essage.app.inbox.judgeThread
+import com.essage.app.ui.UndoNotice
+import com.essage.app.ui.UndoNotices
 import com.essage.app.util.Addresses
 import com.essage.app.util.AppText
 import com.essage.app.util.Links
@@ -189,6 +191,11 @@ class ConversationDetailsViewModel(
     /** A short confirmation or error for the snackbar. */
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    /** What was just done and can still be undone: spam, unblocking. */
+    val undoNotices = UndoNotices()
+
+    override fun onCleared() = undoNotices.close()
+
     fun clearNotice() {
         _notice.value = null
     }
@@ -271,7 +278,13 @@ class ConversationDetailsViewModel(
         val address = addresses.singleOrNull() ?: return
         write("Unblock", R.string.media_details_unblock_failed) {
             blocking.unblock(address)
-            _notice.value = AppText.get(R.string.media_details_unblocked, address)
+            undoNotices.offer(
+                UndoNotice(AppText.get(R.string.media_details_unblocked, address)) {
+                    write("Block again", R.string.media_details_block_failed) {
+                        if (!blocking.block(address)) _notice.value = AppText.get(R.string.media_details_block_error, address)
+                    }
+                },
+            )
         }
     }
 
@@ -282,9 +295,12 @@ class ConversationDetailsViewModel(
             if (wasSpam) "Not spam" else "Report spam",
             if (wasSpam) R.string.media_details_not_spam_failed else R.string.media_details_report_spam_failed,
         ) {
-            if (wasSpam) spamLists.markNotSpam(address) else spamLists.reportSpam(address)
-            spamLists.learnFromThread(repository, threadId, address, hide = !wasSpam)
-            _notice.value = AppText.get(if (wasSpam) R.string.media_details_marked_not_spam else R.string.media_details_reported_spam)
+            val mark = spamLists.judgeThread(repository, threadId, address, spam = !wasSpam)
+            undoNotices.offer(
+                UndoNotice(AppText.get(if (wasSpam) R.string.media_details_marked_not_spam else R.string.media_details_reported_spam)) {
+                    write("Undo spam", if (wasSpam) R.string.media_details_report_spam_failed else R.string.media_details_not_spam_failed) { spamLists.undo(mark) }
+                },
+            )
         }
     }
 

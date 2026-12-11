@@ -1,5 +1,6 @@
 package com.essage.app.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import com.essage.core.designsystem.component.entrance
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
 import com.essage.core.designsystem.theme.EssageTheme
+import kotlinx.coroutines.launch
 
 /**
  * Hands out staggered first-appearance entrances to the items of one screen. Each key glides in
@@ -64,8 +66,8 @@ fun rememberStagger(): Stagger = remember { Stagger() }
 
 /**
  * The frame of every pushed screen, the same one the inbox uses: a soft aurora behind a large
- * title that scrolls away under a frosted [GlassTopBar], where a compact title glides in. The back
- * button floats on the bar. [content] fills a lazy list below the title; [header] sits between
+ * title that scrolls away under a frosted [GlassTopBar], where a compact title glides in and takes the
+ * list back to its top at a tap. The back button floats on the bar. [content] fills a lazy list below the title; [header] sits between
  * the title and the list items (a search field, say). [overlay] is drawn above everything (a
  * snackbar host, a floating button).
  */
@@ -86,6 +88,8 @@ fun LargeTitleScaffold(
     val spacing = EssageTheme.spacing
     val backdrop = rememberBackdrop()
     val stagger = rememberStagger()
+    val scope = rememberCoroutineScope()
+    val reduced = EssageTheme.reducedMotion
     val collapseDistance = with(density) { 64.dp.toPx() }
     val collapse by remember(listState) {
         derivedStateOf {
@@ -141,6 +145,7 @@ fun LargeTitleScaffold(
             title = title,
             collapse = { collapse },
             backdrop = backdrop,
+            onTitleClick = { scope.launch { listState.glideToStart(reduced) } },
             navigation = onBack?.let { back -> { GlyphButton(type = GlyphType.Back, label = stringResource(R.string.inbox_back), onClick = back) } },
             actions = actions,
         )

@@ -1,5 +1,6 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
@@ -82,6 +84,8 @@ fun Tag(
      * centers it: a row that draws a fill around its tags places that fill with this.
      */
     onPillSized: ((IntSize) -> Unit)? = null,
+    /** A changed [text] or [glyph] rolls over and the pill eases to its new width. */
+    rolls: Boolean = false,
 ) {
     val chosen = selected == true
     val colors = EssageTheme.colors
@@ -176,7 +180,7 @@ fun Tag(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (glyph != null) Glyph(glyph, size = 15.dp, color = ink)
+        if (glyph != null && !rolls) Glyph(glyph, size = 15.dp, color = ink)
         val style = EssageTheme.typography.label.copy(
             fontFamily = if (chosen || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
             fontWeight = if (chosen || accent) FontWeight.SemiBold else FontWeight.Medium,
@@ -222,13 +226,25 @@ fun Tag(
                         },
                 )
             }
+        } else if (rolls) {
+            AnimatedContent(
+                targetState = text to glyph,
+                contentAlignment = Alignment.Center,
+                transitionSpec = { roll(up = true, reduced = reduced) },
+                label = "tagRoll",
+            ) { (line, mark) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (mark != null) Glyph(mark, size = 15.dp, color = ink)
+                    Text(text = line, style = style, color = ink, maxLines = 1, softWrap = false)
+                }
+            }
         } else {
             Text(text = text, style = style, color = ink, maxLines = 1)
         }
     }
 }
 
-/** A small gradient count pill, e.g. unread messages. Caps at 99+. */
+/** A small gradient count pill, e.g. unread messages. Caps at 99+. A changed count rolls over. */
 @Composable
 fun Counter(
     count: Int,
@@ -238,17 +254,26 @@ fun Counter(
     val colors = EssageTheme.colors
     val shape = EssageTheme.shapes.pill
     val face = if (accent) Modifier.background(colors.brand, shape) else Modifier.background(colors.surfaceRaised, shape)
-    Text(
-        text = if (count > 99) "99+" else count.toString(),
-        style = EssageTheme.typography.caption.copy(
-            fontFamily = EssageTheme.typography.fonts.semiBold,
-            fontWeight = FontWeight.SemiBold,
-        ),
-        color = if (accent) colors.onAccent else colors.content,
+    val reduced = EssageTheme.reducedMotion
+    AnimatedContent(
+        targetState = count.coerceAtMost(100),
+        contentAlignment = Alignment.Center,
+        transitionSpec = { roll(up = targetState > initialState, reduced = reduced) },
+        label = "count",
         modifier = modifier
             .then(face)
+            .clip(shape)
             .defaultMinSize(minWidth = 20.dp)
             .padding(horizontal = 7.dp, vertical = 2.dp),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-    )
+    ) { shown ->
+        Text(
+            text = if (shown > 99) "99+" else shown.toString(),
+            style = EssageTheme.typography.caption.copy(
+                fontFamily = EssageTheme.typography.fonts.semiBold,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = if (accent) colors.onAccent else colors.content,
+            textAlign = TextAlign.Center,
+        )
+    }
 }

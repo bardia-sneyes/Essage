@@ -99,6 +99,7 @@ import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphIcon
 import com.essage.app.ui.SharedElement
 import com.essage.app.ui.SharedKeys
+import com.essage.app.ui.ShowUndoNotices
 import com.essage.app.ui.Stagger
 import com.essage.app.ui.rememberStagger
 import com.essage.app.util.SharedFiles
@@ -188,6 +189,8 @@ fun ConversationDetailsScreen(
             if (viewModel.notice.value == message) viewModel.clearNotice()
         }
     }
+
+    ShowUndoNotices(viewModel.undoNotices, snackbar)
 
     fun handOff(attachment: Attachment, share: Boolean) {
         scope.launch {

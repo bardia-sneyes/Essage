@@ -4,21 +4,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.essage.app.R
 import com.essage.app.onboarding.SetupCard
 import com.essage.app.onboarding.SetupStep
+import com.essage.app.ui.BarSearchButton
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.Chevron
 import com.essage.app.ui.GroupCard
@@ -26,12 +32,14 @@ import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.NoticeCard
+import com.essage.app.ui.glideToStart
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.SearchField
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
+import kotlinx.coroutines.launch
 
 /**
  * The first screen of Settings: a search field, the setup card while steps are left, a warning
@@ -53,12 +61,38 @@ internal fun SettingsRootContent(
     val spacing = EssageTheme.spacing
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val results = rememberSearchResults(query, system, starred = actions.onOpenStarred != null)
-    LargeTitleScaffold(title = stringResource(R.string.set_title), onBack = onBack, imeAware = true) { stagger ->
+    val listState = rememberLazyListState()
+    // The field (the second item) is wholly under the bar, which then offers search itself.
+    val searchInBar by remember { derivedStateOf { listState.firstVisibleItemIndex > 1 } }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    val reduced = EssageTheme.reducedMotion
+    LargeTitleScaffold(
+        title = stringResource(R.string.set_title),
+        onBack = onBack,
+        imeAware = true,
+        listState = listState,
+        actions = {
+            BarSearchButton(
+                shown = searchInBar,
+                label = stringResource(R.string.set_search),
+                onClick = {
+                    scope.launch {
+                        listState.glideToStart(reduced)
+                        searchFocus.requestFocus()
+                        keyboard?.show()
+                    }
+                },
+            )
+        },
+    ) { stagger ->
         item(key = "search") {
             SearchField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.set_search),
+                focusRequester = searchFocus,
                 modifier = with(stagger) { Modifier.enter("search", 1) }
                     .padding(horizontal = spacing.gutter)
                     .padding(bottom = spacing.m),

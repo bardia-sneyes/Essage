@@ -134,8 +134,10 @@
     <string name="conv_schedule_failed">زمان‌بندی نشد. %1$s</string>
     <string name="conv_reschedule">تغییر زمان</string>
     <string name="conv_send_now">ارسال فوری</string>
+    <string name="conv_send_now_ask">الان ارسال شود؟</string>
     <string name="conv_already_on_way">این پیام در حال ارسال است</string>
     <string name="conv_cancel_scheduled">لغو زمان‌بندی</string>
+    <string name="conv_scheduled_canceled">پیام زمان‌بندی‌شده لغو شد</string>
     <string name="conv_too_late">دیر شد: پیام در حال ارسال است</string>
     <string name="conv_cancel_sending">لغو ارسال</string>
     <string name="conv_cancel_sending_too_late">برای لغو دیر شد</string>

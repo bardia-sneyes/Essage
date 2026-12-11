@@ -34,6 +34,7 @@ import com.essage.app.ui.CardRadius
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphIcon
+import com.essage.app.ui.UNDO_WINDOW_MILLIS
 import com.essage.app.ui.cardFill
 import com.essage.app.util.TimeFormat
 import com.essage.core.data.StarredMessage
@@ -115,9 +116,6 @@ fun StarredScreen(
         },
     )
 }
-
-/** How long an unstarred message can still be brought back. */
-private const val UNDO_WINDOW_MILLIS = 5_000L
 
 private suspend fun unstar(store: StarredMessages, key: String) {
     try {

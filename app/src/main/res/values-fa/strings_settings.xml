@@ -177,6 +177,7 @@
     <string name="set_blocked_empty_detail">فرستنده را از همین‌جا یا از منوی گفت‌وگو مسدود کنید</string>
     <string name="set_blocked_senders">فرستنده‌های مسدود</string>
     <string name="set_unblock">رفع مسدودی</string>
+    <string name="set_unblocked_done">%1$s از مسدودی خارج شد</string>
     <string name="set_couldnt_block">مسدود کردن %1$s ممکن نشد</string>
     <string name="set_blocked_done">%1$s مسدود شد</string>
     <string name="set_couldnt_unblock">رفع مسدودی %1$s ممکن نشد</string>

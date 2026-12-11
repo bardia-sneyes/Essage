@@ -134,8 +134,10 @@
     <string name="conv_schedule_failed">Couldn\'t schedule. %1$s</string>
     <string name="conv_reschedule">Reschedule</string>
     <string name="conv_send_now">Send now</string>
+    <string name="conv_send_now_ask">Send now?</string>
     <string name="conv_already_on_way">That message is already on its way</string>
     <string name="conv_cancel_scheduled">Cancel scheduled</string>
+    <string name="conv_scheduled_canceled">Scheduled message canceled</string>
     <string name="conv_too_late">Too late: it is being sent</string>
     <string name="conv_cancel_sending">Cancel sending</string>
     <string name="conv_cancel_sending_too_late">Too late to cancel</string>

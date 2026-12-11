@@ -34,6 +34,7 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.IconTile
 import com.essage.app.ui.LargeTitleScaffold
+import com.essage.app.ui.UNDO_WINDOW_MILLIS
 import com.essage.core.designsystem.component.EmptyState
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -101,7 +102,15 @@ fun BlockedScreen(onBack: () -> Unit) {
                 }
             }
         },
-        onUnblock = { address -> run(resources.getString(R.string.set_couldnt_unblock, isolateAlways(address))) { blocking.unblock(address) } },
+        onUnblock = { address ->
+            val shown = isolateAlways(address)
+            run(resources.getString(R.string.set_couldnt_unblock, shown)) {
+                blocking.unblock(address)
+                if (snackbar.show(resources.getString(R.string.set_unblocked_done, shown), resources.getString(R.string.set_undo), UNDO_WINDOW_MILLIS)) {
+                    if (!blocking.block(address)) snackbar.show(resources.getString(R.string.set_couldnt_block, shown), tone = SnackbarTone.Danger)
+                }
+            }
+        },
         snackbar = snackbar,
         onBack = onBack,
     )

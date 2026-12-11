@@ -6,11 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.essage.core.data.ConversationPrefs
 import com.essage.core.data.Drafts
 import com.essage.core.data.SpamLists
+import com.essage.core.data.SpamMark
 import com.essage.core.telephony.MessagesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -155,24 +158,25 @@ class InboxViewModel(
     }
 
     /**
-     * "Report spam": the sender goes on the spam numbers list, and the ad filter learns the thread's
-     * texts as ones to hide; the inbox re-sorts on its own.
+     * "Report spam" ([isSpam]): the sender goes on the spam numbers list, and the ad filter learns the
+     * thread's texts as ones to hide. "Not spam": the sender goes on the allow list and off the spam
+     * numbers list, and the filter learns to keep its texts. The inbox re-sorts on its own. The
+     * result is what [undoJudgeSpam] takes back.
      */
-    fun reportSpam(item: InboxItem) {
-        val address = item.addresses.singleOrNull() ?: return
-        write("Report spam") {
-            spam.reportSpam(address)
-            spam.learnFromThread(repository, item.threadId, address, hide = true)
+    fun judgeSpam(item: InboxItem, isSpam: Boolean): Deferred<SpamMark?> = commitScope.async {
+        val address = item.addresses.singleOrNull() ?: return@async null
+        try {
+            spam.judgeThread(repository, item.threadId, address, isSpam)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, if (isSpam) "Report spam failed" else "Not spam failed", e)
+            null
         }
     }
 
-    /** "Not spam": the sender goes on the allow list and off the spam numbers list; the ad filter learns to keep its texts. */
-    fun markNotSpam(item: InboxItem) {
-        val address = item.addresses.singleOrNull() ?: return
-        write("Not spam") {
-            spam.markNotSpam(address)
-            spam.learnFromThread(repository, item.threadId, address, hide = false)
-        }
+    /** Takes back a [judgeSpam], once it is through. */
+    fun undoJudgeSpam(mark: Deferred<SpamMark?>) {
+        write("Undo spam") { mark.await()?.let { spam.undo(it) } }
     }
 
     fun setFilter(value: InboxFilter) {

@@ -177,6 +177,7 @@
     <string name="set_blocked_empty_detail">Block a sender here or from a conversation\'s menu</string>
     <string name="set_blocked_senders">Blocked senders</string>
     <string name="set_unblock">Unblock</string>
+    <string name="set_unblocked_done">Unblocked %1$s</string>
     <string name="set_couldnt_block">Couldn\'t block %1$s</string>
     <string name="set_blocked_done">Blocked %1$s</string>
     <string name="set_couldnt_unblock">Couldn\'t unblock %1$s</string>

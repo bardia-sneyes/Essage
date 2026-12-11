@@ -31,6 +31,7 @@ import com.essage.app.ui.CardRow
 import com.essage.app.ui.GroupCard
 import com.essage.app.ui.LargeTitleScaffold
 import com.essage.app.ui.NoticeCard
+import com.essage.app.ui.UNDO_WINDOW_MILLIS
 import com.essage.app.util.TimeFormat
 import com.essage.app.ui.EssageDialog
 import com.essage.core.data.ScheduledMessage
@@ -93,6 +94,8 @@ fun ScheduledScreen(
     var moving by remember { mutableStateOf<ScheduledMessage?>(null) }
     val now = remember(messages) { System.currentTimeMillis() }
     val tooLate = stringResource(R.string.set_sched_too_late)
+    val canceled = stringResource(R.string.conv_scheduled_canceled)
+    val undo = stringResource(R.string.set_undo)
 
     fun run(failure: String, action: suspend () -> Boolean) {
         scope.launch {
@@ -139,7 +142,20 @@ fun ScheduledScreen(
                 style = EssageButtonStyle.Outline,
                 onClick = {
                     selected = null
-                    run(tooLate) { scheduler.cancel(message.id) }
+                    scope.launch {
+                        val taken = withContext(NonCancellable) { scheduler.withdraw(message.id) }
+                        if (taken == null) {
+                            snackbar.show(tooLate, tone = SnackbarTone.Danger)
+                            return@launch
+                        }
+                        var undone = false
+                        try {
+                            undone = snackbar.show(canceled, undo, UNDO_WINDOW_MILLIS)
+                        } finally {
+                            // Also when the screen goes away meanwhile: then it stays canceled.
+                            app.appScope.launch { if (undone) scheduler.putBack(taken) else scheduler.discard(taken) }
+                        }
+                    }
                 },
             )
             EssageButton(

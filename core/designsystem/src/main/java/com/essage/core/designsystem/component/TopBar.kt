@@ -1,5 +1,10 @@
 package com.essage.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,13 +35,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.essage.core.designsystem.R
+import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.orSnap
+import com.essage.core.designsystem.theme.rememberEssageHaptics
 
 /** A large tight-tracked title with actions on the right. Sits under the status bar (edge to edge). */
 @Composable
@@ -68,7 +82,8 @@ fun EssageTopBar(
  * A bar that floats over scrolling content. Transparent at rest; as [collapse] goes 0 -> 1 (the
  * large title scrolling away) it frosts into glass with a hairline, and the compact [title]
  * glides in, centered. [titleAlpha] fades that title away when a slot needs its room. Both are read
- * in the draw phase only.
+ * in the draw phase only. A changed [title] rolls over. While it shows, a tap on it calls
+ * [onTitleClick], which takes the content back to its top.
  */
 @Composable
 fun GlassTopBar(
@@ -77,6 +92,7 @@ fun GlassTopBar(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
     titleAlpha: () -> Float = { 1f },
+    onTitleClick: (() -> Unit)? = null,
     navigation: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -86,7 +102,11 @@ fun GlassTopBar(
     var actionsWidth by remember { mutableIntStateOf(0) }
     // Equal on both sides so the title stays centred, yet never runs under either slot.
     val slotWidth = with(LocalDensity.current) { maxOf(navWidth, actionsWidth).toDp() }
-    val titleInset = if (slotWidth > 0.dp) slotWidth + spacing.s else 0.dp
+    val reduced = EssageTheme.reducedMotion
+    // Faded out it must let touches through: what it made room for lies under it.
+    val collapsed by rememberUpdatedState(collapse)
+    val visibility by rememberUpdatedState(titleAlpha)
+    val titleShown by remember { derivedStateOf { collapsed() > 0.95f && visibility() > 0.95f } }
     Box(modifier.fillMaxWidth()) {
         GlassSurface(
             modifier = Modifier
@@ -124,28 +144,67 @@ fun GlassTopBar(
             ) {
                 actions()
             }
-            Text(
-                text = title,
-                style = EssageTheme.typography.bodyStrong.copy(fontSize = EssageTheme.typography.bodyStrong.fontSize * 1.06f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            AnimatedContent(
+                targetState = title,
+                contentAlignment = Alignment.Center,
+                transitionSpec = { roll(up = true, reduced = reduced) },
+                label = "barTitle",
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = titleInset)
+                    .padding(horizontal = slotWidth)
                     .graphicsLayer {
                         val c = ((collapse() - 0.55f) / 0.45f).coerceIn(0f, 1f)
                         alpha = c * titleAlpha().coerceIn(0f, 1f)
                         translationY = (1f - c) * 10.dp.toPx()
-                    },
-            )
+                    }
+                    .then(if (onTitleClick != null && titleShown) Modifier.titleClick(onTitleClick) else Modifier)
+                    // Air between the title and the slots, which a tap may hit too.
+                    .padding(horizontal = spacing.s),
+            ) { text ->
+                Text(
+                    text = text,
+                    style = EssageTheme.typography.bodyStrong.copy(fontSize = EssageTheme.typography.bodyStrong.fontSize * 1.06f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
+}
+
+/** The bar's title as a button: no ripple, it gives a little under the finger. */
+@Composable
+private fun Modifier.titleClick(onClick: () -> Unit): Modifier {
+    val haptics = rememberEssageHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        targetValue = if (pressed) EssageMotion.PRESS_SCALE else 1f,
+        animationSpec = EssageMotion.snappy<Float>().orSnap(EssageTheme.reducedMotion),
+        label = "titlePress",
+    )
+    return this
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = stringResource(R.string.ds_back_to_top),
+        ) {
+            haptics.tick()
+            onClick()
+        }
+        .heightIn(min = 48.dp)
+        .wrapContentHeight()
+        .graphicsLayer {
+            scaleX = press
+            scaleY = press
+        }
 }
 
 /**
  * The large title that scrolls with content and hands over to a [GlassTopBar]: it shrinks a
  * little toward its leading edge and fades as [collapse] grows, a soft parallax. [subtitle] is a
- * muted line under it.
+ * muted line under it, which rolls over when it changes.
  */
 @Composable
 fun LargeTitle(
@@ -185,7 +244,10 @@ fun LargeTitle(
         )
         if (subtitle != null) {
             Spacer(Modifier.height(spacing.xxs))
-            Text(subtitle, style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
+            val reduced = EssageTheme.reducedMotion
+            AnimatedContent(targetState = subtitle, transitionSpec = { roll(up = true, reduced = reduced) }, label = "subtitle") { line ->
+                Text(line, style = EssageTheme.typography.label, color = EssageTheme.colors.contentMuted)
+            }
         }
     }
 }

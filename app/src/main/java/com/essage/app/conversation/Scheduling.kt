@@ -27,12 +27,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.essage.app.R
+import com.essage.app.ui.rememberAskFirst
 import com.essage.app.util.AppText
 import com.essage.core.designsystem.component.GlyphType
 import androidx.compose.foundation.background
@@ -253,7 +257,17 @@ internal fun ScheduledBubble(
                 ) {
                     Tag(text = stringResource(R.string.conv_cancel), onClick = onCancel)
                     Tag(text = stringResource(R.string.conv_edit_time), glyph = GlyphType.Clock, onClick = onEditTime)
-                    Tag(text = stringResource(R.string.conv_send_now), accent = true, glyph = GlyphType.Send, onClick = onSendNow)
+                    // A message can't be unsent, so this asks first; canceling can be undone.
+                    val send = rememberAskFirst()
+                    Tag(
+                        text = stringResource(if (send.asking) R.string.conv_send_now_ask else R.string.conv_send_now),
+                        // Without the glyph the question is no wider, and the row keeps its lines.
+                        glyph = if (send.asking) null else GlyphType.Send,
+                        accent = true,
+                        rolls = true,
+                        onClick = { send.tap(onSendNow) },
+                        modifier = Modifier.semantics { if (send.asking) liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
         }

@@ -2,7 +2,12 @@ package com.essage.app.conversation
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
@@ -10,7 +15,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import com.essage.app.R
 import com.essage.core.designsystem.component.glass
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +61,7 @@ import com.essage.app.ui.MessageGlyphButton
 import com.essage.core.designsystem.component.GlyphButton
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.gradientBorder
+import com.essage.core.designsystem.component.roll
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.directionOf
@@ -77,7 +83,7 @@ internal class SelectionActions(
 
 /**
  * The conversation header while messages are selected: close, the count (rolling on a spring as
- * it changes) and the actions. Details only shows for a single message.
+ * it changes) and the actions. Reply and Details only show for a single message.
  */
 @Composable
 internal fun SelectionTopBar(
@@ -100,15 +106,7 @@ internal fun SelectionTopBar(
         GlyphButton(type = GlyphType.Close, label = stringResource(R.string.conv_done_selecting), onClick = actions.onClose)
         AnimatedContent(
             targetState = count,
-            transitionSpec = {
-                val up = targetState > initialState
-                if (reduced) {
-                    fadeIn(EssageMotion.snappy()) togetherWith fadeOut(EssageMotion.snappy())
-                } else {
-                    (slideInVertically(EssageMotion.bouncy<IntOffset>()) { if (up) it / 2 else -it / 2 } + fadeIn(EssageMotion.snappy())) togetherWith
-                        (slideOutVertically(EssageMotion.snappy<IntOffset>()) { if (up) -it / 2 else it / 2 } + fadeOut(EssageMotion.snappy()))
-                }
-            },
+            transitionSpec = { roll(up = targetState > initialState, reduced = reduced) },
             label = "selectionCount",
             modifier = Modifier
                 .padding(start = spacing.xs)
@@ -132,8 +130,15 @@ internal fun SelectionTopBar(
         ) {
             val size = 42.dp
             val reply = actions.onReply
-            if (count == 1 && reply != null) {
-                MessageGlyphButton(type = MessageGlyph.Reply, label = stringResource(R.string.conv_reply), onClick = reply, size = size, bordered = false)
+            SingleOnly(shown = count == 1 && reply != null) {
+                MessageGlyphButton(
+                    type = MessageGlyph.Reply,
+                    label = stringResource(R.string.conv_reply),
+                    // Not once it is folding away.
+                    onClick = { if (count == 1) reply?.invoke() },
+                    size = size,
+                    bordered = false,
+                )
             }
             GlyphButton(type = GlyphType.Copy, label = stringResource(R.string.conv_copy), onClick = actions.onCopy, size = size, bordered = false)
             MessageGlyphButton(type = MessageGlyph.Forward, label = stringResource(R.string.conv_forward), onClick = actions.onForward, size = size, bordered = false)
@@ -146,11 +151,32 @@ internal fun SelectionTopBar(
                 bordered = false,
             )
             GlyphButton(type = GlyphType.Trash, label = stringResource(R.string.conv_delete), onClick = actions.onDelete, size = size, bordered = false)
-            if (count == 1) {
-                MessageGlyphButton(type = MessageGlyph.Info, label = stringResource(R.string.conv_details), onClick = actions.onDetails, size = size, bordered = false)
+            SingleOnly(shown = count == 1) {
+                MessageGlyphButton(
+                    type = MessageGlyph.Info,
+                    label = stringResource(R.string.conv_details),
+                    onClick = { if (count == 1) actions.onDetails() },
+                    size = size,
+                    bordered = false,
+                )
             }
         }
     }
+}
+
+/** An action for one message alone: it folds out of the capsule when a second one is selected. */
+@Composable
+private fun RowScope.SingleOnly(shown: Boolean, content: @Composable () -> Unit) {
+    val reduced = EssageTheme.reducedMotion
+    AnimatedVisibility(
+        visible = shown,
+        enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) +
+            fadeIn(EssageMotion.standard<Float>().orSnap(reduced)) +
+            scaleIn(EssageMotion.expressive<Float>().orSnap(reduced), initialScale = 0.5f),
+        exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced)) +
+            fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleOut(EssageMotion.standard<Float>().orSnap(reduced), targetScale = 0.5f),
+    ) { content() }
 }
 
 /**

@@ -1,6 +1,18 @@
 package com.essage.app.inbox
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.IntSize
 import com.essage.core.designsystem.component.essageItem
+import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberPersianText
 import com.essage.core.designsystem.theme.withPersianFont
 import com.essage.app.R
@@ -274,10 +286,7 @@ internal fun ConversationRow(
                     color = if (unread) colors.accentText else colors.contentMuted,
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s),
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val draft = item.draft
                 val draftLabel = SpanStyle(
                     color = colors.content,
@@ -302,7 +311,7 @@ internal fun ConversationRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (unread) Counter(conversation.unreadCount)
+                UnreadBadge(conversation.unreadCount)
             }
             if (item.code != null || showSpamTag) {
                 Spacer(Modifier.height(spacing.xs))
@@ -312,6 +321,26 @@ internal fun ConversationRow(
                 }
             }
         }
+    }
+}
+
+/** The row's unread count: read, it shrinks away and the preview eases into its room. */
+@Composable
+private fun RowScope.UnreadBadge(count: Int) {
+    val reduced = EssageTheme.reducedMotion
+    // The last count stays on it while it leaves.
+    val shown = remember { mutableIntStateOf(count) }
+    if (count > 0) shown.intValue = count
+    AnimatedVisibility(
+        visible = count > 0,
+        enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.4f) +
+            expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false),
+        exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.4f) +
+            shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false),
+    ) {
+        Counter(shown.intValue, Modifier.padding(start = EssageTheme.spacing.s))
     }
 }
 

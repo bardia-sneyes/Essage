@@ -11,7 +11,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.essage.app.R
 import com.essage.app.inbox.InboxClassifier
-import com.essage.app.inbox.learnFromThread
+import com.essage.app.inbox.judgeThread
+import com.essage.app.ui.UndoNotice
+import com.essage.app.ui.UndoNotices
 import com.essage.app.util.Addresses
 import com.essage.app.util.AppText
 import com.essage.app.util.TimeFormat
@@ -489,6 +491,9 @@ class ConversationViewModel(
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    /** What was just done and can still be undone: spam, unblocking, a canceled scheduled message. */
+    val undoNotices = UndoNotices()
+
     private val visible = MutableStateFlow(false)
 
     /**
@@ -615,6 +620,7 @@ class ConversationViewModel(
     }
 
     override fun onCleared() {
+        undoNotices.close()
         persistDraft()
         // Whatever is queued is still written; nothing more will be.
         draftWriter?.close()
@@ -755,7 +761,13 @@ class ConversationViewModel(
         val address = _header.value.addresses.singleOrNull() ?: return
         launchWrite(AppText.get(R.string.conv_unblock)) {
             blocking.unblock(address)
-            _notice.value = AppText.get(R.string.conv_unblocked_address, address)
+            undoNotices.offer(
+                UndoNotice(AppText.get(R.string.conv_unblocked_address, address)) {
+                    launchWrite(AppText.get(R.string.conv_block)) {
+                        if (!blocking.block(address)) _error.value = AppText.get(R.string.conv_block_failed_address, address)
+                    }
+                },
+            )
         }
     }
 
@@ -764,9 +776,12 @@ class ConversationViewModel(
         val address = _header.value.addresses.singleOrNull() ?: return
         val wasSpam = isSpam.value == true
         launchWrite(AppText.get(if (wasSpam) R.string.conv_not_spam else R.string.conv_report_spam)) {
-            if (wasSpam) spam.markNotSpam(address) else spam.reportSpam(address)
-            spam.learnFromThread(repository, threadId, address, hide = !wasSpam)
-            _notice.value = AppText.get(if (wasSpam) R.string.conv_marked_not_spam else R.string.conv_reported_spam, address)
+            val mark = spam.judgeThread(repository, threadId, address, spam = !wasSpam)
+            undoNotices.offer(
+                UndoNotice(AppText.get(if (wasSpam) R.string.conv_marked_not_spam else R.string.conv_reported_spam, address)) {
+                    launchWrite(AppText.get(R.string.inbox_undo)) { spam.undo(mark) }
+                },
+            )
         }
     }
 
@@ -827,7 +842,20 @@ class ConversationViewModel(
 
     fun cancelScheduled(id: Long) {
         launchWrite(AppText.get(R.string.conv_cancel_scheduled)) {
-            if (!scheduler.cancel(id)) _error.value = AppText.get(R.string.conv_too_late)
+            val message = scheduler.withdraw(id)
+            if (message == null) {
+                _error.value = AppText.get(R.string.conv_too_late)
+                return@launchWrite
+            }
+            // Either way it has to end, whatever happens to the screen.
+            val outlives = persistScope ?: viewModelScope
+            undoNotices.offer(
+                UndoNotice(
+                    AppText.get(R.string.conv_scheduled_canceled),
+                    expired = { outlives.launch { scheduler.discard(message) } },
+                    undo = { outlives.launch { scheduler.putBack(message) } },
+                ),
+            )
         }
     }
 
