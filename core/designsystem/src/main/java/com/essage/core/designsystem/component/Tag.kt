@@ -6,22 +6,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
@@ -50,6 +69,13 @@ fun Tag(
      * given a [selected] state is selectable unless told otherwise.
      */
     selectable: Boolean = selected != null,
+    /**
+     * In place of the tag's own selection fill: the part of the tag a sliding fill covers right
+     * now, as a span of x in the tag's own pixels (null: none of it). A row of tags passes one
+     * indicator here so a single fill glides from tag to tag; the text turns where the fill lies
+     * under it. Read as the tag draws, so the slide recomposes nothing. See [tagHeight].
+     */
+    selectionSpan: (() -> ClosedFloatingPointRange<Float>?)? = null,
 ) {
     val chosen = selected == true
     val colors = EssageTheme.colors
@@ -94,36 +120,113 @@ fun Tag(
         danger -> Modifier
             .background(colors.danger.copy(alpha = 0.12f), shape)
             .border(1.dp, colors.danger.copy(alpha = 0.35f), shape)
+        // A sliding fill must cover the glass edge, so the tag draws that edge itself, beneath it.
+        selectionSpan != null -> Modifier.glass(shape, colors, border = false)
         else -> Modifier.glass(shape, colors)
     }
     val fill = colors.content
+    val edge = Brush.verticalGradient(0f to colors.glassHighlight, 0.45f to colors.glassBorder, 1f to colors.glassBorder)
+    // Where the pill and its text are laid out, so the text can find the fill's span over itself.
+    val pillAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Row(
         modifier = modifier
             .then(touch)
             .then(face)
+            .onPlaced { pillAt[0] = it }
             .drawBehind {
-                if (selection > 0f) {
+                if (selectionSpan != null) {
+                    val stroke = 1.dp.toPx()
+                    drawRoundRect(
+                        edge,
+                        topLeft = Offset(stroke / 2, stroke / 2),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = CornerRadius((size.height - stroke) / 2),
+                        style = Stroke(stroke),
+                    )
+                    val span = selectionSpan() ?: return@drawBehind
+                    // A hair past the pill's edge, so no seam shows against a fill drawn around it.
+                    val grow = 1f
+                    val pill = Path().apply {
+                        addRoundRect(RoundRect(-grow, -grow, size.width + grow, size.height + grow, CornerRadius(size.height / 2 + grow)))
+                    }
+                    clipPath(pill) {
+                        drawRoundRect(
+                            fill,
+                            topLeft = Offset(span.start, 0f),
+                            size = Size(span.endInclusive - span.start, size.height),
+                            cornerRadius = CornerRadius(size.height / 2),
+                        )
+                    }
+                } else if (selection > 0f) {
                     drawRoundRect(fill, alpha = selection, cornerRadius = CornerRadius(size.height / 2))
                 }
             }
             .clip(shape)
-            .defaultMinSize(minHeight = 32.dp)
+            .defaultMinSize(minHeight = TagMinHeight)
             .padding(horizontal = EssageTheme.spacing.chipH, vertical = EssageTheme.spacing.chipV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (glyph != null) Glyph(glyph, size = 15.dp, color = ink)
-        Text(
-            text = text,
-            style = EssageTheme.typography.label.copy(
-                fontFamily = if (chosen || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
-                fontWeight = if (chosen || accent) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = ink,
-            maxLines = 1,
+        val style = EssageTheme.typography.label.copy(
+            fontFamily = if (chosen || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
+            fontWeight = if (chosen || accent) FontWeight.SemiBold else FontWeight.Medium,
         )
+        if (selectionSpan != null) {
+            val plain = colors.content
+            val over = colors.background
+            val textAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+            // The fill's span over the text, in the text's own pixels.
+            fun DrawScope.spanHere(): ClosedFloatingPointRange<Float>? {
+                val span = selectionSpan() ?: return null
+                val pill = pillAt[0]?.takeIf { it.isAttached } ?: return null
+                val here = textAt[0]?.takeIf { it.isAttached } ?: return null
+                val x = pill.localPositionOf(here, Offset.Zero).x
+                return (span.start - x).coerceIn(0f, size.width)..(span.endInclusive - x).coerceIn(0f, size.width)
+            }
+            // The text twice: its own color outside the fill, the selected color within it.
+            Box(Modifier.onPlaced { textAt[0] = it }) {
+                BasicText(
+                    text = text,
+                    style = style,
+                    maxLines = 1,
+                    color = { plain },
+                    modifier = Modifier.drawWithContent {
+                        val span = spanHere()
+                        if (span == null) {
+                            drawContent()
+                        } else {
+                            clipRect(span.start, 0f, span.endInclusive, size.height, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                        }
+                    },
+                )
+                BasicText(
+                    text = text,
+                    style = style,
+                    maxLines = 1,
+                    color = { over },
+                    modifier = Modifier
+                        .clearAndSetSemantics {}
+                        .drawWithContent {
+                            val span = spanHere() ?: return@drawWithContent
+                            clipRect(span.start, 0f, span.endInclusive, size.height) { this@drawWithContent.drawContent() }
+                        },
+                )
+            }
+        } else {
+            Text(text = text, style = style, color = ink, maxLines = 1)
+        }
     }
 }
+
+/** A [Tag]'s pill height (not its touch target): for a row that draws a fill around its tags. */
+@Composable
+fun tagHeight(): Dp {
+    val line = with(LocalDensity.current) { EssageTheme.typography.label.lineHeight.toDp() }
+    return maxOf(TagMinHeight, line + EssageTheme.spacing.chipV * 2)
+}
+
+private val TagMinHeight = 32.dp
 
 /** A small gradient count pill, e.g. unread messages. Caps at 99+. */
 @Composable

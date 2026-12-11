@@ -1,6 +1,7 @@
 package com.essage.app.inbox
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +44,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -57,6 +65,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.essage.app.ui.ConfirmDialog
 import com.essage.app.ui.FloatingClearance
 import com.essage.app.ui.SharedBounds
+import com.essage.app.ui.SharedContainer
 import com.essage.app.ui.SharedKeys
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.Counter
@@ -82,6 +91,7 @@ import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.component.rememberEntrance
+import com.essage.core.designsystem.component.tagHeight
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
@@ -535,12 +545,16 @@ internal fun InboxContent(
         ) {
             EssageSnackbarHost(state = snackbar)
             if (state.pinned.isNotEmpty() || state.items.isNotEmpty() || state.loading) {
-                EssageFab(
-                    text = stringResource(R.string.inbox_new_message),
-                    glyph = GlyphType.Compose,
-                    expanded = fabExpanded,
-                    onClick = onNewMessage,
-                )
+                // Grows into the New message screen, and that screen shrinks back into it.
+                SharedContainer(SharedKeys.NEW_MESSAGE, small = true) { container ->
+                    EssageFab(
+                        text = stringResource(R.string.inbox_new_message),
+                        glyph = GlyphType.Compose,
+                        expanded = fabExpanded,
+                        onClick = onNewMessage,
+                        modifier = container,
+                    )
+                }
             }
         }
     }
@@ -637,15 +651,65 @@ private fun FilterRow(
     modifier: Modifier = Modifier,
 ) {
     val spacing = EssageTheme.spacing
+    val reduced = EssageTheme.reducedMotion
+    val fill = EssageTheme.colors.content
+    // One fill slides and stretches from the old filter to the new. The row draws it (seen in the
+    // gaps between tags) and each tag draws the part over itself above its glass, its text turning
+    // as the fill covers it. Where each tag sits (x, width) in the row, as laid out.
+    val bounds = remember { mutableStateMapOf<InboxFilter, Pair<Float, Float>>() }
+    val left = remember { Animatable(0f) }
+    val width = remember { Animatable(0f) }
+    var placed by remember { mutableStateOf(false) }
+    // The row draws its part of the fill at the tags' pill height, centered like them.
+    val pill = with(LocalDensity.current) { tagHeight().toPx() }
+    val target = bounds[selected]
+    LaunchedEffect(selected, target) {
+        val (x, w) = target ?: return@LaunchedEffect
+        if (!placed || reduced) {
+            left.snapTo(x)
+            width.snapTo(w)
+            placed = true
+        } else {
+            launch { left.animateTo(x, EssageMotion.standard()) }
+            launch { width.animateTo(w, EssageMotion.standard()) }
+        }
+    }
+    // The fill's span over one tag, in that tag's pixels; the whole tag for the chosen one until
+    // the row is laid out.
+    fun span(filter: InboxFilter): ClosedFloatingPointRange<Float>? {
+        val x = bounds[filter]?.first
+        if (!placed || x == null) return if (filter == selected) 0f..WHOLE_TAG else null
+        val from = left.value - x
+        return from..from + width.value
+    }
     Row(
         modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = spacing.gutter, vertical = spacing.m),
+            .padding(horizontal = spacing.gutter, vertical = spacing.m)
+            .drawBehind {
+                if (placed) {
+                    drawRoundRect(
+                        fill,
+                        topLeft = Offset(left.value, (size.height - pill) / 2),
+                        size = Size(width.value, pill),
+                        cornerRadius = CornerRadius(pill / 2),
+                    )
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(spacing.chipGap),
     ) {
         filters.forEach { filter ->
-            Tag(text = stringResource(filter.label), selected = filter == selected, onClick = { onSelect(filter) })
+            Tag(
+                text = stringResource(filter.label),
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                modifier = Modifier.onPlaced { bounds[filter] = it.positionInParent().x to it.size.width.toFloat() },
+                selectionSpan = { span(filter) },
+            )
         }
     }
 }
+
+/** A span past any tag's width: the whole tag. */
+private const val WHOLE_TAG = 100_000f

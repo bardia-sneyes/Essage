@@ -13,6 +13,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +50,8 @@ import com.essage.app.onboarding.SetupFlow
 import com.essage.app.onboarding.SetupMode
 import com.essage.app.settings.SpamFiltersScreen
 import com.essage.app.starred.StarredScreen
+import com.essage.app.ui.SharedContainer
+import com.essage.app.ui.SharedKeys
 import com.essage.core.data.StarredMessages
 import com.essage.app.ui.LocalNavAnimatedScope
 import com.essage.app.ui.LocalSharedTransitionScope
@@ -167,12 +171,45 @@ fun EssageNavHost(
             NavHost(
                 navController = nav,
                 startDestination = Routes.INBOX,
-                enterTransition = { if (reduced) EnterTransition.None else slideIn(AnimatedContentTransitionScope.SlideDirection.Start) },
-                exitTransition = { if (reduced) ExitTransition.None else slideOut(AnimatedContentTransitionScope.SlideDirection.Start) },
-                popEnterTransition = { if (reduced) EnterTransition.None else slideIn(AnimatedContentTransitionScope.SlideDirection.End) },
-                popExitTransition = { if (reduced) ExitTransition.None else slideOut(AnimatedContentTransitionScope.SlideDirection.End) },
-                predictivePopEnterTransition = { _ -> if (reduced) EnterTransition.None else predictiveEnter() },
-                predictivePopExitTransition = { edge -> if (reduced) ExitTransition.None else predictiveExit(edge) },
+                // New message grows out of the inbox's button (SharedContainer) instead of sliding in:
+                // the screen fades inside the growing container while the inbox stays put beneath.
+                enterTransition = {
+                    when {
+                        reduced -> EnterTransition.None
+                        targetState.isNewMessage -> fadeIn(EssageMotion.crossfade())
+                        else -> slideIn(AnimatedContentTransitionScope.SlideDirection.Start)
+                    }
+                },
+                exitTransition = {
+                    when {
+                        reduced -> ExitTransition.None
+                        targetState.isNewMessage -> ExitTransition.KeepUntilTransitionsFinished
+                        else -> slideOut(AnimatedContentTransitionScope.SlideDirection.Start)
+                    }
+                },
+                popEnterTransition = {
+                    when {
+                        reduced || initialState.isNewMessage -> EnterTransition.None
+                        else -> slideIn(AnimatedContentTransitionScope.SlideDirection.End)
+                    }
+                },
+                popExitTransition = {
+                    when {
+                        reduced -> ExitTransition.None
+                        initialState.isNewMessage -> fadeOut(EssageMotion.snappy())
+                        else -> slideOut(AnimatedContentTransitionScope.SlideDirection.End)
+                    }
+                },
+                predictivePopEnterTransition = { _ ->
+                    if (reduced || initialState.isNewMessage) EnterTransition.None else predictiveEnter()
+                },
+                predictivePopExitTransition = { edge ->
+                    when {
+                        reduced -> ExitTransition.None
+                        initialState.isNewMessage -> fadeOut(EssageMotion.snappy())
+                        else -> predictiveExit(edge)
+                    }
+                },
             ) {
                 destinations(app, nav)
             }
@@ -314,14 +351,18 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
     ) { entry ->
         val draft = entry.arguments?.getString("draft")
         val shared = entry.arguments?.getBoolean("shared") ?: false
-        NewMessageScreen(
-            onBack = nav::back,
-            onOpenConversation = { threadId, addresses ->
-                nav.open(Routes.conversation(threadId, addresses, draft, shared)) {
-                    popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
-                }
-            },
-        )
+        SharedContainer(SharedKeys.NEW_MESSAGE) { container ->
+            Box(container.fillMaxSize()) {
+                NewMessageScreen(
+                    onBack = nav::back,
+                    onOpenConversation = { threadId, addresses ->
+                        nav.open(Routes.conversation(threadId, addresses, draft, shared)) {
+                            popUpTo(Routes.NEW_MESSAGE) { inclusive = true }
+                        }
+                    },
+                )
+            }
+        }
     }
     screen(Routes.SEARCH) {
         SearchScreen(
@@ -404,6 +445,8 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
         )
     }
 }
+
+private val NavBackStackEntry.isNewMessage: Boolean get() = destination.route == Routes.NEW_MESSAGE
 
 /** A destination that exposes its AnimatedContent scope to shared elements inside it. */
 private fun NavGraphBuilder.screen(
