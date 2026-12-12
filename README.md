@@ -59,10 +59,34 @@ A bank's text about your money comes up as a card too, with the amount in short:
 - **Quiet at night.** Deposits that arrive between midnight and 7:00 on a locked phone make no sound.
   They wait for you in one card when you unlock it.
 
-It reads **13 banks**: Saman, Mellat, Pasargad, Melli, Sepah, Saderat, Tejarat, Maskan, Refah, Blu, Resalat,
-Eghtesad Novin and Khavarmianeh (Middle East Bank). It only reads the banks' own senders, so a look-alike never
-gets a card. Everything happens on the phone, and the amounts stay off the lock screen.
-Turn it off, or set the smallest withdrawal that pops up, in **Settings → One-time codes → Bank texts**.
+Everything happens on the phone, and the amounts stay off the lock screen. Turn it off, or set the smallest
+withdrawal that pops up, in **Settings → One-time codes → Bank texts**.
+
+### Supported banks
+
+| Bank | In Persian | Withdrawals and deposits | Payment codes and receipts |
+| --- | --- | :---: | :---: |
+| Saman | سامان | ✓ | ✓ |
+| Mellat | ملت | ✓ | ✓ |
+| Pasargad | پاسارگاد | ✓ | ✓ |
+| Tejarat | تجارت | ✓ | ✓ |
+| Maskan | مسکن | ✓ | ✓ |
+| Melli | ملی | ✓ |  |
+| Sepah | سپه | ✓ |  |
+| Saderat | صادرات | ✓ |  |
+| Refah | رفاه | ✓ |  |
+| Blu | بلو | ✓ |  |
+| Resalat | رسالت | ✓ |  |
+| Eghtesad Novin (EN Bank) | اقتصاد نوین | ✓ |  |
+| Khavarmianeh (Middle East Bank) | خاورمیانه | ✓ |  |
+
+Only the banks' own senders are read, so a look-alike never gets a card. At a bank without a tick in the last
+column, a payment code still comes up in the [code popup](#a-code-is-one-tap-away), without the shop and the
+amount.
+
+Is your bank missing, or does one of its texts get no card?
+[Open an issue](https://github.com/bardia-sneyes/Essage/issues) with the text, and change the names and
+numbers in it first.
 
 ## An ad filter that reads Persian
 
@@ -86,8 +110,24 @@ alert.
   conversation you've written in are protected by rules the model can't override.
 - **If unsure, it keeps the text.** A text in a style it hasn't seen is left alone.
 - **It learns from you.** "Report spam" and "Not spam" train a small personal layer on your phone.
+- **It can make ads stop.** When an ad ends in "لغو11", **Stop these ads** in the conversation menu texts 11
+  back for you. Essage asks first, and never offers it for a contact, an ordinary mobile number or a text that
+  looks like a scam. To stop bulk ads from every sender, it opens the dialer with your operator's code, `*800#`.
+- **It catches Persian scams.** Fake court notices, aid payments, parcel fees and "suspicious login" warnings
+  with a link go to Spam.
 
 [How the ad filter works](#how-the-ad-filter-works) has the details and what it scored in testing.
+
+## Discount codes, without the ads
+
+Essage can hide an ad and still keep the part you may want. It collects the discount codes from your texts,
+hidden ads included, in one list. Press and hold the app's icon and choose **Discounts**.
+
+- **Grouped by shop**, with the codes that end soonest at the top.
+- **What each code gives**, when the text says so: the amount or percentage, the smallest order, the end date.
+- **One tap copies a code.** Swipe it away once you've used it.
+- **It tidies itself.** Expired codes leave the list, and a code without an end date leaves after 30 days.
+  Texts that look like scams are left out.
 
 ## More of Essage
 
@@ -143,7 +183,7 @@ three ideas:
   for **withdrawals, deposits and moves between your own accounts**.
 - **Short amounts in Tomans**, such as 1.24M, and the exact one with a tap.
 - **Night deposits** kept silent and shown together at the first unlock.
-- Works with [13 banks](#bank-texts-you-can-read-at-a-glance). **One switch** turns it all off, and you choose the
+- Works with [13 banks](#supported-banks). **One switch** turns it all off, and you choose the
   smallest withdrawal that pops up.
 
 ### An inbox that sorts itself
@@ -158,9 +198,11 @@ three ideas:
   list. Persian and Arabic letter forms and any spacing match the same word.
 - **Hide ads** with an on-device text classifier, at two levels: **From strangers** or **All ads**.
   See [How the ad filter works](#how-the-ad-filter-works).
-- **Stop these ads** replies 11 to a bulk sender whose ad ends in "لغو11". Essage always asks first.
-- **Persian scams are spam:** fake court notices, share payouts and parcel fees, by what the text says
-  and where its link goes.
+- **Stop these ads** replies 11 to a bulk sender whose ad ends in "لغو11", or opens the dialer with `*800#` to
+  turn off ads at your operator.
+- **Persian scams are spam:** fake court notices, aid payments, parcel fees and login warnings, by what the
+  text says and where its link goes.
+- **Discount codes** from your texts, hidden ads included, in [one list by shop](#discount-codes-without-the-ads).
 - **It learns from you.** "Spam" and "Not spam" train a small personal layer on your phone.
 - **Nothing is deleted.** Hidden texts wait one tap away, and spam goes quietly to its own tab.
 
@@ -186,6 +228,7 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
 | Bank texts | Read on the phone by fixed rules, one for each bank. Essage keeps no record of your payments or balances. |
+| Discount codes | Read on the phone, from the texts themselves each time. Delete a text and its code is gone. Essage only remembers which codes you marked as used. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
 | Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
 | Business names and logos | Off unless you turn it on. Downloads one list from GitHub, the same for everyone, and looks senders up on the phone, so nobody learns who texts you. Checks for a newer list about once a week. |
