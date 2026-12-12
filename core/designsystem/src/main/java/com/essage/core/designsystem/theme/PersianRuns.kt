@@ -11,7 +11,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 
 /**
- * Where Persian (any Arabic-script) text sits in a string, so it can be set in Vazirmatn directly
+ * Where Persian (any Arabic-script) text sits in a string, so it can be set in Estedad directly
  * rather than through the font fallback a phone may override (see [EssageFonts]).
  */
 object PersianRuns {
@@ -59,14 +59,14 @@ fun AnnotatedString.withPersianFont(persian: FontFamily): AnnotatedString {
     return builder.toAnnotatedString()
 }
 
-/** [text] as an [AnnotatedString] with its Persian runs in Vazirmatn, for a plain [androidx.compose.material3.Text]. */
+/** [text] as an [AnnotatedString] with its Persian runs in Estedad, for a plain [androidx.compose.material3.Text]. */
 @Composable
 fun rememberPersianText(text: String): AnnotatedString {
     val persian = EssageTheme.typography.fonts.persian
     return remember(text, persian) { AnnotatedString(text).withPersianFont(persian) }
 }
 
-/** For a text field: what is typed shows its Persian runs in Vazirmatn, offsets unchanged. */
+/** For a text field: what is typed shows its Persian runs in Estedad, offsets unchanged. */
 class PersianFontTransformation(private val persian: FontFamily) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText =
         TransformedText(text.withPersianFont(persian), OffsetMapping.Identity)

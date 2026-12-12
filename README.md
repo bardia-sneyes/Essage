@@ -160,7 +160,7 @@ three ideas:
 
 ### Look and feel
 - **Light, dark or system** theme, and five text sizes on top of the phone's font size.
-- **Persian and right-to-left throughout:** Vazirmatn for Persian and Arabic text, Inter for Latin,
+- **Persian and right-to-left throughout:** Estedad for Persian and Arabic text, Inter for Latin,
   and mixed-script lines that each run their own way.
 - **App lock** with fingerprint, face or screen lock.
 
@@ -344,4 +344,4 @@ Essage is free software: you can redistribute it and modify it under the terms o
 Copyright © 2026 Bardia Hamedmohseni.
 
 The bundled fonts, [Inter](third_party/fonts/inter/OFL.txt) and
-[Vazirmatn](third_party/fonts/vazirmatn/OFL.txt), are under the SIL Open Font License 1.1.
+[Estedad](third_party/fonts/estedad/OFL.txt), are under the SIL Open Font License 1.1.

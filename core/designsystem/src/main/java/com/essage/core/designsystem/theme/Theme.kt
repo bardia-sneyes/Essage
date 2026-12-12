@@ -97,9 +97,12 @@ fun EssageTheme(
     }
     val reducedMotion = rememberAnimationsRemoved(context)
     val colors = animatedColors(darkTheme, reducedMotion)
-    // With the app in Persian most text is Persian: Vazirmatn leads the chain.
+    // With the app in Persian most text is Persian: Estedad leads the chain.
     val persianFirst = LocalConfiguration.current.locales[0]?.language == "fa"
-    val typography = remember(context, persianFirst) { essageTypography(EssageFonts.withPersianFallback(context, persianFirst)) }
+    val typography = remember(context, persianFirst) {
+        val fonts = EssageFonts.withPersianFallback(context, persianFirst)
+        if (persianFirst) persianTypography(fonts) else essageTypography(fonts)
+    }
 
     CompositionLocalProvider(
         LocalEssageColors provides colors,

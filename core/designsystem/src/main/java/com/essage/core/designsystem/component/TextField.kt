@@ -147,7 +147,7 @@ private fun rememberFieldSetup(
     val base = (textStyle ?: EssageTheme.typography.body).let {
         if (it.textDirection == TextDirection.Unspecified) it.copy(textDirection = TextDirection.Content) else it
     }
-    // Persian in Vazirmatn as it is typed, unless the caller transforms the text itself.
+    // Persian in Estedad as it is typed, unless the caller transforms the text itself.
     val persianTransformation = remember(persian) { PersianFontTransformation(persian) }
     return FieldSetup(
         interaction = interaction,

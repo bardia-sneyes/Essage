@@ -17,10 +17,10 @@
     <string name="bank_suffix_thousand"></string>
     <string name="bank_suffix_million"></string>
     <string name="bank_suffix_billion"></string>
-    <string name="bank_unit_one">تومان</string>
-    <string name="bank_unit_thousand">هزار تومان</string>
-    <string name="bank_unit_million">میلیون تومان</string>
-    <string name="bank_unit_billion">میلیارد تومان</string>
+    <string name="bank_scale_thousand">هزار</string>
+    <string name="bank_scale_million">میلیون</string>
+    <string name="bank_scale_billion">میلیارد</string>
+    <string name="bank_unit">تومان</string>
 
     <string name="bank_payment_code">رمز پرداخت</string>
     <string name="bank_transfer_code">رمز انتقال</string>

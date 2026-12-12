@@ -29,12 +29,14 @@ internal object MoneyText {
     /** "1,240,000", "۱٬۲۴۰٬۰۰۰". */
     fun exact(context: Context, rials: Long): String = digits(context, ShortMoney.exact(rials))
 
+    fun isPersian(context: Context): Boolean = context.resources.configuration.locales[0].language == "fa"
+
     /**
      * [number] as the app's language writes it: "1.24" is "۱٫۲۴" in Persian. For amounts and counts;
      * a one-time code keeps the digits it is typed with.
      */
     fun digits(context: Context, number: String): String {
-        if (context.resources.configuration.locales[0].language != "fa") return number
+        if (!isPersian(context)) return number
         return buildString(number.length) {
             number.forEach { c ->
                 append(
@@ -58,13 +60,19 @@ internal object MoneyText {
         ShortMoney.Unit.Billion -> R.string.bank_suffix_billion
     }
 
-    /** What stands small beside it: "Tomans", "میلیون تومان". */
-    @StringRes
-    fun unit(unit: ShortMoney.Unit): Int = when (unit) {
-        ShortMoney.Unit.One -> R.string.bank_unit_one
-        ShortMoney.Unit.Thousand -> R.string.bank_unit_thousand
-        ShortMoney.Unit.Million -> R.string.bank_unit_million
-        ShortMoney.Unit.Billion -> R.string.bank_unit_billion
+    /** The word after the big number: "میلیون" in Persian, nothing in English. */
+    fun scale(context: Context, unit: ShortMoney.Unit): String = when (unit) {
+        ShortMoney.Unit.One -> ""
+        ShortMoney.Unit.Thousand -> context.getString(R.string.bank_scale_thousand)
+        ShortMoney.Unit.Million -> context.getString(R.string.bank_scale_million)
+        ShortMoney.Unit.Billion -> context.getString(R.string.bank_scale_billion)
+    }
+
+    /** A balance before and after: "18.6M" and "17.3M", but "۱۸٫۶" and "۱۷٫۳ میلیون", saying the word once. */
+    fun balances(context: Context, before: Long, after: Long): Pair<String, String> {
+        val (a, b) = ShortMoney.balances(before, after)
+        val once = a.unit == b.unit && scale(context, a.unit).isNotEmpty()
+        return (if (once) digits(context, a.number) else short(context, a)) to short(context, b)
     }
 
     /** The line under the bank's name. */

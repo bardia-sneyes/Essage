@@ -166,7 +166,7 @@ Essage به‌جای Google Messages یا Samsung Messages، برنامهٔ پی
 
 ### ظاهر و حس‌وحال
 - پوستهٔ **روشن، تیره یا مطابق سیستم** و پنج اندازهٔ متن، علاوه بر اندازهٔ قلم خود گوشی.
-- **فارسی و راست‌به‌چپ در همه‌جا:** قلم Vazirmatn (وزیرمتن) برای متن فارسی و عربی، Inter برای لاتین، و وقتی
+- **فارسی و راست‌به‌چپ در همه‌جا:** قلم Estedad (استعداد) برای متن فارسی و عربی، Inter برای لاتین، و وقتی
   فارسی و لاتین با هم می‌آیند، هر سطر در جهت خودش چیده می‌شود.
 - **قفل برنامه** با اثر انگشت، چهره یا قفل صفحه.
 
@@ -383,6 +383,6 @@ Essage نرم‌افزار آزاد است: می‌توانید آن را طبق
 حق نشر © ۲۰۲۶ Bardia Hamedmohseni
 
 قلم‌های همراه برنامه، [Inter](third_party/fonts/inter/OFL.txt) و
-[Vazirmatn](third_party/fonts/vazirmatn/OFL.txt)، با پروانهٔ SIL Open Font License 1.1 عرضه می‌شوند.
+[Estedad](third_party/fonts/estedad/OFL.txt)، با پروانهٔ SIL Open Font License 1.1 عرضه می‌شوند.
 
 </div>

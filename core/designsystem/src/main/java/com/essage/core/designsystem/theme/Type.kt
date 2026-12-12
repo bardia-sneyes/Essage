@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.R
@@ -21,11 +22,11 @@ import androidx.compose.ui.text.font.Typeface as ComposeTypeface
 
 /**
  * Inter (variable) for everything: the text cut at small sizes, the display cut ("Inter Display",
- * the same file at optical size 32) for headlines. Persian and Arabic come from Vazirmatn.
+ * the same file at optical size 32) for headlines. Persian and Arabic come from Estedad.
  *
- * Vazirmatn is chained in as a glyph fallback, but some phones (Samsung's) put their own Arabic
+ * Estedad is chained in as a glyph fallback, but some phones (Samsung's) put their own Arabic
  * font ahead of an app's fallbacks, so it can't be relied on alone: with the app in Persian the
- * chain starts with Vazirmatn instead, and Persian runs in what people write (messages, names, the
+ * chain starts with Estedad instead, and Persian runs in what people write (messages, names, the
  * text field) carry [persian] directly as a span (see [withPersianFont]).
  *
  * Compose picks one typeface per weight, so each weight is its own family here.
@@ -38,7 +39,7 @@ class EssageFonts(
     val bold: FontFamily,
     val displaySemiBold: FontFamily,
     val displayBold: FontFamily,
-    /** Vazirmatn alone, every weight: set directly on Persian runs. */
+    /** Estedad alone, every weight: set directly on Persian runs. */
     val persian: FontFamily = Persian,
 ) {
     /** The text family matching [weight]. */
@@ -53,6 +54,9 @@ class EssageFonts(
         private const val TEXT_OPSZ = 14f
         private const val DISPLAY_OPSZ = 32f
 
+        /** A touch over regular: the teeth of Persian letters are finer than Latin strokes at text sizes. */
+        private const val PERSIAN_REGULAR = 440
+
         private fun resourceFamily(weight: Int, opsz: Float) = FontFamily(
             Font(
                 R.font.inter,
@@ -65,7 +69,7 @@ class EssageFonts(
         )
 
         private fun persianFont(weight: Int) = Font(
-            R.font.vazirmatn,
+            R.font.estedad,
             FontWeight(weight),
             variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
         )
@@ -92,8 +96,8 @@ class EssageFonts(
         private var cachedPersianFirst: EssageFonts? = null
 
         /**
-         * Inter with Vazirmatn chained in for Arabic script; [Default] if the platform refuses.
-         * [persianFirst] (the app in Persian) starts the chain with Vazirmatn and falls back to Inter.
+         * Inter with Estedad chained in for Arabic script; [Default] if the platform refuses.
+         * [persianFirst] (the app in Persian) starts the chain with Estedad and falls back to Inter.
          */
         fun withPersianFallback(context: Context, persianFirst: Boolean = false): EssageFonts = synchronized(androidFamilies) {
             (if (persianFirst) cachedPersianFirst else cached)?.let { return it }
@@ -101,7 +105,7 @@ class EssageFonts(
                 val resources = context.applicationContext?.resources ?: context.resources
                 // Each bundled file is read once per weight and shared by every family and both
                 // chain orders (a display weight and a text weight differ only in opsz, and
-                // Vazirmatn has no opsz at all), instead of once per family.
+                // Estedad has no opsz at all), instead of once per family.
                 fun singleFont(res: Int, weight: Int, opsz: Float?): AndroidFontFamily = androidFamilies.getOrPut(Triple(res, weight, opsz)) {
                     val axes = buildString {
                         append("'wght' ").append(weight)
@@ -116,7 +120,7 @@ class EssageFonts(
                 }
                 fun family(weight: Int, opsz: Float): FontFamily {
                     val latin = singleFont(R.font.inter, weight, opsz)
-                    val persian = singleFont(R.font.vazirmatn, weight, null)
+                    val persian = singleFont(R.font.estedad, if (persianFirst && weight == 400) PERSIAN_REGULAR else weight, null)
                     val typeface = AndroidTypeface.CustomFallbackBuilder(if (persianFirst) persian else latin)
                         .addCustomFallback(if (persianFirst) latin else persian)
                         .setSystemFallback("sans-serif")
@@ -254,6 +258,35 @@ fun essageTypography(fonts: EssageFonts): EssageTypography = EssageTypography(
     ),
     fonts = fonts,
 )
+
+/**
+ * The same scale for the app in Persian. Persian letters are smaller in their em and carry dots and
+ * tails above and below the line, so sizes go up a little and lines open up; joined letters take no
+ * tight tracking; and figures are proportional, as equal-width cells leave holes around ۱ and ٫.
+ * Lines are kept at full height and centred, so one line sits in the middle of its button or row.
+ * One-time codes and [EssageTypography.mono] stay as they are: their digits are Inter's.
+ */
+fun persianTypography(fonts: EssageFonts): EssageTypography {
+    val base = essageTypography(fonts)
+    fun TextStyle.persian(size: Double, line: Int) = copy(
+        fontSize = size.sp,
+        lineHeight = line.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = null,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
+    return base.copy(
+        display = base.display.persian(38.0, 50),
+        headline = base.headline.persian(28.0, 40),
+        title = base.title.persian(20.0, 30),
+        body = base.body.persian(16.5, 26),
+        bodyStrong = base.bodyStrong.persian(16.5, 25),
+        bodySmall = base.bodySmall.persian(15.5, 24),
+        label = base.label.persian(13.5, 20),
+        detail = base.detail.persian(13.5, 20),
+        caption = base.caption.persian(12.5, 18),
+    )
+}
 
 val DefaultEssageTypography = essageTypography(EssageFonts.Default)
 

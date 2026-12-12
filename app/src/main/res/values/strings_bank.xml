@@ -21,10 +21,11 @@
     <string name="bank_suffix_thousand">K</string>
     <string name="bank_suffix_million">M</string>
     <string name="bank_suffix_billion">B</string>
-    <string name="bank_unit_one">Tomans</string>
-    <string name="bank_unit_thousand">Tomans</string>
-    <string name="bank_unit_million">Tomans</string>
-    <string name="bank_unit_billion">Tomans</string>
+    <!-- Persian writes the size as a word, almost as big as the number; English has the suffix instead. -->
+    <string name="bank_scale_thousand"></string>
+    <string name="bank_scale_million"></string>
+    <string name="bank_scale_billion"></string>
+    <string name="bank_unit">Tomans</string>
 
     <string name="bank_payment_code">Payment code</string>
     <string name="bank_transfer_code">Transfer code</string>

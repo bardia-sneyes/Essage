@@ -144,7 +144,7 @@ private fun TypeSamples() {
         Text("Messages, beautifully simple", style = type.headline)
         Text("Inter Display for headlines", style = type.title)
         Text(
-            "Body copy sits in Inter at 16 on 22. Codes, times and counts use tabular figures. Persian sets in Vazirmatn.",
+            "Body copy sits in Inter at 16 on 22. Codes, times and counts use tabular figures. Persian sets in Estedad.",
             style = type.body,
         )
         Text("Label · 13 medium · 12:45", style = type.label)

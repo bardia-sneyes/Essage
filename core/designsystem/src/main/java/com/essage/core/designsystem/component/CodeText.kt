@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -26,12 +29,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** How many digits scroll past before each one lands. */
 private const val ROLL_STEPS = 4
@@ -85,15 +91,34 @@ fun CodeText(
 
 /**
  * An amount that rolls into place the way [CodeText] does: one line, left to right in every
- * language, without a code's gaps. Says nothing to a screen reader; give the whole amount around it.
+ * language, without a code's gaps. The characters stand where they would in plain text, so a decimal
+ * mark tucks in between its digits. Says nothing to a screen reader; give the whole amount around it.
  */
 @Composable
 fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = EssageTheme.colors.content, delayMillis: Long = 0L) {
     val reduced = EssageTheme.reducedMotion
-    val cellHeight: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+    val density = LocalDensity.current
+    val cellHeight: Dp = with(density) { style.lineHeight.toDp() }
+    val measurer = rememberTextMeasurer()
+    val widths = remember(text, style, measurer) {
+        val line = measurer.measure(text, style.copy(textDirection = TextDirection.Ltr), softWrap = false, maxLines = 1, layoutDirection = LayoutDirection.Ltr)
+        val edges = text.indices.map { line.getBoundingBox(it).left.roundToInt() } + line.size.width
+        edges.zipWithNext { a, b -> (b - a).coerceAtLeast(0) }
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
-            text.forEachIndexed { index, char -> RollingChar(char, index, style, color, cellHeight, play = !reduced, delayMillis = delayMillis) }
+            text.forEachIndexed { index, char ->
+                RollingChar(
+                    char = char,
+                    index = index,
+                    style = style,
+                    color = color,
+                    cellHeight = cellHeight,
+                    play = !reduced,
+                    delayMillis = delayMillis,
+                    width = with(density) { widths[index].toDp() },
+                )
+            }
         }
     }
 }
@@ -107,6 +132,8 @@ private fun RollingChar(
     cellHeight: Dp,
     play: Boolean,
     delayMillis: Long,
+    /** The room the character takes in its line; its own width when null. */
+    width: Dp? = null,
 ) {
     val roll = remember(char) { Animatable(if (play) 0f else 1f) }
     LaunchedEffect(roll) {
@@ -119,7 +146,7 @@ private fun RollingChar(
     Box(
         Modifier
             .height(cellHeight)
-            .clipToBounds()
+            .then(if (width == null) Modifier.clipToBounds() else Modifier.width(width).clipLines())
             .clearAndSetSemantics { },
     ) {
         Column(
@@ -138,11 +165,24 @@ private fun RollingChar(
                     style = style,
                     color = if (i == reel.lastIndex) color else color.copy(alpha = 0.55f),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.height(cellHeight),
+                    modifier = Modifier
+                        .height(cellHeight)
+                        .then(
+                            when {
+                                width == null -> Modifier
+                                i == reel.lastIndex -> Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                                else -> Modifier.width(width).wrapContentWidth(Alignment.CenterHorizontally, unbounded = true)
+                            },
+                        ),
                 )
             }
         }
     }
+}
+
+/** Hides what is above and below, but not a character reaching a little into its neighbour's room. */
+private fun Modifier.clipLines(): Modifier = drawWithContent {
+    clipRect(left = -size.height, right = size.width + size.height) { this@drawWithContent.drawContent() }
 }
 
 /** The digits a reel scrolls past, ending on [target]. Letters just slide in from below. */

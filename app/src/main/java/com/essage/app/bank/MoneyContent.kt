@@ -256,19 +256,31 @@ private fun BigAmount(rials: Long, incoming: Boolean, exact: Boolean) {
         label = "bigAmount",
     ) { whole ->
         val number = sign + if (whole) MoneyText.exact(context, rials) else shortNumber
-        val unit = stringResource(if (whole) R.string.bank_unit_one else MoneyText.unit(short.unit))
-        val base = type.code.copy(fontSize = 38.sp, lineHeight = 46.sp, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
+        val scale = if (whole) "" else MoneyText.scale(context, short.unit)
+        val unit = stringResource(R.string.bank_unit)
+        val base = type.code.copy(
+            fontSize = 38.sp,
+            lineHeight = 46.sp,
+            letterSpacing = 0.sp,
+            fontFeatureSettings = type.detail.fontFeatureSettings,
+            lineHeightStyle = type.detail.lineHeightStyle,
+        )
+        // Next to a large "میلیون" the currency only needs to be there.
+        val unitStyle = if (MoneyText.isPersian(context)) type.caption else type.detail
+        val scaleStyle = type.title.copy(fontSize = 25.sp, lineHeight = 46.sp)
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val style = remember(number, unit, base, constraints.maxWidth) {
-                val unitWidth = measurer.measure(unit, type.detail, maxLines = 1).size.width + with(density) { 8.dp.toPx() }
-                val room = constraints.maxWidth * 0.97f - unitWidth
+            val style = remember(number, scale, unit, base, constraints.maxWidth) {
+                val gap = with(density) { 8.dp.toPx() }
+                val scaleWidth = if (scale.isEmpty()) 0f else measurer.measure(scale, scaleStyle, maxLines = 1).size.width + gap
+                val unitWidth = measurer.measure(unit, unitStyle, maxLines = 1).size.width + gap
+                val room = constraints.maxWidth * 0.97f - scaleWidth - unitWidth
                 var fitted = base
                 // More than once: with large system text a smaller size shrinks by less than it should.
                 repeat(3) {
-                    val scale = room / measurer.measure(number, fitted, softWrap = false, maxLines = 1).size.width
-                    if (scale < 1f) fitted = fitted.copy(fontSize = fitted.fontSize * scale)
+                    val fit = room / measurer.measure(number, fitted, softWrap = false, maxLines = 1).size.width
+                    if (fit < 1f) fitted = fitted.copy(fontSize = fitted.fontSize * fit)
                 }
                 fitted
             }
@@ -279,7 +291,8 @@ private fun BigAmount(rials: Long, incoming: Boolean, exact: Boolean) {
                 } else {
                     RollingText(number, style = style, delayMillis = ROLL_DELAY_MS, modifier = Modifier.alignByBaseline())
                 }
-                Text(unit, style = type.detail, color = colors.contentMuted, maxLines = 1, modifier = Modifier.alignByBaseline())
+                if (scale.isNotEmpty()) Text(scale, style = scaleStyle, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
+                Text(unit, style = unitStyle, color = colors.contentMuted, maxLines = 1, modifier = Modifier.alignByBaseline())
             }
         }
     }
@@ -295,7 +308,7 @@ private fun BalanceLine(before: Long?, after: Long, exact: Boolean) {
     val shown: Pair<String?, String> = when {
         exact -> before?.let { MoneyText.exact(context, it) } to MoneyText.exact(context, after)
         before == null -> null to MoneyText.short(context, ShortMoney.balance(after))
-        else -> ShortMoney.balances(before, after).let { (a, b) -> MoneyText.short(context, a) to MoneyText.short(context, b) }
+        else -> MoneyText.balances(context, before, after)
     }
     Row(
         Modifier
@@ -384,4 +397,6 @@ private fun MovedWire(rials: Long, exact: Boolean, modifier: Modifier) {
 private fun strong(style: TextStyle): TextStyle =
     style.tabular().copy(fontFamily = EssageTheme.typography.fonts.semiBold, fontWeight = FontWeight.SemiBold)
 
-private fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+/** Equal-width figures, where the language's type uses them. */
+@Composable
+private fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = EssageTheme.typography.detail.fontFeatureSettings)
