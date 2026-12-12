@@ -57,6 +57,9 @@ data class DiscountOffer(
 /** The codes of one shop, soonest end first. */
 data class ShopDiscounts(val shop: Shop, val offers: List<DiscountOffer>)
 
+/** How many codes there are, over all shops. */
+fun List<ShopDiscounts>.codes(): Int = sumOf { it.offers.size }
+
 /** How the app names senders and businesses; one place to swap in a test. */
 interface ShopNames {
     /** The listed businesses; empty with business names off. */
@@ -70,7 +73,7 @@ interface ShopNames {
 /**
  * Discount codes out of the received texts, hidden ads included. Nothing about them is stored:
  * they are read again from the texts each time, so deleting a text takes its code along. Only
- * "used" is remembered, and whether there were any codes at all.
+ * "used" is remembered, and how many codes there were.
  */
 class Discounts(
     private val repository: MessagesRepository,
@@ -105,16 +108,16 @@ class Discounts(
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     /**
-     * Whether there is any code to show, for a way in that is only there when it leads somewhere.
+     * How many codes there are, for a way in that is only there when it leads somewhere.
      * Starts with what was known last and looks again [settleMillis] after each of [changes], so it
      * never competes with whoever draws those.
      */
-    fun hasCodes(changes: Flow<*>, settleMillis: Long = SETTLE_MILLIS): Flow<Boolean> = flow {
-        emit(canRead() && (latest?.isNotEmpty() ?: prefs.getBoolean(HAD_CODES, false)))
+    fun count(changes: Flow<*>, settleMillis: Long = SETTLE_MILLIS): Flow<Int> = flow {
+        emit(if (canRead()) latest?.codes() ?: prefs.getInt(COUNT, 0) else 0)
         emitAll(
             changes.conflate().map {
                 delay(settleMillis)
-                canRead() && load().isNotEmpty()
+                if (canRead()) load().codes() else 0
             },
         )
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
@@ -188,7 +191,7 @@ class Discounts(
             .sortedWith { a, b -> soonest.compare(a.offers.first(), b.offers.first()) }
             .also {
                 latest = it
-                if (prefs.getBoolean(HAD_CODES, false) != it.isNotEmpty()) prefs.edit { putBoolean(HAD_CODES, it.isNotEmpty()) }
+                if (prefs.getInt(COUNT, 0) != it.codes()) prefs.edit { putInt(COUNT, it.codes()) }
             }
     }
 
@@ -245,7 +248,7 @@ class Discounts(
         private const val PAGE = 500
 
         /** No clash with the used codes in the same file: those have a "|" in them. */
-        private const val HAD_CODES = "had_codes"
+        private const val COUNT = "count"
         private const val SETTLE_MILLIS = 1_500L
     }
 }

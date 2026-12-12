@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -58,6 +59,7 @@ import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
@@ -65,7 +67,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  * The inbox's glass bar. Once the search pill has scrolled away under it ([searchShown]), a round
  * search button rises into its leading corner; it opens search the way the pill does. While
  * anything is unread ([markAllShown]) it offers "Mark all read", which asks before it acts. While
- * there are discount codes that may still work ([discountsShown]) a % button leads to them, until
+ * there are [discounts], codes that may still work, a % button counts them and leads to them, until
  * the compact title needs its room.
  */
 @Composable
@@ -79,13 +81,16 @@ internal fun InboxTopBar(
     onOpenSearch: () -> Unit,
     onMarkAllRead: () -> Unit,
     onOpenSettings: () -> Unit,
-    discountsShown: Boolean = false,
+    discounts: Int = 0,
     onOpenDiscounts: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val markAll = rememberAskFirst()
     // The compact title starts to show a little further on.
     val collapsed by rememberUpdatedState(collapse)
+    // On the way out the button keeps the number it had.
+    val counted = remember { mutableIntStateOf(discounts) }
+    if (discounts > 0) counted.intValue = discounts
     val atTop by remember { derivedStateOf { collapsed() < 0.5f } }
     // Not on the way out: the question leaves as it is, without turning back into the icon first.
     LaunchedEffect(markAllShown) { if (markAllShown) markAll.reset() }
@@ -132,7 +137,7 @@ internal fun InboxTopBar(
             // One slot of the bar, so the gap between the two comes and goes along with the button.
             Row {
                 AnimatedVisibility(
-                    visible = discountsShown && atTop,
+                    visible = discounts > 0 && atTop,
                     enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
                         fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
                         scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
@@ -142,9 +147,10 @@ internal fun InboxTopBar(
                 ) {
                     GlyphButton(
                         type = GlyphType.Percent,
-                        label = stringResource(R.string.discounts_shortcut_long),
+                        label = stringResource(R.string.discounts_button, localDigits(counted.intValue)),
                         onClick = onOpenDiscounts,
                         modifier = Modifier.padding(end = EssageTheme.spacing.s),
+                        badge = counted.intValue,
                     )
                 }
                 GlyphButton(type = GlyphType.Settings, label = stringResource(R.string.inbox_settings), onClick = onOpenSettings)

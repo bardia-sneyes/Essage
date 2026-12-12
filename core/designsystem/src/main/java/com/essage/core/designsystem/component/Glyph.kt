@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
@@ -229,8 +230,8 @@ private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
 /**
  * A round 44dp button holding one [Glyph]: the icon button of the system. Its hit target is at
  * least 48dp, whatever [size]. Sits on a glass disc; [accent] fills it with the brand gradient and
- * a glow; [bordered] false leaves it bare, for glyphs inside another surface. Pressing sinks it on
- * a spring.
+ * a glow; [bordered] false leaves it bare, for glyphs inside another surface. Above zero, [badge] is
+ * a count on its shoulder; say it in [label] too. Pressing sinks it on a spring.
  */
 @Composable
 fun GlyphButton(
@@ -242,6 +243,7 @@ fun GlyphButton(
     bordered: Boolean = true,
     enabled: Boolean = true,
     size: Dp = 44.dp,
+    badge: Int = 0,
 ) {
     val colors = EssageTheme.colors
     val reduced = EssageTheme.reducedMotion
@@ -281,10 +283,12 @@ fun GlyphButton(
                 scaleX = s
                 scaleY = s
                 alpha = if (enabled) 1f else 0.4f
-            }
-            .then(face),
-        contentAlignment = Alignment.Center,
+            },
     ) {
-        Glyph(type = type, color = if (accent) colors.onAccent else colors.content, size = 22.dp)
+        Box(Modifier.matchParentSize().then(face), contentAlignment = Alignment.Center) {
+            Glyph(type = type, color = if (accent) colors.onAccent else colors.content, size = 22.dp)
+        }
+        // Over the disc's rim, and within the touch target, so nothing cuts it when the button fades.
+        if (badge > 0) CountBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
     }
 }

@@ -2,6 +2,7 @@
 <resources>
     <string name="discounts_title">Discounts</string>
     <string name="discounts_shortcut_long">Discount codes</string>
+    <string name="discounts_button">Discount codes: %1$s</string>
     <plurals name="discounts_count">
         <item quantity="one">%1$s code</item>
         <item quantity="other">%1$s codes</item>

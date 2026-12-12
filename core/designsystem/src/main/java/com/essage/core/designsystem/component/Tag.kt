@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicText
@@ -38,12 +40,14 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.localDigits
@@ -276,5 +280,46 @@ fun Counter(
             color = if (accent) colors.onAccent else colors.content,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * The [Counter] of a round button: smaller, and the same size whatever the text size, as the button
+ * is. Says nothing to a screen reader; the button's label does.
+ */
+@Composable
+internal fun CountBadge(count: Int, modifier: Modifier = Modifier) {
+    val colors = EssageTheme.colors
+    val shape = EssageTheme.shapes.pill
+    val reduced = EssageTheme.reducedMotion
+    val fontSize = with(LocalDensity.current) { 10.5.dp.toSp() }
+    AnimatedContent(
+        targetState = count.coerceAtMost(100),
+        contentAlignment = Alignment.Center,
+        transitionSpec = { roll(up = targetState > initialState, reduced = reduced) },
+        label = "badge",
+        modifier = modifier
+            .clearAndSetSemantics {}
+            .background(colors.brand, shape)
+            .clip(shape)
+            .height(17.dp)
+            .defaultMinSize(minWidth = 17.dp)
+            .padding(horizontal = 4.5.dp),
+    ) { shown ->
+        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(
+                text = localDigits(if (shown > 99) "99+" else shown.toString()),
+                style = EssageTheme.typography.caption.copy(
+                    fontFamily = EssageTheme.typography.fonts.semiBold,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = fontSize,
+                    lineHeight = fontSize,
+                    letterSpacing = 0.sp,
+                ),
+                color = colors.onAccent,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }

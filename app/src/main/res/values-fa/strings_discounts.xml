@@ -2,6 +2,7 @@
 <resources>
     <string name="discounts_title">تخفیف‌ها</string>
     <string name="discounts_shortcut_long">کدهای تخفیف</string>
+    <string name="discounts_button">کدهای تخفیف: %1$s</string>
     <plurals name="discounts_count">
         <item quantity="one">%1$s کد</item>
         <item quantity="other">%1$s کد</item>

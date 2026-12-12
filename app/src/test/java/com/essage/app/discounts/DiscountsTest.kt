@@ -155,21 +155,25 @@ class DiscountsTest {
     }
 
     @Test
-    fun `says whether there are codes, from what was known last`() = runBlocking {
+    fun `counts the codes, starting from what was known last`() = runBlocking {
         val changes = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
-        val text = text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
-        assertEquals("None known yet, then one found", listOf(false, true), discounts().hasCodes(changes, 0).take(2).toList())
-        assertEquals("A new start knows at once", true, discounts().hasCodes(emptyFlow<Unit>()).first())
-        texts.remove(text)
-        assertEquals("Gone with its text", listOf(true, false), discounts().hasCodes(changes, 0).take(2).toList())
-        assertEquals(false, discounts().hasCodes(emptyFlow<Unit>()).first())
+        text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
+        val grill = text("کباب نارنج\n۱۰۰ هزار تومان تخفیف\nکد: KABAB1")
+        assertEquals("None known yet, then two found", listOf(0, 2), discounts().count(changes, 0).take(2).toList())
+        assertEquals("A new start knows at once", 2, discounts().count(emptyFlow<Unit>()).first())
+        texts.remove(grill)
+        assertEquals("Gone with its text", listOf(2, 1), discounts().count(changes, 0).take(2).toList())
+        val discounts = discounts()
+        discounts.markUsed(load(discounts).single().offers.single())
+        assertEquals("Used ones don't count", listOf(1, 0), discounts.count(changes, 0).take(2).toList())
+        assertEquals(0, discounts().count(emptyFlow<Unit>()).first())
     }
 
     @Test
-    fun `says there are none while texts can't be read`() = runBlocking {
+    fun `counts none while texts can't be read`() = runBlocking {
         text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
         load()
-        assertEquals(listOf(false), discounts(canRead = false).hasCodes(flowOf(Unit), 0).toList())
+        assertEquals(listOf(0), discounts(canRead = false).count(flowOf(Unit), 0).toList())
     }
 
     @Test

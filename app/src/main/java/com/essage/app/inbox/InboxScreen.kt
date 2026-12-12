@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.essage.app.R
+import com.essage.app.discounts.codes
 import com.essage.app.essageApp
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.essage.app.ui.BarSwap
@@ -136,7 +137,7 @@ fun InboxScreen(
     onOpenDiscounts: () -> Unit,
 ) {
     val viewModel = inboxViewModel()
-    val discountsShown by rememberHasDiscounts()
+    val discounts by rememberDiscountCount()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
@@ -168,7 +169,7 @@ fun InboxScreen(
         onSelectionChange = { selection = it },
         held = menu?.heldThread,
         onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
-        discountsShown = discountsShown,
+        discounts = discounts,
         onOpenDiscounts = onOpenDiscounts,
     )
     ThreadMenuSheet(
@@ -181,17 +182,17 @@ fun InboxScreen(
     )
 }
 
-/** Whether there are discount codes that may still work. Looks again as texts come and go, not as they are read. */
+/** How many discount codes may still work. Looks again as texts come and go, not as they are read. */
 @Composable
-private fun rememberHasDiscounts(): State<Boolean> {
+private fun rememberDiscountCount(): State<Int> {
     val app = LocalContext.current.essageApp
     val flow = remember(app) {
         val texts = app.inbox.lists.filterNotNull().map { lists ->
             (lists.pinned + lists.inbox + lists.archived).map { it.threadId to it.conversation.dateMillis }
         }.distinctUntilChanged()
-        app.discounts.hasCodes(texts).catch { e -> Log.w("Discounts", "Could not look for discount codes", e) }
+        app.discounts.count(texts).catch { e -> Log.w("Discounts", "Could not look for discount codes", e) }
     }
-    return flow.collectAsStateWithLifecycle(initialValue = app.discounts.latest?.isNotEmpty() ?: false)
+    return flow.collectAsStateWithLifecycle(initialValue = app.discounts.latest?.codes() ?: 0)
 }
 
 /** The inbox as drawn from [state]; long-press menus and undo live in [InboxScreen]. */
@@ -217,8 +218,8 @@ internal fun InboxContent(
     held: Long? = null,
     /** The New message button while selecting: the selected threads, in list order. */
     onBulkActions: (List<InboxItem>) -> Unit = {},
-    /** There are discount codes that may still work: the bar leads to them. */
-    discountsShown: Boolean = false,
+    /** How many discount codes may still work; the bar leads to them while there are any. */
+    discounts: Int = 0,
     onOpenDiscounts: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
@@ -482,7 +483,7 @@ internal fun InboxContent(
                 onOpenSearch = onOpenSearch,
                 onMarkAllRead = onMarkAllRead,
                 onOpenSettings = onOpenSettings,
-                discountsShown = discountsShown && !state.loading,
+                discounts = if (state.loading) 0 else discounts,
                 onOpenDiscounts = onOpenDiscounts,
             )
         }
