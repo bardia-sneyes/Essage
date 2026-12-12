@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discounts_title">Discounts</string>
+    <string name="discounts_shortcut_long">Discount codes</string>
+    <plurals name="discounts_count">
+        <item quantity="one">%1$s code</item>
+        <item quantity="other">%1$s codes</item>
+    </plurals>
+    <string name="discounts_empty_title">No discount codes</string>
+    <string name="discounts_empty_detail">Codes from ads you get show up here, even from ads Essage hides.</string>
+
+    <!-- What a code gives: %1$s is an amount ("200K Tomans") or a percentage ("25%"). -->
+    <string name="discounts_off">%1$s off</string>
+    <string name="discounts_up_to_off">Up to %1$s off</string>
+    <string name="discounts_percent">%1$s%%</string>
+    <string name="discounts_free_delivery">Free delivery</string>
+    <string name="discounts_code">Discount code</string>
+
+    <string name="discounts_min">Orders over %1$s</string>
+    <string name="discounts_cap">Up to %1$s</string>
+    <plurals name="discounts_uses">
+        <item quantity="one">Works once</item>
+        <item quantity="other">Works %1$s times</item>
+    </plurals>
+    <string name="discounts_sent_by">Sent by %1$s</string>
+
+    <string name="discounts_ends_today">Ends today</string>
+    <string name="discounts_ends_tomorrow">Ends tomorrow</string>
+    <string name="discounts_ends">Ends %1$s</string>
+    <string name="discounts_undated_today">No end date, sent today</string>
+    <plurals name="discounts_undated">
+        <item quantity="one">No end date, sent %1$s day ago</item>
+        <item quantity="other">No end date, sent %1$s days ago</item>
+    </plurals>
+
+    <string name="discounts_copy">Copy code %1$s</string>
+    <string name="discounts_copied">Copied</string>
+    <string name="discounts_open_text">Open the text</string>
+    <string name="discounts_used">Used</string>
+    <string name="discounts_snack_used">Marked as used</string>
+</resources>

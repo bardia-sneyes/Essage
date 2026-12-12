@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- src/main/res/xml/shortcuts.xml for builds that install as com.essage.debug. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="discounts"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_discounts"
+        android:shortcutShortLabel="@string/discounts_title"
+        android:shortcutLongLabel="@string/discounts_shortcut_long">
+        <intent
+            android:action="com.essage.action.DISCOUNTS"
+            android:targetPackage="com.essage.debug"
+            android:targetClass="com.essage.app.MainActivity" />
+    </shortcut>
+    <share-target android:targetClass="com.essage.app.MainActivity">
+        <data android:mimeType="text/*" />
+        <data android:mimeType="image/*" />
+        <category android:name="android.shortcut.conversation" />
+    </share-target>
+</shortcuts>

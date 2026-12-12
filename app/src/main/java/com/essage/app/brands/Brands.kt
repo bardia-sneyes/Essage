@@ -86,6 +86,12 @@ class Brands(
     /** A business by its id, from memory only, so a screen can show it on its first frame. */
     fun loaded(id: String): Brand? = if (enabled()) pack?.byId(id)?.localized() else null
 
+    /** The whole list, to find a business's name in a text; empty while names are off. Blocking the first time. */
+    fun listed(): List<ListedBrand> = if (enabled()) current()?.brands.orEmpty() else emptyList()
+
+    /** [listed] as it is shown, in the app's language. */
+    fun shown(brand: ListedBrand): Brand = brand.localized()
+
     /** "Show the number instead" for one sender, or back to its name. */
     fun setHidden(address: String, hide: Boolean) {
         val sender = BrandSender.canonical(address)

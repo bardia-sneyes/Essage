@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+    On the app icon's long press: Discounts. targetPackage must be the installed package, and it can't be
+    a placeholder here, so debug and preview builds have their own copy in src/suffixed (keep them alike).
+
     Direct Share: the share sheet offers each conversation shortcut as a target, and MainActivity
     opens that conversation's composer with what was shared (it reads EXTRA_SHORTCUT_ID).
     The category is the one ConversationShortcuts gives every conversation shortcut
     (ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION).
 -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="discounts"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_discounts"
+        android:shortcutShortLabel="@string/discounts_title"
+        android:shortcutLongLabel="@string/discounts_shortcut_long">
+        <intent
+            android:action="com.essage.action.DISCOUNTS"
+            android:targetPackage="com.essage"
+            android:targetClass="com.essage.app.MainActivity" />
+    </shortcut>
     <share-target android:targetClass="com.essage.app.MainActivity">
         <data android:mimeType="text/*" />
         <data android:mimeType="image/*" />

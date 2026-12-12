@@ -11,6 +11,9 @@ import android.content.res.Configuration
 import com.essage.app.bank.BankCards
 import com.essage.app.bank.OvernightDeposits
 import com.essage.app.brands.Brands
+import com.essage.app.brands.ListedBrand
+import com.essage.app.discounts.Discounts
+import com.essage.app.discounts.ShopNames
 import com.essage.app.inbox.InboxSnapshot
 import com.essage.app.inbox.InboxSource
 import java.io.File
@@ -122,6 +125,22 @@ class EssageApp : Application() {
             enabled = { settings.current.businessNames },
             persian = { resources.configuration.locales[0].language == "fa" },
             onChange = ::onBrandsChanged,
+        )
+    }
+
+    /** Discount codes found in the texts, hidden ads included (the app icon's "Discounts" shortcut). */
+    val discounts: Discounts by lazy {
+        Discounts(
+            repository = telephony.repository,
+            names = object : ShopNames {
+                override fun listed() = brands.listed()
+                override fun shown(brand: ListedBrand) = brands.shown(brand)
+                override val revision = brands.ui.map { it.revision }
+            },
+            isBlocked = data.blocking::isBlocked,
+            codeRule = { data.otpRules.current().ruleFor(it) },
+            prefs = getSharedPreferences(Discounts.PREFS, MODE_PRIVATE),
+            canRead = ::canReadMessages,
         )
     }
 

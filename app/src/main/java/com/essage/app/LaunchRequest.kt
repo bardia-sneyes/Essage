@@ -33,7 +33,13 @@ sealed interface LaunchRequest {
         val attachments: List<OutgoingAttachment> = emptyList(),
     ) : LaunchRequest
 
+    /** The app icon's "Discounts" shortcut. */
+    data object Discounts : LaunchRequest
+
     companion object {
+        /** Named in res/xml/shortcuts.xml. */
+        const val ACTION_DISCOUNTS = "com.essage.action.DISCOUNTS"
+
         private val smsSchemes = setOf("sms", "smsto", "mms", "mmsto")
 
         /**
@@ -55,6 +61,7 @@ sealed interface LaunchRequest {
             }
 
             return when (intent.action) {
+                ACTION_DISCOUNTS -> Discounts
                 Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
                     val data = intent.data ?: return null
                     val scheme = data.scheme?.lowercase() ?: return null

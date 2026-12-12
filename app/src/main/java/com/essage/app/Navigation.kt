@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
+import com.essage.app.discounts.DiscountsScreen
 import com.essage.app.details.ConversationDetailsScreen
 import com.essage.app.inbox.ArchivedScreen
 import com.essage.app.inbox.InboxScreen
@@ -77,6 +78,7 @@ object Routes {
     const val SETUP = "settings/setup"
     const val SETTINGS_PAGE = "settings/page/{page}?row={row}"
     const val STARRED = "starred"
+    const val DISCOUNTS = "discounts"
     const val DETAILS = "details/{threadId}?title={title}&members={members}&brand={brand}"
 
     fun details(threadId: Long, title: String? = null, members: Int = 0, brand: String? = null): String = buildString {
@@ -438,6 +440,24 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             },
         )
     }
+    screen(Routes.DISCOUNTS) {
+        DiscountsScreen(
+            onBack = nav::back,
+            onOpenText = { offer ->
+                nav.open(
+                    Routes.conversation(
+                        threadId = offer.threadId,
+                        addresses = listOf(offer.address).filter { it.isNotBlank() },
+                        focus = offer.messageKey,
+                        title = offer.sender,
+                        // The text may be one the spam filters hide.
+                        showHidden = true,
+                        brand = offer.senderBrand?.id,
+                    ),
+                )
+            },
+        )
+    }
     screen(Routes.BLOCKED) {
         BlockedScreen(onBack = nav::back)
     }
@@ -490,6 +510,10 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
     when (launch) {
         is LaunchRequest.OpenThread -> nav.navigate(Routes.conversation(launch.threadId)) {
             popUpTo(Routes.INBOX)
+        }
+        LaunchRequest.Discounts -> nav.navigate(Routes.DISCOUNTS) {
+            popUpTo(Routes.INBOX)
+            launchSingleTop = true
         }
         is LaunchRequest.ShareToThread -> {
             // Always replace what was parked before, so an abandoned share never resurfaces.

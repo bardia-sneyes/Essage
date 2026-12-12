@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="discounts_title">تخفیف‌ها</string>
+    <string name="discounts_shortcut_long">کدهای تخفیف</string>
+    <plurals name="discounts_count">
+        <item quantity="one">%1$s کد</item>
+        <item quantity="other">%1$s کد</item>
+    </plurals>
+    <string name="discounts_empty_title">کد تخفیفی نیست</string>
+    <string name="discounts_empty_detail">کدهای تخفیف پیامک‌های تبلیغاتی اینجا جمع می‌شوند، حتی از تبلیغ‌هایی که Essage پنهان می‌کند.</string>
+
+    <string name="discounts_off">%1$s تخفیف</string>
+    <string name="discounts_up_to_off">تا %1$s تخفیف</string>
+    <string name="discounts_percent">%1$s٪</string>
+    <string name="discounts_free_delivery">ارسال رایگان</string>
+    <string name="discounts_code">کد تخفیف</string>
+
+    <string name="discounts_min">خرید بالای %1$s</string>
+    <string name="discounts_cap">تا سقف %1$s</string>
+    <plurals name="discounts_uses">
+        <item quantity="one">%1$s بار مصرف</item>
+        <item quantity="other">%1$s بار مصرف</item>
+    </plurals>
+    <string name="discounts_sent_by">فرستنده: %1$s</string>
+
+    <string name="discounts_ends_today">تا امروز</string>
+    <string name="discounts_ends_tomorrow">تا فردا</string>
+    <string name="discounts_ends">تا %1$s</string>
+    <string name="discounts_undated_today">بدون تاریخ پایان، امروز رسیده</string>
+    <plurals name="discounts_undated">
+        <item quantity="one">بدون تاریخ پایان، %1$s روز پیش رسیده</item>
+        <item quantity="other">بدون تاریخ پایان، %1$s روز پیش رسیده</item>
+    </plurals>
+
+    <string name="discounts_copy">کپی کد %1$s</string>
+    <string name="discounts_copied">کپی شد</string>
+    <string name="discounts_open_text">باز کردن پیامک</string>
+    <string name="discounts_used">استفاده شد</string>
+    <string name="discounts_snack_used">استفاده‌شده علامت خورد</string>
+</resources>

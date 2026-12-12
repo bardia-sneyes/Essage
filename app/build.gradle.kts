@@ -122,6 +122,9 @@ android {
         }
     }
 
+    // Both install as com.essage.debug, and a home screen shortcut has to name the package it opens.
+    for (name in listOf("debug", "preview")) sourceSets.getByName(name).res.srcDir("src/suffixed/res")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
