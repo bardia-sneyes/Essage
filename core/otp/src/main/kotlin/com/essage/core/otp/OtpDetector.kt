@@ -361,15 +361,19 @@ object OtpDetector {
     )
 
     /** "50%", or "%50" as Persian ads often write it; never the "%20" of a link. */
-    private val PROMO_PERCENT = Regex("\\d\\s?%(?![a-z])|(?<![\\p{L}\\p{N}/=._\\-])%\\s?\\d")
+    private val PROMO_PERCENT = Regex("\\d\\s?%(?![a-z0-9])|(?<![\\p{L}\\p{N}/=._\\-])%\\s?\\d")
 
     /**
      * An offer in a Persian text. Looser than [looksPromotional], for codes with Latin letters: an
      * Iranian login code is digits, so letters next to any of these are a discount code.
      */
     private val PERSIAN_OFFER = Regex(
-        "(?<![\\p{L}])(تخفیف|هدیه|رایگان|درصد|ارزون|ارزان|قسط|اقساط|جایزه|جشنواره|حراج|تومان|تومن|ریال|خرید|سفارش|اشتراک)|%"
+        "(?<![\\p{L}])(تخفیف|هدیه|رایگان|درصد|ارزون|ارزان|قسط|اقساط|جایزه|جشنواره|حراج|تومان|تومن|ریال|خرید|سفارش|اشتراک)"
     )
+
+    /** A percentage counts in Persian only: elsewhere login codes do have letters, and "100%" is no offer. */
+    private fun persianOffer(text: String): Boolean =
+        PERSIAN_OFFER.containsMatchIn(text) || ("کد" in text && PROMO_PERCENT.containsMatchIn(text))
 
     /** Marketing words. Several are everyday words ("save", "offer", "deal"), so one of them proves nothing. */
     private val PROMO_WORD = Regex(
@@ -536,7 +540,7 @@ object OtpDetector {
         val (kw, hit) = keywordScore(c, text, keywords, numbered)
         if (c.kind == Kind.ALNUM && (kw < 0.75f || hit == null || hit.weight < MEDIUM)) return null
         if (c.kind == Kind.ALNUM && c.code.count { it.isDigit() } < 2 && kw < 0.9f) return null
-        if (c.kind == Kind.ALNUM && hit!!.weight < STRONG && PERSIAN_OFFER.containsMatchIn(text)) return null
+        if (c.kind == Kind.ALNUM && hit!!.weight < STRONG && persianOffer(text)) return null
 
         val before = text.substring(maxOf(0, c.start - 40), c.start)
         val after = text.substring(c.end, minOf(text.length, c.end + 20))

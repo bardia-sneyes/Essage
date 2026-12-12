@@ -95,6 +95,15 @@ class OtpScriptVariantsTest {
         for (body in promos) assertNull("promo read as an OTP: $body", popup(body))
     }
 
+    /** Login codes with letters are common outside Iran, and links are full of "%". */
+    @Test
+    fun percentSignsInLinksLeaveLetteredLoginCodesAlone() {
+        for (body in listOf(
+            "Your code is K7M2QD. Or open https://sample.example/in?next=%2Fhome%40me%20%20",
+            "کد شما: K7M2QD\nhttps://sample.example/in?next=%2Fhome%20%20",
+        )) assertEquals(body, "K7M2QD", popup(body)?.code)
+    }
+
     @Test
     fun travelAndBookingCodesAreKept() {
         for (body in listOf("کد رزرو: HT4821 هتل کوهستان", "کد سفر: RD5519", "کلبه شما آماده است. کد رزرو: ۴۸۲۹۱")) {
