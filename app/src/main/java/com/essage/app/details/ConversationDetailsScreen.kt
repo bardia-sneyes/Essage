@@ -106,6 +106,8 @@ import com.essage.app.ui.rememberStagger
 import com.essage.app.util.SharedFiles
 import com.essage.app.util.TimeFormat
 import com.essage.app.util.copyPlain
+import com.essage.app.util.factLine
+import com.essage.app.util.ltr
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -124,16 +126,12 @@ import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Recipient
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.DecimalStyle
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -537,7 +535,7 @@ private fun Hero(
         if (content != null && content.messageCount > 0 && first != null) {
             Spacer(Modifier.height(spacing.xs))
             Text(
-                text = pluralStringResource(R.plurals.media_details_messages_since, content.messageCount, content.messageCount, monthYear(first)),
+                text = pluralStringResource(R.plurals.media_details_messages_since, content.messageCount, content.messageCount, TimeFormat.monthYear(first)),
                 style = type.caption,
                 color = colors.contentMuted,
                 textAlign = TextAlign.Center,
@@ -650,7 +648,7 @@ private fun LazyListScope.people(state: DetailsState, actions: DetailsActions, s
     val header = state.header
     if (header.addresses.isEmpty()) return
     if (header.isGroup) {
-        section("people", R.string.media_people, stagger, 1, trailing = header.addresses.size.toString()) {
+        section("people", R.string.media_people, stagger, 1, trailing = localDigits(header.addresses.size)) {
             GroupCard {
                 val people = header.recipients.ifEmpty { header.addresses.map { Recipient(it, null, null) } }
                 people.forEachIndexed { index, person ->
@@ -717,7 +715,7 @@ private fun LazyListScope.media(
     item(key = "media-label", contentType = "label") {
         CardLabel(
             stringResource(R.string.media_details_photos_videos),
-            trailing = media.size.toString(),
+            trailing = localDigits(media.size),
             modifier = with(stagger) { Modifier.enter("media-label", 2) }.padding(horizontal = EssageTheme.spacing.gutter),
         )
     }
@@ -792,7 +790,7 @@ private fun LazyListScope.files(
 ) {
     if (files.isEmpty()) return
     val shown = if (showAll) files else files.take(LIST_PREVIEW)
-    section("files", R.string.media_details_files, stagger, 4, trailing = files.size.toString()) {
+    section("files", R.string.media_details_files, stagger, 4, trailing = localDigits(files.size)) {
         GroupCard {
             shown.forEachIndexed { index, part ->
                 val attachment = part.attachment
@@ -803,7 +801,7 @@ private fun LazyListScope.files(
                 }
                 CardRow(
                     title = attachment.name ?: kindLabel(attachment.contentType),
-                    subtitle = fileKindLabel(attachment.name, attachment.contentType) + " · " + TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis()),
+                    subtitle = factLine(fileKindLabel(attachment.name, attachment.contentType), TimeFormat.dayLabel(part.dateMillis, System.currentTimeMillis())),
                     leading = { SheenTile(icon, size = 34.dp) },
                     trailing = { Glyph(GlyphType.Share, size = 16.dp, color = EssageTheme.colors.contentMuted) },
                     onClick = { actions.onOpenFile(part) },
@@ -826,7 +824,7 @@ private fun LazyListScope.links(
 ) {
     if (links.isEmpty()) return
     val shown = if (showAll) links else links.take(LIST_PREVIEW)
-    section("links", R.string.media_details_links, stagger, 5, trailing = links.size.toString()) {
+    section("links", R.string.media_details_links, stagger, 5, trailing = localDigits(links.size)) {
         GroupCard {
             shown.forEachIndexed { index, link ->
                 CardRow(
@@ -1012,8 +1010,3 @@ private fun launch(context: Context, intent: Intent) {
     }
 }
 
-private fun monthYear(millis: Long, locale: Locale = Locale.getDefault()): String =
-    DateTimeFormatter.ofPattern("MMMM yyyy", locale).withDecimalStyle(DecimalStyle.of(locale)).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
-
-/** Keeps a number or a list of names in reading order inside right-to-left text ("+1 555…" stays "+1 555…"). */
-private fun ltr(text: String): String = "\u2066$text\u2069"

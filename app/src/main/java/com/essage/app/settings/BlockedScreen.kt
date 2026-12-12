@@ -46,6 +46,7 @@ import com.essage.core.designsystem.component.SnackbarTone
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -187,7 +188,7 @@ internal fun BlockedContent(
         if (!list.isNullOrEmpty()) {
             item(key = "list") {
                 Column(with(stagger) { Modifier.enter("list", 2) }.then(gutter)) {
-                    CardLabel(stringResource(R.string.set_blocked_senders), trailing = list.size.toString())
+                    CardLabel(stringResource(R.string.set_blocked_senders), trailing = localDigits(list.size))
                     val unblock = stringResource(R.string.set_unblock)
                     GroupCard(Modifier.animateContentSize(EssageMotion.standard<IntSize>().orSnap(EssageTheme.reducedMotion))) {
                         list.forEachIndexed { index, address ->

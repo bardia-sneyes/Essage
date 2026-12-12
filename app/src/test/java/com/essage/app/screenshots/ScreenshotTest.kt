@@ -17,14 +17,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
+import com.essage.app.util.AppText
 import com.essage.core.designsystem.component.LocalBackdropBlur
 import com.essage.core.designsystem.theme.EssageTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
@@ -44,12 +47,16 @@ abstract class ScreenshotTest(protected val dark: Boolean) {
     @get:Rule
     val compose = createComposeRule()
 
+    /** What another test installed may be in another language. */
+    @Before
+    fun installTexts() = AppText.install(RuntimeEnvironment.getApplication())
+
     private val themeName: String get() = if (dark) "dark" else "light"
 
     /**
      * Renders [content] full-screen in the Essage theme and saves it as `<name>-<theme>.png`.
      * [rtl] lays it out right-to-left in a Persian locale, as on a phone set to Persian (dates and
-     * "Today" follow it); [fontScale] mimics the system font size setting.
+     * "Today" follow it); the test itself needs [PERSIAN] for the words. [fontScale] mimics the system font size setting.
      * [screen] captures every window (dialogs included) instead of only the activity's.
      */
     @OptIn(ExperimentalRoborazziApi::class)
@@ -134,3 +141,6 @@ const val PIXEL = "w412dp-h915dp-xxhdpi"
 
 /** Same width, tall enough to show a whole scrolling screen in one picture. */
 const val TALL = "w412dp-h2400dp-xxhdpi"
+
+/** [PIXEL] with the app in Persian. */
+const val PERSIAN = "fa-ldrtl-$PIXEL"

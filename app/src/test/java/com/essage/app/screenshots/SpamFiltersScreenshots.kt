@@ -59,6 +59,7 @@ class SpamFiltersScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun spamFiltersRtl() = snap("spam-filters-rtl", rtl = true) {
         SpamFiltersContent(
             state = state,

@@ -83,6 +83,7 @@ import com.essage.core.designsystem.component.SearchField
 import com.essage.core.designsystem.component.backdropSource
 import com.essage.core.designsystem.component.rememberBackdrop
 import com.essage.core.designsystem.theme.EssageMotion
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.theme.EssageTheme
@@ -280,7 +281,7 @@ private fun Results(
             val at = order++
             item(key = "people", contentType = "people") {
                 Column(with(stagger) { Modifier.essageItem(this@item, reduced).enter("people", at) }) {
-                    CardLabel(stringResource(R.string.media_people), trailing = state.people.size.toString())
+                    CardLabel(stringResource(R.string.media_people), trailing = localDigits(state.people.size))
                     GroupCard {
                         state.people.forEachIndexed { index, conversation ->
                             CardRow(

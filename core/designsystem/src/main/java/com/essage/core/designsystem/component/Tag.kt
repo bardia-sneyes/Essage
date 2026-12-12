@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
@@ -267,7 +268,7 @@ fun Counter(
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) { shown ->
         Text(
-            text = if (shown > 99) "99+" else shown.toString(),
+            text = localDigits(if (shown > 99) "99+" else shown.toString()),
             style = EssageTheme.typography.caption.copy(
                 fontFamily = EssageTheme.typography.fonts.semiBold,
                 fontWeight = FontWeight.SemiBold,

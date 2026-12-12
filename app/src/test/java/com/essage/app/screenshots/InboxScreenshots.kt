@@ -11,6 +11,7 @@ import com.essage.app.inbox.InboxUiState
 import com.essage.app.otp.OtpCard
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import org.junit.Test
+import org.robolectric.annotation.Config
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ class InboxScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun loading() = inbox("inbox-loading", Fakes.inboxLoading)
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun persianRtl() = inbox("inbox-persian-rtl", Fakes.inboxPersian, rtl = true)
 
     @Test

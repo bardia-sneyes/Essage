@@ -1,10 +1,8 @@
 package com.essage.app.conversation
 
 import com.essage.core.data.MUTED_FOREVER
-import java.time.Instant
+import com.essage.app.util.TimeFormat
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** The mute choices of a conversation. [millis] null means until unmuted. */
@@ -37,11 +35,8 @@ enum class MuteDuration(val label: String, val millis: Long?) {
         ): String? {
             if (untilMillis == null || untilMillis <= nowMillis) return null
             if (untilMillis == MUTED_FOREVER) return muted
-            val end = Instant.ofEpochMilli(untilMillis).atZone(zone)
-            val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-            val days = ChronoUnit.DAYS.between(today, end.toLocalDate())
-            val pattern = if (days == 0L) "HH:mm" else "EEE HH:mm"
-            return mutedUntil(DateTimeFormatter.ofPattern(pattern, locale).format(end))
+            val today = TimeFormat.epochDay(nowMillis, zone) == TimeFormat.epochDay(untilMillis, zone)
+            return mutedUntil(if (today) TimeFormat.clock(untilMillis, zone, locale) else TimeFormat.weekdayClock(untilMillis, zone, locale))
         }
     }
 }

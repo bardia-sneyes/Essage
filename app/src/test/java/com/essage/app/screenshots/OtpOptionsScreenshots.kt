@@ -33,6 +33,7 @@ class OtpOptionsScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun pickTheRightCodeRtl() = snap("otp-pick-code-rtl", rtl = true) {
         val body = "کد تایید شما ۴۸۲۹۱۳ است. شماره سفارش ۲۰۴۸۱"
         Box(Modifier.fillMaxSize().background(EssageTheme.colors.background)) {

@@ -32,6 +32,7 @@ import com.essage.core.telephony.Direction
 import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.OutgoingAttachment
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The attachment sheet, voice recording and the bubbles for audio, contact, file and location parts. */
 class AttachmentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
@@ -124,6 +125,7 @@ class AttachmentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun sheet() = conversation("attachment-sheet", base.copy(entries = entries, attachSheetOpen = true))
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun sheetRtl() = conversation("attachment-sheet-rtl", base.copy(entries = entries, attachSheetOpen = true), rtl = true)
 
     @Test
@@ -148,6 +150,7 @@ class AttachmentScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun mediaBubbles() = conversation("attachment-bubbles", base.copy(entries = entries))
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun mediaBubblesRtl() = conversation("attachment-bubbles-rtl", base.copy(entries = entries), rtl = true)
 
     @Test

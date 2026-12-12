@@ -58,6 +58,7 @@ import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.essageItem
 import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.telephony.Brand
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -223,7 +224,7 @@ internal fun NewMessageContent(
         if (state.recents.isNotEmpty()) {
             item(key = "recents", contentType = "list") {
                 Column(with(stagger) { Modifier.enter("recents", 2) }.then(gutter)) {
-                    CardLabel(stringResource(R.string.media_new_recent), glyph = GlyphType.Clock, trailing = state.recents.size.toString())
+                    CardLabel(stringResource(R.string.media_new_recent), glyph = GlyphType.Clock, trailing = localDigits(state.recents.size))
                     GroupCard {
                         state.recents.forEachIndexed { index, recipient ->
                             PickRow(
@@ -242,7 +243,7 @@ internal fun NewMessageContent(
         if (state.contacts.isNotEmpty()) {
             item(key = "contacts", contentType = "list") {
                 Column(with(stagger) { Modifier.enter("contacts", 3) }.then(gutter)) {
-                    CardLabel(stringResource(R.string.media_new_contacts), trailing = state.contacts.size.toString())
+                    CardLabel(stringResource(R.string.media_new_contacts), trailing = localDigits(state.contacts.size))
                     GroupCard {
                         state.contacts.forEachIndexed { index, contact ->
                             PickRow(

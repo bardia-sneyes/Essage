@@ -54,13 +54,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.app.R
 import com.essage.app.util.ByteSize
+import com.essage.app.util.factLine
+import com.essage.app.util.ltr
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Monogram
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.component.gradientBorder
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.telephony.Attachment
+import java.util.Locale
 import kotlin.math.abs
 
 /** Width of media cards in a thread; the same as pictures (AttachmentWidth). */
@@ -225,10 +229,10 @@ fun AudioBubble(
     }
 }
 
-/** "0:07", "1:42". */
+/** "0:07", "1:42", in the digits of the app's language. */
 internal fun clock(millis: Long): String {
     val seconds = (millis.coerceAtLeast(0L) + 500) / 1000
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+    return localDigits("%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60))
 }
 
 /** A stable made-up waveform for a part we don't decode: same note, same shape. */
@@ -318,8 +322,8 @@ fun ContactChip(
                     )
                     val detail = when {
                         number == null -> stringResource(R.string.media_contact_card)
-                        more > 0 -> "$number  +$more"
-                        else -> number
+                        more > 0 -> "${ltr(number)}  +${localDigits(more)}"
+                        else -> ltr(number)
                     }
                     Text(text = detail, style = type.caption, color = colors.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -374,7 +378,7 @@ fun FileChip(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = listOfNotNull(kind, sizeBytes?.let(ByteSize::format)).joinToString(" · "),
+                    text = factLine(kind, sizeBytes?.let(ByteSize::format)),
                     style = EssageTheme.typography.caption,
                     color = colors.contentMuted,
                 )
@@ -456,7 +460,7 @@ fun LocationCard(location: SharedLocation, onOpen: () -> Unit, onLongClick: () -
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.media_shared_location), style = EssageTheme.typography.label.copy(fontWeight = FontWeight.Medium))
                     Text(
-                        text = location.label,
+                        text = ltr(location.label),
                         style = EssageTheme.typography.caption.copy(fontFeatureSettings = "tnum"),
                         color = colors.contentMuted,
                     )

@@ -2,7 +2,6 @@ package com.essage.app.settings
 
 import android.content.pm.PackageInstaller
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +40,7 @@ import com.essage.app.update.UpdateError
 import com.essage.app.update.UpdatePhase
 import com.essage.app.update.UpdateSupport
 import com.essage.app.update.UpdateUi
+import com.essage.app.util.ByteSize
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
 import com.essage.core.designsystem.component.GlyphType
@@ -82,7 +82,6 @@ internal fun UpdateCard(ui: UpdateUi, autoCheck: Boolean, packageName: String, a
         return
     }
     val offer = ui.offer
-    val context = LocalContext.current
     CardRow(
         title = when {
             offer != null -> stringResource(R.string.upd_available, offer.versionName)
@@ -90,7 +89,7 @@ internal fun UpdateCard(ui: UpdateUi, autoCheck: Boolean, packageName: String, a
             else -> stringResource(R.string.upd_check)
         },
         subtitle = when {
-            offer != null -> stringResource(R.string.upd_available_detail, ui.currentVersion, Formatter.formatShortFileSize(context, offer.apk.size))
+            offer != null -> stringResource(R.string.upd_available_detail, ui.currentVersion, ByteSize.format(offer.apk.size))
             ui.checking -> stringResource(R.string.upd_checking)
             ui.lastChecked != null -> stringResource(
                 R.string.upd_checked_at,
@@ -118,8 +117,8 @@ internal fun UpdateCard(ui: UpdateUi, autoCheck: Boolean, packageName: String, a
                         Note(
                             stringResource(
                                 R.string.upd_downloading,
-                                Formatter.formatShortFileSize(context, phase.done),
-                                Formatter.formatShortFileSize(context, phase.total),
+                                ByteSize.format(phase.done),
+                                ByteSize.format(phase.total),
                             ),
                             Modifier.weight(1f),
                         )

@@ -26,6 +26,7 @@ class NotificationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     /** Inside a bubble there is no Bubble entry; Persian, right to left. */
     @Test
+    @Config(qualifiers = PERSIAN)
     fun conversationMenuInBubbleRtl() = snap("conversation-menu-bubble-rtl", rtl = true, screen = true) {
         ConversationMenu(
             muted = true,

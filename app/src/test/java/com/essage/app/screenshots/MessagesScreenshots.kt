@@ -15,6 +15,7 @@ import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationEntry
 import com.essage.app.conversation.ConversationViewModel
 import com.essage.app.conversation.ConversationViewState
+import com.essage.app.conversation.DetailLabels
 import com.essage.app.conversation.MessageDetailRows
 import com.essage.app.conversation.MessageDetailsCard
 import com.essage.app.conversation.MessageSelection
@@ -29,6 +30,7 @@ import com.essage.core.data.StarredMessage
 import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.telephony.MessageDetails
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Selection mode, the details sheet, the starred list and an inbox row with a draft. */
 class MessagesScreenshots(dark: Boolean) : ScreenshotTest(dark) {
@@ -82,6 +84,7 @@ class MessagesScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun selectionModeRtl() = snap("conversation-selection-rtl", rtl = true) {
         ConversationContent(
             state = selectionState(rtl = true),
@@ -92,7 +95,13 @@ class MessagesScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
-    fun detailsSheet() = snap("message-details") {
+    fun detailsSheet() = detailsSheet("message-details")
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun detailsSheetPersian() = detailsSheet("message-details-fa", rtl = true)
+
+    private fun detailsSheet(name: String, rtl: Boolean = false) = snap(name, rtl = rtl) {
         val message = Fakes.message("Sending you the photos from last time", 40 * Fakes.MINUTE, mms = true, subscriptionId = 2)
         val rows = MessageDetailRows.build(
             message = message,
@@ -105,6 +114,7 @@ class MessagesScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             label = ConversationViewModel.senderLabels(Fakes.oneToOneHeader.recipients),
             threadAddresses = Fakes.oneToOneHeader.addresses,
             sims = Fakes.twoSims,
+            labels = DetailLabels.localized(),
         )
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             MessageDetailsCard(

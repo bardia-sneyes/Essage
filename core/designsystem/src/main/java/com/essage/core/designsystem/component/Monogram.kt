@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 
 /**
  * Pairs of colors an avatar gradient runs between. Each is deep enough for white initials.
@@ -175,7 +176,7 @@ fun GroupMonogram(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (count > 9) "9+" else count.toString(),
+                text = localDigits(if (count > 9) "9+" else count.toString()),
                 style = EssageTheme.typography.label.copy(fontFamily = EssageTheme.typography.fonts.semiBold),
                 color = if (accent) colors.onAccent else Color.White,
             )

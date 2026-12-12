@@ -3,14 +3,13 @@ package com.essage.app.conversation
 import com.essage.app.R
 import com.essage.app.util.AppText
 import com.essage.app.util.ByteSize
+import com.essage.app.util.TimeFormat
 import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageDetails
 import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.SimCard
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -134,8 +133,7 @@ object MessageDetailRows {
         locale: Locale = Locale.getDefault(),
         labels: DetailLabels = DetailLabels(),
     ): List<DetailRow> {
-        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm:ss", locale)
-        fun time(millis: Long): String = formatter.format(Instant.ofEpochMilli(millis).atZone(zone))
+        fun time(millis: Long): String = TimeFormat.exact(millis, zone, locale)
         val outgoing = message.direction == Direction.Outgoing
         val rows = ArrayList<DetailRow>()
         rows += DetailRow(labels.type, if (message.isMms) labels.mms else labels.sms)
@@ -155,7 +153,7 @@ object MessageDetailRows {
         if (sim != null) rows += DetailRow(labels.sim, SimChoice.slotLabel(sim, labels.slot) + " · " + sim.label)
         if (message.isMms) {
             val size = details?.sizeBytes ?: message.pendingDownload?.sizeBytes
-            if (size != null && size > 0) rows += DetailRow(labels.size, ByteSize.format(size))
+            if (size != null && size > 0) rows += DetailRow(labels.size, ByteSize.format(size, locale))
         }
         rows += DetailRow(labels.status, status(message.status, labels))
         return rows

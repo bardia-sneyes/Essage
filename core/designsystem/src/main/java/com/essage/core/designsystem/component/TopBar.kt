@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.essage.core.designsystem.R
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 
@@ -276,7 +277,7 @@ fun SectionHeader(
     ) {
         if (index != null) {
             Text(
-                text = index.toString().padStart(2, '0'),
+                text = localDigits(index.toString().padStart(2, '0')),
                 style = EssageTheme.typography.label,
                 color = colors.accentText,
             )

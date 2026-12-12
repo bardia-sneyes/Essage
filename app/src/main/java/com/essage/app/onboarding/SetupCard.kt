@@ -46,6 +46,7 @@ import com.essage.core.designsystem.component.rememberSweepAngle
 import com.essage.core.designsystem.component.sweepBorder
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 
 /**
  * The top of Settings while the tour was skipped with steps left: a ring that fills as steps are
@@ -157,7 +158,7 @@ private fun ProgressRing(done: Int, total: Int) {
             )
         }
         Text(
-            "$done/$total",
+            localDigits("$done/$total"),
             style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
         )
     }

@@ -13,6 +13,7 @@ import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.OutgoingAttachment
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
@@ -135,6 +136,7 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     )
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun hiddenBySpamFiltersRtl() = conversation(
         "conversation-hidden-spam-rtl",
         oneToOne.copy(entries = Fakes.oneToOneEntries, hiddenCount = 2, showHidden = true, scheduled = emptyList(), summary = null),
@@ -166,6 +168,7 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     )
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun persianRtl() = conversation(
         "conversation-persian-rtl",
         oneToOne.copy(
@@ -226,6 +229,7 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     /** A Persian phone: the English bubble and draft still read left to right. */
     @Test
+    @Config(qualifiers = PERSIAN)
     fun mixedDirectionsRtl() = conversation(
         "conversation-mixed-rtl",
         oneToOne.copy(
@@ -247,6 +251,7 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     )
 
     @Test
+    @Config(qualifiers = PERSIAN)
     fun reactionsRtl() = conversation(
         "conversation-reactions-rtl",
         oneToOne.copy(

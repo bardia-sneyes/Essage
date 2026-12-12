@@ -69,6 +69,7 @@ import com.essage.core.designsystem.component.roll
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.directionOf
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberPersianText
 
@@ -117,8 +118,8 @@ internal fun SelectionTopBar(
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) { n ->
             Text(
-                text = n.toString(),
-                style = EssageTheme.typography.title.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.ContentOrLtr),
+                text = localDigits(n),
+                style = EssageTheme.typography.title.copy(fontFeatureSettings = EssageTheme.typography.detail.fontFeatureSettings, textDirection = TextDirection.ContentOrLtr),
                 maxLines = 1,
                 modifier = Modifier.semantics { heading() },
             )

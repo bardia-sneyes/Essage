@@ -14,4 +14,9 @@
     <string name="shell_contacts_off_message">Allow contacts and Essage shows the names you saved instead of phone numbers. Your contacts stay on this phone.</string>
     <string name="shell_allow_contacts">Allow contacts</string>
     <string name="shell_app_settings">App settings</string>
+
+    <!-- After a file size: "120 KB". -->
+    <string name="size_bytes">B</string>
+    <string name="size_kilobytes">KB</string>
+    <string name="size_megabytes">MB</string>
 </resources>

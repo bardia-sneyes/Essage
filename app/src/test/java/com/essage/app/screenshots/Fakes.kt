@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import com.essage.app.conversation.ChipLabels
 import com.essage.app.conversation.ConversationEntries
 import com.essage.app.conversation.ConversationEntry
 import com.essage.app.conversation.ConversationHeader
@@ -222,7 +223,7 @@ object Fakes {
         )
     }
 
-    private fun entries(messages: List<Message>, header: ConversationHeader): List<ConversationEntry> {
+    private fun entries(messages: List<Message>, header: ConversationHeader, chipLabels: ChipLabels = ChipLabels()): List<ConversationEntry> {
         val zone = ZoneId.systemDefault()
         val local = LocalDateTime.now()
         val labels = if (header.isGroup) ConversationViewModel.senderLabels(header.recipients) else null
@@ -235,7 +236,7 @@ object Fakes {
             extract = { Intelligence.extract(it.body, it.address) },
             chips = { message, found ->
                 val sentAt = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(message.dateMillis), zone)
-                ExtractionActions.chipsFor(found, message.body, header.title, local, zone, sentAt = sentAt)
+                ExtractionActions.chipsFor(found, message.body, header.title, local, zone, labels = chipLabels, sentAt = sentAt)
             },
         ).asReversed()
     }
@@ -367,9 +368,9 @@ object Fakes {
         recipients = listOf(person("مریم احمدی", "+989121230001")),
     )
 
-    val persianEntries: List<ConversationEntry> by lazy {
+    val persianEntries: List<ConversationEntry> get() {
         val out = Direction.Outgoing
-        entries(
+        return entries(
             listOf(
                 message("سلام! حالت چطوره؟", 3 * HOUR, address = "+989121230001"),
                 message("خوبم مرسی، تو چطوری؟", 3 * HOUR - MINUTE, out, MessageStatus.Delivered),
@@ -378,6 +379,7 @@ object Fakes {
                 message("آره حتما! Let's meet at 5", 5 * MINUTE, out, MessageStatus.Sent),
             ),
             persianHeader,
+            ChipLabels.localized(),
         )
     }
 
@@ -445,9 +447,9 @@ object Fakes {
         )
     }
 
-    val persianReactionEntries: List<ConversationEntry> by lazy {
+    val persianReactionEntries: List<ConversationEntry> get() {
         val out = Direction.Outgoing
-        entries(
+        return entries(
             listOf(
                 message("سلام! فردا ساعت ۵ عصر کافه همیشگی؟", 3 * HOUR, address = "+989121230001"),
                 message("آره حتما! می‌بینمت", 3 * HOUR - MINUTE, out, MessageStatus.Delivered),
@@ -456,6 +458,7 @@ object Fakes {
                 message("Reacted \uD83D\uDE02 to \u201cسلام! فردا ساعت ۵ عصر کافه همیشگی؟\u201d", 90 * MINUTE, out, MessageStatus.Delivered),
             ),
             persianHeader,
+            ChipLabels.localized(),
         )
     }
 

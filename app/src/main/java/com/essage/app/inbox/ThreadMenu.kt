@@ -76,6 +76,7 @@ import com.essage.core.designsystem.component.glass
 import com.essage.core.designsystem.component.roll
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.designsystem.theme.rememberPersianText
@@ -582,7 +583,7 @@ private fun ActionRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (count != null) Text(count.toString(), style = EssageTheme.typography.label, color = colors.contentMuted)
+        if (count != null) Text(localDigits(count), style = EssageTheme.typography.label, color = colors.contentMuted)
     }
 }
 

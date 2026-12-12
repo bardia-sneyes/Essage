@@ -3,6 +3,7 @@ package com.essage.app.bank
 import android.content.Context
 import androidx.annotation.StringRes
 import com.essage.app.R
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.intelligence.Bank
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.intelligence.ShortMoney
@@ -35,21 +36,7 @@ internal object MoneyText {
      * [number] as the app's language writes it: "1.24" is "۱٫۲۴" in Persian. For amounts and counts;
      * a one-time code keeps the digits it is typed with.
      */
-    fun digits(context: Context, number: String): String {
-        if (!isPersian(context)) return number
-        return buildString(number.length) {
-            number.forEach { c ->
-                append(
-                    when (c) {
-                        in '0'..'9' -> '۰' + (c - '0')
-                        '.' -> '٫'
-                        ',' -> '٬'
-                        else -> c
-                    },
-                )
-            }
-        }
-    }
+    fun digits(context: Context, number: String): String = localDigits(number, context.resources.configuration.locales[0])
 
     /** What sticks to the big number: "M" in English, nothing in Persian. */
     @StringRes

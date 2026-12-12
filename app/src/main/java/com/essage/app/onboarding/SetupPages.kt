@@ -96,6 +96,7 @@ import com.essage.core.designsystem.component.rememberSweepAngle
 import com.essage.core.designsystem.component.sweepBorder
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.intelligence.AdsFilter
 import kotlin.math.roundToInt
@@ -443,7 +444,7 @@ private fun GuideCaption(index: Int) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "${index + 1}",
+                localDigits(index + 1),
                 style = type.caption.copy(fontFamily = type.fonts.semiBold, fontWeight = FontWeight.SemiBold),
                 color = colors.onAccent,
             )

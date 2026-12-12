@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import com.essage.app.R
 import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
+import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.intelligence.ReactionParser
 
 /**
@@ -90,7 +91,7 @@ internal fun ReactionChips(reactions: List<ReactionParser.Chip>, modifier: Modif
             Text(text = chip.emoji, style = type.caption)
             if (chip.count > 1) {
                 Text(
-                    text = chip.count.toString(),
+                    text = localDigits(chip.count),
                     style = type.caption,
                     color = colors.contentMuted,
                     modifier = Modifier.padding(start = 3.dp),

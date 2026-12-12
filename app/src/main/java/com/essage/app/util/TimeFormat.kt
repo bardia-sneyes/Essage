@@ -41,8 +41,22 @@ object TimeFormat {
     }
 
     /** Message meta: always the 24h clock. */
-    fun clock(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        format(CLOCK_24, Instant.ofEpochMilli(millis).atZone(zone), Locale.ROOT)
+    fun clock(millis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+        format(CLOCK_24, Instant.ofEpochMilli(millis).atZone(zone), clockLocale(locale))
+
+    /** A moment in the coming week: "Tue 09:00". */
+    fun weekdayClock(millis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+        format("EEE $CLOCK_24", Instant.ofEpochMilli(millis).atZone(zone), locale)
+
+    /** To the second, for a message's details: "12 Oct 2026, 09:41:07". */
+    fun exact(millis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+        val patterns = Patterns.of(locale)
+        return format("${patterns.dayMonthYear}${patterns.comma} HH:mm:ss", Instant.ofEpochMilli(millis).atZone(zone), locale)
+    }
+
+    /** "October 2026". */
+    fun monthYear(millis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+        format(Patterns.of(locale).monthYear, Instant.ofEpochMilli(millis).atZone(zone), locale)
 
     /** Day separators in a conversation: Today, Yesterday, Mon 12 Oct, 12 Oct 2025. */
     fun dayLabel(
@@ -75,7 +89,7 @@ object TimeFormat {
         val time = Instant.ofEpochMilli(millis).atZone(zone)
         val today = Instant.ofEpochMilli(now).atZone(zone)
         val days = ChronoUnit.DAYS.between(today.toLocalDate(), time.toLocalDate())
-        val clock = if (is24Hour) format(CLOCK_24, time, Locale.ROOT) else format(CLOCK_12, time, locale)
+        val clock = if (is24Hour) format(CLOCK_24, time, clockLocale(locale)) else format(CLOCK_12, time, locale)
         val day = when {
             days == 0L -> relativeDay(RelativeDay.Today, locale)
             days == 1L -> relativeDay(RelativeDay.Tomorrow, locale)
@@ -120,10 +134,12 @@ object TimeFormat {
         val dayMonthShortYear: String = "d MMM yy",
         val weekdayDayMonth: String = "EEE d MMM",
         val dayMonthYear: String = "d MMM yyyy",
+        val monthYear: String = "MMMM yyyy",
+        val comma: String = ",",
     ) {
         companion object {
             // A two-digit Jalali year ("05") reads as nothing; the whole year does.
-            private val persian = Patterns(dayMonthShortYear = "d MMM y", dayMonthYear = "d MMM y")
+            private val persian = Patterns(dayMonthShortYear = "d MMM y", dayMonthYear = "d MMM y", monthYear = "MMMM y", comma = "،")
             private val default = Patterns()
 
             fun of(locale: Locale): Patterns = if (isPersian(locale)) persian else default
@@ -131,6 +147,9 @@ object TimeFormat {
     }
 
     private fun isPersian(locale: Locale) = locale.language == "fa"
+
+    /** A bare clock has no words: Persian digits in Persian, plain ones in every other language. */
+    private fun clockLocale(locale: Locale): Locale = if (isPersian(locale)) locale else Locale.ROOT
 
     private fun sameYear(a: ZonedDateTime, b: ZonedDateTime, locale: Locale): Boolean =
         if (isPersian(locale)) {
@@ -172,11 +191,10 @@ object TimeFormat {
     private const val POP_ISOLATE = '⁩'
 
     /**
-     * The Persian (Jalali) calendar through ICU, which Android ships from API 24. Digits stay
-     * ASCII like the clock everywhere else in the app.
+     * The Persian (Jalali) calendar through ICU, which Android ships from API 24, in Persian digits.
      */
     private object Jalali {
-        private val locale = ULocale("fa@calendar=persian;numbers=latn")
+        private val locale = ULocale("fa@calendar=persian;numbers=arabext")
 
         /** ICU formatters are not thread safe; each is used under its own lock. */
         private val formatters = ConcurrentHashMap<String, SimpleDateFormat>()
