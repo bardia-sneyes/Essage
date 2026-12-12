@@ -21,24 +21,24 @@ class ShopFinderTest {
         finder.find(body, sender, saved ?: from?.en, from?.let(show)).name
 
     @Test fun `a shop's own text is for the shop`() {
-        assertEquals("Garden", name("تخفیف نمونه شاپ با اسنپ‌پی، کد PAYAB12", from = garden))
+        assertEquals("Garden", name("گلدان‌ها ارزان شد! تخفیف نمونه شاپ هم هست، کد PAYAB12", from = garden))
     }
 
     @Test fun `a wallet sends codes for others`() {
-        assertEquals("Sample Shop", name("۵۰۰ هزار تومان تخفیف نمونه‌شاپ\nبا اعتبار اوانو بخر\nکد: AB12CD", from = wallet))
-        assertEquals("Sample Shop", name("با کیف پول اوانو از نمونه شاپ خرید کن. کد AB12CD", from = wallet))
-        assertEquals("Snapp Pay", name("از فروشگاه‌های اسنپ‌پی خرید کن. کد AB12CD", from = wallet))
+        assertEquals("Sample Shop", name("کد: AB12CD\nسهم شما از تخفیف نمونه‌شاپ ۲۷۰ هزار تومان است", from = wallet))
+        assertEquals("Sample Shop", name("پتوی نرم را از نمونه شاپ بردار، کد AB12CD", from = wallet))
+        assertEquals("Snapp Pay", name("هر کفشی خواستی، در اسنپ پی کد AB12CD را بزن", from = wallet))
         assertEquals("Ewano", name("کد تخفیف شما AB12CD", from = wallet))
     }
 
     @Test fun `a shop that isn't listed is named from the text`() {
-        assertEquals("نیلوفران", name("با کیف پول اوانو از نیلوفران خرید کن. کد AB12CD", from = wallet))
+        assertEquals("نیلوفران", name("بادبادک را از نیلوفران خرید کن، کد AB12CD", from = wallet))
         // Not "Garden", which is only how its name starts.
         assertEquals("گلستان فود", name("تخفیف گلستان فود! کد AB12CD", from = wallet))
     }
 
     @Test fun `an unknown number is asked for its name`() {
-        assertEquals("کباب نارنج", name("کباب نارنج🍽\n۱۵۰ هزار تومان هدیه\nکد: 112233445"))
+        assertEquals("کباب نارنج", name("کباب نارنج🍽\nیک نوشیدنی مهمان ما\nکد: 112233445"))
         assertEquals("example.ir", name("قهوه تازه را امتحان کنید!\nکد QAHVE5\nexample.ir\nلغو11"))
         assertEquals("Garden", name("حراج بزرگGarden🔥\nکد AB12CD"))
         assertEquals("+98700012", name("تخفیف ویژه برای شما!\nکد AB12CD\nshrt.ir/x1"))

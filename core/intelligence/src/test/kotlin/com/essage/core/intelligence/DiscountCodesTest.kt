@@ -23,51 +23,52 @@ class DiscountCodesTest {
     }
 
     @Test fun `reads a percentage with its ceiling`() {
-        val d = one("۲۵٪ تخفیف تا سقف ۶۰،۰۰۰ تومان\nکد تخفیف: MAH-2X5\nاعتبار: ۱ هفته")
-        assertEquals(Discount("MAH-2X5", percent = 25, capRials = 600_000, ends = LocalDate.of(2026, 12, 16)), d)
+        val d = one("گلدان سفالی ۳۵٪ تخفیف دارد، سقف ۷۵،۰۰۰ تومان\nکد تخفیف: MAH-2X5\nمهلت ۱ هفته")
+        assertEquals(Discount("MAH-2X5", percent = 35, capRials = 750_000, ends = LocalDate.of(2026, 12, 16)), d)
     }
 
     @Test fun `reads up to, rials, decimals and shorthand`() {
         one("تا ۴۰٪ تخفیف کفش با کد KAFSH4").let { assertEquals(40, it.percent); assertTrue(it.upTo) }
-        assertEquals(1_200_000L, one("۱,۲۰۰,۰۰۰ ریال هدیه\nکد: NAN12").amountRials)
-        assertEquals(15_000_000L, one("۱/۵ میلیون تومان تخفیف مبل، کد تخفیف: MOBL15").amountRials)
-        assertEquals(20_000_000L, one("۲ م تخفیف ویژه با خرید ۶ میلیون\nکد تخفیف MM26").let { assertEquals(60_000_000L, it.minRials); it.amountRials })
-        assertEquals(20_000_000L, one("2/000/000 تومان➕تا ۷۰٪\nکد تخفیف: LEBAS2").amountRials)
+        assertEquals(3_450_000L, one("نان داغ با ۳,۴۵۰,۰۰۰ ریال هدیه\nکد: NAN12").amountRials)
+        assertEquals(37_000_000L, one("مبل راحتی، ۳/۷ میلیون تومن تخفیف، کد تخفیف: MOBL37").amountRials)
+        assertEquals(40_000_000L, one("فرش دستباف: ۴ م تخفیف، کف سفارش ۹ میلیون\nکد تخفیف FARSH4").let { assertEquals(90_000_000L, it.minRials); it.amountRials })
+        assertEquals(48_000_000L, one("پالتو 4/800/000 تومان➕تا ۳۳٪\nکد تخفیف: LEBAS2").amountRials)
     }
 
     @Test fun `a loan or a prize is not the discount`() {
-        val d = one("۴۰ میلیون تومن از ماه‌پی اعتبار ۶ قسطه بگیر\n۳۰۰ هزار تومان روی خرید\nکد تخفیف: MAHPAY3\nشانس برد جایزه ۵ میلیاردی")
+        val d = one("ماه‌پی تا ۱۲ ماه وقت می‌دهد: ۸۰ میلیون تومن از ماه‌پی اعتبار ۱۲ قسطه\nیخچال را ۳۰۰ هزار تومان ارزان‌تر ببر\nکد تخفیف: MAHPAY3\nقرعه‌کشی جایزه ۷ میلیاردی")
         assertEquals(3_000_000L, d.amountRials)
     }
 
     @Test fun `reads free delivery and uses`() {
-        val d = one("ارسال رایگان برای شما\nکد تخفیف ۲ بارمصرف: PEYK-77")
+        val d = one("پیک محله امروز ارسال رایگان دارد\nکد تخفیف PEYK-77 فقط ۳ بار قابل استفاده است")
         assertTrue(d.freeDelivery)
-        assertEquals(2, d.uses)
+        assertEquals(3, d.uses)
     }
 
     @Test fun `each of several codes keeps its own line`() {
-        val d = read("کدهای تخفیف:\n۱ میلیون روی خرید بالای ۵ میلیون: nilo15\n۲ میلیون روی خرید بالای ۱۰ میلیون: nilo25\nتا فردا")
+        val d = read("باغچه نیلو دو پله تخفیف دارد، کدها:\nnilo15 برای ۷۰۰ هزار تومان تخفیف، حداقل ۴ میلیون\nnilo25 برای ۳ میلیون تومان تخفیف، حداقل ۱۸ میلیون\nتا فردا")
         assertEquals(
             listOf(
-                Discount("nilo15", amountRials = 10_000_000, minRials = 50_000_000, ends = LocalDate.of(2026, 12, 10)),
-                Discount("nilo25", amountRials = 20_000_000, minRials = 100_000_000, ends = LocalDate.of(2026, 12, 10)),
+                Discount("nilo15", amountRials = 7_000_000, minRials = 40_000_000, ends = LocalDate.of(2026, 12, 10)),
+                Discount("nilo25", amountRials = 30_000_000, minRials = 180_000_000, ends = LocalDate.of(2026, 12, 10)),
             ),
             d,
         )
     }
 
     @Test fun `a code may be glued to the word before or hide marks and Persian digits`() {
-        assertEquals(listOf("PAYX7MN"), codes("تا ۷۰٪ تخفیف کدPAYX7MN اسنپ پی"))
-        assertEquals(listOf("PAYX7MN"), codes("۳ میلیون تخفیف\nPAYX7MN\nبا اسنپ‌پی"))
+        assertEquals(listOf("PAYX7MN"), codes("چتر و بارانی با ۴۵٪ تخفیف، کدPAYX7MN اسنپ پی"))
+        assertEquals(listOf("PAYX7MN"), codes("۸ میلیون تخفیف دوچرخه\nPAYX7MN\nبا اسنپ‌پی"))
         assertEquals(listOf("QAHVE5"), codes("قهوه تازه\nتخفیفQAHVE5\nلغو11"))
         assertEquals(listOf("GOL25"), codes("۱۰٪ تخفیف با کُــد GOL۲۵"))
         assertEquals(listOf("TEA-10"), codes("10% off everything, use code TEA-10 at checkout"))
     }
 
     @Test fun `a bare number needs an amount and an end beside it`() {
-        val d = one("چلوکبابی نارنج\n۱,۵۰۰,۰۰۰ ریال🎁\nتا ۲۵ آذر\nکد ۱۱۲۲۳۳۴۴۵")
+        val d = one("چلوکبابی نارنج دلش برایتان تنگ شده\nکد هدیه: ۱۱۲۲۳۳۴۴۵\nبه ارزش ۲۳۰ هزار تومان، مهلت تا ۲۵ آذر")
         assertEquals("112233445", d.code)
+        assertEquals(2_300_000L, d.amountRials)
         assertEquals(LocalDate.of(2026, 12, 16), d.ends)
         assertEquals(emptyList<String>(), codes("۲۰٪ تخفیف آهنگ پیشواز\nکد ۱۱۲۲۳۳۴۴"))
         assertEquals(listOf("SABZ9"), codes("۷۵ هزار تومان تخفیف تا ۲۵ آذر\nکد تخفیف 75000تومانی: SABZ9"))
@@ -85,9 +86,9 @@ class DiscountCodesTest {
     @Test fun `reads when it ends`() {
         fun ends(text: String, at: LocalDateTime = sent) = DiscountCodes.ends(TextNormalizer.normalize(text), at)
         val day = sent.toLocalDate()
-        assertEquals(LocalDate.of(2026, 12, 12), ends("تاریخ انقضا: ۱۴۰۵/۰۹/۲۱"))
+        assertEquals(LocalDate.of(2026, 12, 12), ends("مهلت استفاده ۱۴۰۵/۹/۲۱ است"))
         assertEquals(LocalDate.of(2026, 12, 20), ends("valid to 2026-12-20"))
-        assertEquals(day, ends("فقط تا آخر امشب"))
+        assertEquals(day, ends("مغازه تا امشب باز است"))
         assertEquals(day.plusDays(1), ends("امروز و فردا"))
         assertEquals(day.plusDays(2), ends("۳ روز پایانی"))
         assertEquals(day.plusDays(2), ends("اعتبار: ۴۸ ساعت"))

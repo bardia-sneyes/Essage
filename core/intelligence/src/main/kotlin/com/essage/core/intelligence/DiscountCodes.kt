@@ -183,7 +183,7 @@ object DiscountCodes {
                 else -> 1.0
             }
             val value = (number.replace('/', '.').toDoubleOrNull() ?: return@mapNotNull null) * unit * if (currency == "ریال") 1 else 10
-            // Less than a thousand tomans is "160" of "160, 180 and 210 thousand", or no money at all.
+            // Less than a thousand tomans is "20" of "20, 30 or 40 thousand", or no money at all.
             if (value < 10_000 || value > 1e12) return@mapNotNull null
             val kind = when {
                 CAP_BEFORE.containsMatchIn(before) -> Kind.Cap
