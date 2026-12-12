@@ -1,5 +1,6 @@
 package com.essage.app.inbox
 
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +94,10 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** One inbox view model per screen; the archive gets its own instance of the same class. */
@@ -127,8 +133,10 @@ fun InboxScreen(
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenArchived: () -> Unit,
+    onOpenDiscounts: () -> Unit,
 ) {
     val viewModel = inboxViewModel()
+    val discountsShown by rememberHasDiscounts()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
@@ -160,6 +168,8 @@ fun InboxScreen(
         onSelectionChange = { selection = it },
         held = menu?.heldThread,
         onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
+        discountsShown = discountsShown,
+        onOpenDiscounts = onOpenDiscounts,
     )
     ThreadMenuSheet(
         target = menu,
@@ -169,6 +179,19 @@ fun InboxScreen(
         onSelect = { selection = ThreadSelection.startWith(it.threadId) },
         onActed = { selection = ThreadSelection.None },
     )
+}
+
+/** Whether there are discount codes that may still work. Looks again as texts come and go, not as they are read. */
+@Composable
+private fun rememberHasDiscounts(): State<Boolean> {
+    val app = LocalContext.current.essageApp
+    val flow = remember(app) {
+        val texts = app.inbox.lists.filterNotNull().map { lists ->
+            (lists.pinned + lists.inbox + lists.archived).map { it.threadId to it.conversation.dateMillis }
+        }.distinctUntilChanged()
+        app.discounts.hasCodes(texts).catch { e -> Log.w("Discounts", "Could not look for discount codes", e) }
+    }
+    return flow.collectAsStateWithLifecycle(initialValue = app.discounts.latest?.isNotEmpty() ?: false)
 }
 
 /** The inbox as drawn from [state]; long-press menus and undo live in [InboxScreen]. */
@@ -194,6 +217,9 @@ internal fun InboxContent(
     held: Long? = null,
     /** The New message button while selecting: the selected threads, in list order. */
     onBulkActions: (List<InboxItem>) -> Unit = {},
+    /** There are discount codes that may still work: the bar leads to them. */
+    discountsShown: Boolean = false,
+    onOpenDiscounts: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val spacing = EssageTheme.spacing
@@ -456,6 +482,8 @@ internal fun InboxContent(
                 onOpenSearch = onOpenSearch,
                 onMarkAllRead = onMarkAllRead,
                 onOpenSettings = onOpenSettings,
+                discountsShown = discountsShown && !state.loading,
+                onOpenDiscounts = onOpenDiscounts,
             )
         }
 

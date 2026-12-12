@@ -265,6 +265,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenSettings = { nav.open(Routes.SETTINGS) },
             onOpenSearch = { nav.open(Routes.SEARCH) },
             onOpenArchived = { nav.open(Routes.ARCHIVED) },
+            onOpenDiscounts = { nav.open(Routes.DISCOUNTS) },
         )
     }
     screen(Routes.ARCHIVED) {

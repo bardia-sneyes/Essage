@@ -44,7 +44,7 @@ enum class GlyphType {
     Plus, Back, Send, Settings, Close, Check, Image, Share,
     Search, Trash, Read, Unread, Copy, Undo, Pin, Archive,
     More, Clock, Mute, Block, Compose, Sparkle, ChevronDown,
-    Unmute, Unpin, Unarchive, Select, SelectAll, Checklist, Flag,
+    Unmute, Unpin, Unarchive, Select, SelectAll, Checklist, Flag, Percent,
 }
 
 @Composable
@@ -211,6 +211,11 @@ private fun DrawScope.drawGlyph(type: GlyphType, color: Color) {
         GlyphType.Flag -> {
             line(5.5f, 4f, 5.5f, 20.5f)
             path { m(5.5f, 5f); q(9f, 3f, 12f, 5f); q(15f, 7f, 18.5f, 5f); l(18.5f, 13f); q(15f, 15f, 12f, 13f); q(9f, 11f, 5.5f, 13f) }
+        }
+        GlyphType.Percent -> {
+            line(17.5f, 6.5f, 6.5f, 17.5f)
+            ring(7.6f, 7.6f, 2.5f)
+            ring(16.4f, 16.4f, 2.5f)
         }
         GlyphType.Checklist -> {
             path { m(3.5f, 7f); l(5.3f, 8.8f); l(8.7f, 5f) }

@@ -90,6 +90,7 @@ object OtpDetector {
                 else -> when (c.code) {
                     0x066B -> '.' // Arabic decimal separator
                     0x066C -> ',' // Arabic thousands separator
+                    0x066A -> '%' // Arabic percent sign
                     0xFF1A -> ':' // full-width colon
                     // nbsp, zero-width spaces/joiners, Arabic comma, bidi controls and thin spaces
                     0x00A0, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202F, 0x2009, 0x060C, 0x061C,
@@ -232,8 +233,8 @@ object OtpDetector {
     private val KEYWORD_EXCLUSIONS = Regex(
         "(?<![\\p{L}])(promo|coupon|discount|voucher|referral|invite|gift|redeem|zip|postal|post|area|country|without|بدون|send|ارسال|" +
             "qr|bar|dress|gate|door|lock|locker|alarm|garage|wifi|wi-fi|building|entry|safe|source|error|status|reason|product|item|tracking|booking|confirmation number|" +
-            "promotional|offer|cupón|cupom|gutschein|rabatt|indirim|kupon|promosyon|промокод|کد تخفیف|" +
-            "کد پستی|کد ملی|کد رهگیری|کد پیگیری|کد سفارش|کد معرف|کد اشتراک|كود الخصم|كود الخصم|كوبون|" +
+            "promotional|offer|cupón|cupom|gutschein|rabatt|indirim|kupon|promosyon|промокод|کد تخفیف|کد هدیه|" +
+            "کد رزرو|کد سفر|کد پستی|کد ملی|کد رهگیری|کد پیگیری|کد سفارش|کد معرف|کد اشتراک|كود الخصم|كود الخصم|كوبون|" +
             "رمز البريد|优惠|邮编|兑换|取件|取货)" +
             "[\\s\\-]?(code|codes|código|codigo|code|kode|kod|codice|کد|كود)?(?![\\p{L}])|promocode|pincode|" +
             "کد شهر|کد شهرستان|کد منطقه|کد تلفن|" +
@@ -359,7 +360,16 @@ object OtpDetector {
             "[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.($TLDS)(?![\\p{L}0-9\\-])(/\\S*)?"
     )
 
-    private val PROMO_PERCENT = Regex("\\d\\s?%(?![a-z])")
+    /** "50%", or "%50" as Persian ads often write it; never the "%20" of a link. */
+    private val PROMO_PERCENT = Regex("\\d\\s?%(?![a-z])|(?<![\\p{L}\\p{N}/=._\\-])%\\s?\\d")
+
+    /**
+     * An offer in a Persian text. Looser than [looksPromotional], for codes with Latin letters: an
+     * Iranian login code is digits, so letters next to any of these are a discount code.
+     */
+    private val PERSIAN_OFFER = Regex(
+        "(?<![\\p{L}])(تخفیف|هدیه|رایگان|درصد|ارزون|ارزان|قسط|اقساط|جایزه|جشنواره|حراج|تومان|تومن|ریال|خرید|سفارش|اشتراک)|%"
+    )
 
     /** Marketing words. Several are everyday words ("save", "offer", "deal"), so one of them proves nothing. */
     private val PROMO_WORD = Regex(
@@ -370,7 +380,7 @@ object OtpDetector {
 
     /** A price in the text: a currency sign or code touching a number. */
     private val PROMO_MONEY = Regex(
-        "[$€£₹﷼]\\s?\\d|\\d[\\d.,]*\\s?(?:[$€£₹﷼]|(?:usd|eur|gbp|inr|rs|aed|sar|irr|rials?|toman|تومان|ریال|دلار)(?![\\p{L}]))"
+        "[$€£₹﷼]\\s?\\d|\\d[\\d.,]*\\s?(?:[$€£₹﷼]|(?:usd|eur|gbp|inr|rs|aed|sar|irr|rials?|toman|(?:(?:هزار|میلیون) ?)?(?:تومان|تومن|ریال)|دلار)ی?(?![\\p{L}]))"
     )
 
     /**
@@ -394,14 +404,14 @@ object OtpDetector {
             "pkr|bdt|lkr|amt|amount|مبلغ|sum|сумма|tutar|jumlah|montant|betrag|monto|valor|金额|राशि))\\s*$"
     )
     private val CURRENCY_AFTER = Regex(
-        "^\\s*(\\$|€|£|₹|¥|₽|₺|﷼|元|円|/-|(rs|inr|usd|eur|gbp|aed|sar|irr|irt|rial|rials|ریال|تومان|تومن|toman|" +
+        "^\\s*(\\$|€|£|₹|¥|₽|₺|﷼|元|円|/-|(?:هزار|میلیون)?\\s?(?:تومانی?|تومنی?|ریالی?)(?![\\p{L}])|(rs|inr|usd|eur|gbp|aed|sar|irr|irt|rial|rials|ریال|تومان|تومن|toman|" +
             "rub|руб|руб\\.|рублей|ngn|tl|try|lira|idr|rupiah|myr|egp|درهم|dollars?|euros?|pounds?|rupees?|" +
             "dirhams?|riyals?|pesos?|reais|yuan|块|万|千)(?![\\p{L}]))"
     )
     private val UNIT_AFTER = Regex(
         "^\\s*(%|kg|km|gb|mb|tb|mah|ml|mm|cm|sqft|pcs|items?|points?|pts|miles|steps|kcal|calories|followers|" +
             "views|likes|people|units|persons|guests|km/h|mph|hp|cc|w|kw|kwh|sq|m2|ft|lbs?|g|mg|امتیاز|نفر|متر|" +
-            "شخص|نقطة|баллов|бонус\\p{L}*|шт|puan|poin|points|次|人|分|个|元|位)(?![\\p{L}])"
+            "شخص|نقطة|баллов|бонус\\p{L}*|шт|puan|poin|points|امتیازی|بار مصرف|次|人|分|个|元|位)(?![\\p{L}])"
     )
 
     /** Words that, right before a number, mean it is not a code. */
@@ -526,6 +536,7 @@ object OtpDetector {
         val (kw, hit) = keywordScore(c, text, keywords, numbered)
         if (c.kind == Kind.ALNUM && (kw < 0.75f || hit == null || hit.weight < MEDIUM)) return null
         if (c.kind == Kind.ALNUM && c.code.count { it.isDigit() } < 2 && kw < 0.9f) return null
+        if (c.kind == Kind.ALNUM && hit!!.weight < STRONG && PERSIAN_OFFER.containsMatchIn(text)) return null
 
         val before = text.substring(maxOf(0, c.start - 40), c.start)
         val after = text.substring(c.end, minOf(text.length, c.end + 20))

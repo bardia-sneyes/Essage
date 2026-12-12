@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -37,9 +38,10 @@ import org.robolectric.annotation.Config
 class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     private var marked = 0
     private var searches = 0
+    private var discounts = 0
 
     @Composable
-    private fun Inbox(persian: Boolean = false, onOpenSearch: () -> Unit = { searches++ }) {
+    private fun Inbox(persian: Boolean = false, hasCodes: Boolean = false, onOpenSearch: () -> Unit = { searches++ }) {
         val base = if (persian) Fakes.inboxPersian else Fakes.inboxPopulated
         // Enough rows to scroll the header away.
         val rows = List(4) { copy ->
@@ -62,6 +64,8 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
                 marked++
                 state = state.copy(unreadThreads = 0)
             },
+            discountsShown = hasCodes,
+            onOpenDiscounts = { discounts++ },
         )
     }
 
@@ -102,6 +106,56 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         compose.mainClock.advanceTimeBy(900)
         compose.onNodeWithContentDescription("همه خوانده شوند؟").assertIsDisplayed()
         shot("inbox-bar-ask-fa")
+    }
+
+    /** Only there while there are codes, and it comes and goes without moving the settings button. */
+    @Test
+    fun discountsAreInTheBarWhileThereAreCodes() {
+        var hasCodes by mutableStateOf(false)
+        snap("inbox-bar-codes-none") { Inbox(hasCodes = hasCodes) }
+        gone(CODES)
+        val settings = compose.onNodeWithContentDescription("Settings").getBoundsInRoot()
+        hasCodes = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(CODES).assertIsDisplayed().performClick()
+        assertEquals(1, discounts)
+        assertEquals(settings, compose.onNodeWithContentDescription("Settings").getBoundsInRoot())
+        shot("inbox-bar-codes")
+        compose.mainClock.autoAdvance = false
+        list().performScrollToIndex(6)
+        for (frame in 1..6) {
+            compose.mainClock.advanceTimeBy(48)
+            shot("inbox-bar-codes-scroll-$frame")
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        // The compact title needs the room.
+        gone(CODES)
+        shot("inbox-bar-codes-scrolled")
+        list().performScrollToIndex(0)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(CODES).assertIsDisplayed()
+        askWithCodes("inbox-bar-codes-ask", MARK)
+    }
+
+    @Test
+    @Config(qualifiers = "+fa")
+    fun persianDiscountsInTheBar() {
+        snap("inbox-bar-codes-fa", rtl = true) { Inbox(persian = true, hasCodes = true) }
+        askWithCodes("inbox-bar-codes-ask-fa", "خواندن همه")
+    }
+
+    @Test
+    fun largestTextLeavesRoomForDiscounts() {
+        snap("inbox-bar-codes-largest", fontScale = 1.5f, textScale = 1.15f) { Inbox(hasCodes = true) }
+        askWithCodes("inbox-bar-codes-ask-largest", MARK)
+    }
+
+    private fun askWithCodes(name: String, mark: String) {
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription(mark).performClick()
+        compose.mainClock.advanceTimeBy(900)
+        shot(name)
     }
 
     @Test
@@ -230,6 +284,7 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     private companion object {
         const val SEARCH = "Search"
+        const val CODES = "Discount codes"
         const val MARK = "Mark all read"
         const val ASK = "Mark all as read?"
     }

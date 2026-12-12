@@ -82,6 +82,36 @@ class OtpScriptVariantsTest {
     }
 
     @Test
+    fun persianDiscountCodesAreNotLoginCodes() {
+        val promos = listOf(
+            "کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20",
+            "گلدان‌های سفالی %۱۵ ارزان‌تر با کد GOLD15",
+            "پیک محله تا شنبه رایگان است، کد: PEYK77",
+            "کد شما برای خرید فرش: FR4455",
+            "کد ۴۵۰۰۰ تومانی باغچه نیلو: NILO45",
+            "باغچه نیلو تخفیف دارد! کد ۴۵۰۰۰ هزار تومنی برای شما",
+            "تبریک! کد هدیه شما ۵۵۱۹۲",
+        )
+        for (body in promos) assertNull("promo read as an OTP: $body", popup(body))
+    }
+
+    @Test
+    fun travelAndBookingCodesAreKept() {
+        for (body in listOf("کد رزرو: HT4821 هتل کوهستان", "کد سفر: RD5519", "کلبه شما آماده است. کد رزرو: ۴۸۲۹۱")) {
+            assertNull("booking read as an OTP: $body", popup(body))
+        }
+    }
+
+    /** Services send login codes from the numbers their ads go out from, "لغو11" and all. */
+    @Test
+    fun loginCodesFromAdNumbersStillCount() {
+        assertCode("482913", "کد ورود گلخانه نیلو: 482913\nلغو11")
+        assertCode("482913", "نمونه\nCode: 482913\nلغو11")
+        assertEquals("AB12CD", popup("کد تایید: AB12CD")?.code)
+        assertCode("55192", "مبلغ ۳,۱۷۰,۰۰۰ ریال\nکتاب‌فروشی نیلو\nرمز: 55192")
+    }
+
+    @Test
     fun promoCheckNeedsPercentTwoWordsOrAPrice() {
         assertFalse(OtpDetector.looksPromotional("save the date"))
         assertFalse(OtpDetector.looksPromotional("we offer help, offer anytime"))

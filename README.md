@@ -121,7 +121,8 @@ alert.
 ## Discount codes, without the ads
 
 Essage can hide an ad and still keep the part you may want. It collects the discount codes from your texts,
-hidden ads included, in one list. Press and hold the app's icon and choose **Discounts**.
+hidden ads included, in one list. While any may still work, a **%** button next to Settings opens it. You can
+also press and hold the app's icon and choose **Discounts**.
 
 - **Grouped by shop**, with the codes that end soonest at the top.
 - **What each code gives**, when the text says so: the amount or percentage, the smallest order, the end date.
@@ -228,7 +229,7 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
 | Bank texts | Read on the phone by fixed rules, one for each bank. Essage keeps no record of your payments or balances. |
-| Discount codes | Read on the phone, from the texts themselves each time. Delete a text and its code is gone. Essage only remembers which codes you marked as used. |
+| Discount codes | Read on the phone, from the texts themselves each time. Delete a text and its code is gone. Essage only remembers which codes you marked as used, and whether there were any. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
 | Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
 | Business names and logos | Off unless you turn it on. Downloads one list from GitHub, the same for everyone, and looks senders up on the phone, so nobody learns who texts you. Checks for a newer list about once a week. |

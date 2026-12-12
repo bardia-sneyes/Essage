@@ -5,23 +5,28 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +64,9 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
 /**
  * The inbox's glass bar. Once the search pill has scrolled away under it ([searchShown]), a round
  * search button rises into its leading corner; it opens search the way the pill does. While
- * anything is unread ([markAllShown]) it offers "Mark all read", which asks before it acts.
+ * anything is unread ([markAllShown]) it offers "Mark all read", which asks before it acts. While
+ * there are discount codes that may still work ([discountsShown]) a % button leads to them, until
+ * the compact title needs its room.
  */
 @Composable
 internal fun InboxTopBar(
@@ -72,9 +79,14 @@ internal fun InboxTopBar(
     onOpenSearch: () -> Unit,
     onMarkAllRead: () -> Unit,
     onOpenSettings: () -> Unit,
+    discountsShown: Boolean = false,
+    onOpenDiscounts: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val markAll = rememberAskFirst()
+    // The compact title starts to show a little further on.
+    val collapsed by rememberUpdatedState(collapse)
+    val atTop by remember { derivedStateOf { collapsed() < 0.5f } }
     // Not on the way out: the question leaves as it is, without turning back into the icon first.
     LaunchedEffect(markAllShown) { if (markAllShown) markAll.reset() }
     // The question needs the room the compact title sits in: out of its way quickly, back once it has gone.
@@ -117,7 +129,26 @@ internal fun InboxTopBar(
                     onClick = { markAll.tap(onMarkAllRead) },
                 )
             }
-            GlyphButton(type = GlyphType.Settings, label = stringResource(R.string.inbox_settings), onClick = onOpenSettings)
+            // One slot of the bar, so the gap between the two comes and goes along with the button.
+            Row {
+                AnimatedVisibility(
+                    visible = discountsShown && atTop,
+                    enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
+                        fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
+                    exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
+                        fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+                        scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
+                ) {
+                    GlyphButton(
+                        type = GlyphType.Percent,
+                        label = stringResource(R.string.discounts_shortcut_long),
+                        onClick = onOpenDiscounts,
+                        modifier = Modifier.padding(end = EssageTheme.spacing.s),
+                    )
+                }
+                GlyphButton(type = GlyphType.Settings, label = stringResource(R.string.inbox_settings), onClick = onOpenSettings)
+            }
         },
     )
 }
@@ -128,7 +159,7 @@ internal fun InboxTopBar(
  */
 private fun Modifier.discRoom(gap: Dp) = layout { measurable, constraints ->
     val disc = TouchSize.roundToPx()
-    // Clear of the search button across the bar and the settings button next to it.
+    // Clear of the settings button, and of search across the bar or discounts: they are never both there.
     val room = constraints.maxWidth - (disc + gap.roundToPx()) * 2
     val pill = measurable.measure(constraints.copy(minWidth = 0, maxWidth = room.coerceAtLeast(disc)))
     val width = minOf(disc, pill.width)

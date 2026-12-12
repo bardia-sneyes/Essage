@@ -15,8 +15,12 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,6 +152,24 @@ class DiscountsTest {
         text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
         assertEquals(1, load().size)
         assertEquals(2, reads)
+    }
+
+    @Test
+    fun `says whether there are codes, from what was known last`() = runBlocking {
+        val changes = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
+        val text = text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
+        assertEquals("None known yet, then one found", listOf(false, true), discounts().hasCodes(changes, 0).take(2).toList())
+        assertEquals("A new start knows at once", true, discounts().hasCodes(emptyFlow<Unit>()).first())
+        texts.remove(text)
+        assertEquals("Gone with its text", listOf(true, false), discounts().hasCodes(changes, 0).take(2).toList())
+        assertEquals(false, discounts().hasCodes(emptyFlow<Unit>()).first())
+    }
+
+    @Test
+    fun `says there are none while texts can't be read`() = runBlocking {
+        text("کافه بهار\n۲۰٪ تخفیف\nکد: BAHAR20")
+        load()
+        assertEquals(listOf(false), discounts(canRead = false).hasCodes(flowOf(Unit), 0).toList())
     }
 
     @Test
