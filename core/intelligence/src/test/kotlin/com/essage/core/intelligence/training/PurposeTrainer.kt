@@ -25,10 +25,18 @@ import kotlin.system.exitProcess
  * - `--made-up <file>`, any number: made-up texts in the same format (the seed set, synthetic
  *   texts). They are always trained on, never checked on, and their features are kept without the
  *   several-senders rule, since they hold nobody's data.
+ * - `--masked <file>`, any number: real texts from a public set whose numbers, links and names were
+ *   masked and whose senders are unknown: `purpose  group  lines  text`. Texts of one `group` are
+ *   near copies and stay in one fold, like one sender's; `lines` is 0 when the set lost the text's
+ *   line breaks. What the set doesn't know (who sent it, how it was laid out, how long its numbers
+ *   were) is left out of the features instead of being guessed.
  * - `--out <file>`: where to write the model. Left out, nothing is written.
  * - `--eval`: also cross-checks the model on senders it never saw (5 folds by sender, real texts
  *   only) and prints how many texts people need each setting would hide, and how many ads it
  *   would catch, with every protection in [AdsJudge] on.
+ * - `--probes <file>`: texts the finished model must get right ([Probe]). With one wrong, nothing is
+ *   written. With `--eval`, nothing is written either when the check on held-out texts is past
+ *   [Limits].
  * - `--forbid <file>`: words (one per line) that must leave no trace: training stops if a text
  *   still contains one, and fails if the model has a word feature for one.
  * - `--min-senders <n>`: see [PurposeTraining.Settings].
@@ -36,18 +44,22 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
     val data = ArrayList<File>()
     val madeUp = ArrayList<File>()
+    val masked = ArrayList<File>()
     var out: File? = null
     var eval = false
     var forbid: File? = null
+    var probes: File? = null
     var i = 0
     val set = HashMap<String, String>()
     while (i < args.size) {
         when (args[i]) {
             "--data" -> data += File(args[++i])
             "--made-up" -> madeUp += File(args[++i])
+            "--masked" -> masked += File(args[++i])
             "--out" -> out = File(args[++i])
             "--eval" -> eval = true
             "--forbid" -> forbid = File(args[++i])
+            "--probes" -> probes = File(args[++i])
             "--min-senders" -> set["minSenders"] = args[++i]
             "--set" -> args[++i].split(',').forEach { kv -> set[kv.substringBefore('=')] = kv.substringAfter('=') }
             else -> fail("Unknown argument ${args[i]}")
@@ -71,9 +83,12 @@ fun main(args: Array<String>) {
         balance = f("balance", d.balance),
     )
     Row.madeUpWeight = f("madeUpWeight", Row.madeUpWeight)
-    val rows = data.flatMap { Row.read(it, madeUp = false) } + madeUp.flatMap { Row.read(it, madeUp = true) }
-    println("${rows.count { !it.madeUp }} real texts: " + rows.filter { !it.madeUp }.groupingBy { it.purpose }.eachCount().toSortedMap())
-    println("${rows.count { it.madeUp }} made-up texts: " + rows.filter { it.madeUp }.groupingBy { it.purpose }.eachCount().toSortedMap())
+    Row.maskedWeight = f("maskedWeight", Row.maskedWeight)
+    val rows = data.flatMap { Row.read(it, Source.Real) } + madeUp.flatMap { Row.read(it, Source.MadeUp) } + masked.flatMap { Row.read(it, Source.Masked) }
+    for (source in Source.entries) {
+        val of = rows.filter { it.source == source }
+        println("${of.size} ${source.label} texts: " + of.groupingBy { it.purpose }.eachCount().toSortedMap())
+    }
 
     val forbidden = forbid?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
     for (word in forbidden) {
@@ -83,14 +98,25 @@ fun main(args: Array<String>) {
     }
 
     val examples = rows.map { it.example() }
-    if (eval) evaluate(rows, examples, settings)
+    val past = if (eval) evaluate(rows, examples, settings) else emptyList()
+    if (past.isNotEmpty()) {
+        past.forEach { println("PAST A LIMIT: $it") }
+        if (out != null) fail("Not written: worse than a model may be")
+    }
     if (out == null && eval) return
 
     val started = System.nanoTime()
-    val model = PurposeTraining.train(examples, settings).stored()
+    val model = PurposeTraining.train(examples.filter { it.weight > 0f }, settings).stored()
     println("Model: ${model.size} features, trained in ${(System.nanoTime() - started) / 1_000_000_000} s")
     val leaked = forbidden.filter { model.knows(PurposeFeatures.wordFeature(it)) }
     if (leaked.isNotEmpty()) fail("The model knows ${leaked.size} forbidden word(s)")
+    probes?.let { file ->
+        val all = Probe.read(file)
+        val wrong = all.filter { !it.passes(model) }
+        println("Probes: ${all.size - wrong.size} of ${all.size} right")
+        wrong.forEach { println("  WRONG, should ${if (it.hide) "hide" else "keep"} (${"%.2f".format(model.guess(it.text, it.sender).marketing)}): ${it.text.take(90)}") }
+        if (wrong.isNotEmpty()) fail("Not written: a probe is wrong")
+    }
     out?.let { file ->
         file.parentFile?.mkdirs()
         file.outputStream().use { model.write(it) }
@@ -98,29 +124,75 @@ fun main(args: Array<String>) {
     }
 }
 
-private class Row(val purpose: MessagePurpose, val sender: String, val count: Int, val text: String, val madeUp: Boolean) {
-    val features: IntArray by lazy { PurposeFeatures.of(text, sender) }
+/** One line of `probes.tsv`: a made-up text, and whether "All ads" must hide it. */
+internal class Probe(val hide: Boolean, val sender: String, val text: String) {
+    fun passes(model: PurposeModel): Boolean = hide == (AdsJudge.hides(MessageInput(text, sender), AdsJudge.THRESHOLD_ALL, model) != null)
+
+    companion object {
+        fun read(file: File): List<Probe> = file.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { line ->
+            val (expected, sender, text) = line.split('\t', limit = 3)
+            require(expected == "keep" || expected == "hide") { "keep or hide, not $expected" }
+            Probe(expected == "hide", sender, text)
+        }
+    }
+}
+
+/**
+ * The worst a model may do on held-out texts under "All ads" and still ship: the share of texts
+ * people need that it hides, and the share of ads it catches.
+ */
+private enum class Limits(val source: Source, val hidden: Double, val caught: Double) {
+    OwnTexts(Source.Real, hidden = 0.005, caught = 0.90),
+
+    /** Harder to judge: the set doesn't say who sent a text, and its numbers are stand-ins. */
+    PublicSet(Source.Masked, hidden = 0.035, caught = 0.88),
+}
+
+private enum class Source(val label: String) { Real("real"), MadeUp("made-up"), Masked("masked") }
+
+private class Row(val purpose: MessagePurpose, val sender: String, val count: Int, val text: String, val source: Source, private val lines: Boolean) {
+    val features: IntArray by lazy {
+        if (source != Source.Masked) return@lazy PurposeFeatures.of(text, sender)
+        PurposeFeatures.of(text, null).filterNot { it in UNKNOWN || (!lines && it in LINES) }.toIntArray()
+    }
+
+    /** Who a masked text is judged as coming from: people write from mobile numbers, the rest from bulk lines. */
+    val judgedSender: String
+        get() = if (source != Source.Masked) sender else if (purpose == MessagePurpose.Personal) "+989121230001" else "+98300012345"
 
     fun example() = TrainingExample(
         features = features,
         purpose = purpose,
         sender = sender,
-        // A template sent many times counts a little more, not many times more.
-        weight = if (madeUp) madeUpWeight else 1f + 0.25f * ln(count.toFloat()),
-        invented = madeUp,
+        weight = when (source) {
+            // A template sent many times counts a little more, not many times more.
+            Source.Real -> 1f + 0.25f * ln(count.toFloat())
+            Source.MadeUp -> madeUpWeight
+            Source.Masked -> maskedWeight
+        },
+        invented = source == Source.MadeUp,
     )
 
     companion object {
         /** How much one made-up text counts next to a real one. */
         var madeUpWeight = 0.5f
 
-        fun read(file: File, madeUp: Boolean): List<Row> = file.readLines().mapIndexedNotNull { n, line ->
+        /** The same for a masked one; with 0 they are only checked on, to see what they would add. */
+        var maskedWeight = 0.5f
+
+        /** What masking took away: who sent it, and how long the numbers were. */
+        private val UNKNOWN = (listOf("m:sender=Unknown") + listOf("short", "code", "long", "longer", "none", "many").map { "m:digits=$it" })
+            .mapTo(HashSet()) { PurposeFeatures.hash(it) }
+        private val LINES = listOf("one", "few", "some", "many").mapTo(HashSet()) { PurposeFeatures.hash("m:lines=$it") }
+
+        fun read(file: File, source: Source): List<Row> = file.readLines().mapIndexedNotNull { n, line ->
             if (line.isBlank() || line.startsWith("#")) return@mapIndexedNotNull null
             val parts = line.split('\t', limit = 4)
             if (parts.size != 4) fail("${file.name}:${n + 1}: expected 4 tab-separated fields")
             val purpose = MessagePurpose.entries.firstOrNull { it.name.equals(parts[0], ignoreCase = true) }
                 ?: fail("${file.name}:${n + 1}: unknown purpose ${parts[0]}")
-            Row(purpose, parts[1], parts[2].toIntOrNull() ?: 1, unescape(parts[3]), madeUp)
+            val masked = source == Source.Masked
+            Row(purpose, parts[1], if (masked) 1 else parts[2].toIntOrNull() ?: 1, unescape(parts[3]), source, lines = !masked || parts[2] != "0")
         }
 
         private fun unescape(s: String): String {
@@ -147,24 +219,35 @@ private class Row(val purpose: MessagePurpose, val sender: String, val count: In
 
 /**
  * Five folds by sender: every real text is judged by a model that never saw its sender, and
- * judged the way the app does it ([AdsJudge.hides]). Made-up texts are always trained on.
+ * judged the way the app does it ([AdsJudge.hides]). Made-up texts are always trained on. Masked
+ * texts are held out the same way, by group, and reported apart.
  */
-private fun evaluate(rows: List<Row>, examples: List<TrainingExample>, settings: PurposeTraining.Settings) {
+private fun evaluate(rows: List<Row>, examples: List<TrainingExample>, settings: PurposeTraining.Settings): List<String> {
     val folds = 5
-    val foldOf = rows.map { if (it.madeUp) -1 else Math.floorMod(PurposeFeatures.hash(it.sender), folds) }
+    val foldOf = rows.map { if (it.source == Source.MadeUp) -1 else Math.floorMod(PurposeFeatures.hash(it.sender), folds) }
     val pool = Executors.newFixedThreadPool(folds)
     val models = (0 until folds).map { k ->
-        pool.submit(Callable { PurposeTraining.train(examples.filterIndexed { n, _ -> foldOf[n] != k }, settings).stored() })
+        pool.submit(Callable { PurposeTraining.train(examples.filterIndexed { n, e -> foldOf[n] != k && e.weight > 0f }, settings).stored() })
     }.map { it.get() }
     pool.shutdown()
-    val judged = rows.indices.filter { !rows[it].madeUp }
+    return Limits.entries.mapNotNull { limits ->
+        val judged = rows.indices.filter { rows[it].source == limits.source }
+        if (judged.isEmpty()) null else report(limits, rows, judged) { models[foldOf[it]] }
+    }
+}
+
+/** Prints how the models do on [judged]; what it says back is which of [limits] they are past, or null. */
+private fun report(limits: Limits, rows: List<Row>, judged: List<Int>, trainedWithout: (Int) -> PurposeModel): String? {
+    val source = limits.source
     val modelOf = HashMap<Int, PurposeModel>()
     val guesses = HashMap<Int, PurposeGuess>()
     for (n in judged) {
-        modelOf[n] = models[foldOf[n]]
-        guesses[n] = models[foldOf[n]].guess(rows[n].features)
+        val model = trainedWithout(n)
+        modelOf[n] = model
+        // As the app sees it, sender and all.
+        guesses[n] = model.guess(if (source == Source.Masked) PurposeFeatures.of(rows[n].text, rows[n].judgedSender) else rows[n].features)
     }
-    println("\nHeld-out texts: ${judged.size} (templates), ${judged.sumOf { rows[it].count }} (messages); models of ${models.map { it.size }} features")
+    println("\n=== Held-out ${source.label} texts: ${judged.size} (templates), ${judged.sumOf { rows[it].count }} (messages); models of ${modelOf.values.distinct().map { it.size }} features")
 
     val confusion = Array(PurposeModel.CLASSES) { IntArray(PurposeModel.CLASSES) }
     for (n in judged) confusion[rows[n].purpose.ordinal][guesses[n]!!.purpose.ordinal]++
@@ -181,11 +264,15 @@ private fun evaluate(rows: List<Row>, examples: List<TrainingExample>, settings:
             "  %-10s %3d / %4d                %3d of %d (%.1f%%) / %4d of %d (%.1f%%)   wrongly hidden: %s".format(
                 name, bad.size, messages(bad), caught.size, ads.size, 100.0 * caught.size / ads.size.coerceAtLeast(1), messages(caught),
                 messages(ads), 100.0 * messages(caught) / messages(ads).coerceAtLeast(1),
-                bad.joinToString(",") { "${rows[it].purpose.name.lowercase()}#${it + 1}" },
+                if (bad.size > MAX_LISTED) {
+                    bad.groupingBy { rows[it].purpose }.eachCount().toString()
+                } else {
+                    bad.joinToString(",") { "${rows[it].purpose.name.lowercase()}#${it + 1}" }
+                },
             ),
         )
     }
-    fun judge(n: Int, threshold: Float) = AdsJudge.hides(MessageInput(rows[n].text, rows[n].sender), threshold, modelOf[n]) != null
+    fun judge(n: Int, threshold: Float) = AdsJudge.hides(MessageInput(rows[n].text, rows[n].judgedSender), threshold, modelOf[n]) != null
     println("\nSetting    needed-hidden(tpl/msg)  ads-caught(tpl/msg)  [as the app decides: every protection on]")
     report("All") { judge(it, AdsJudge.THRESHOLD_ALL) }
     report("Balanced") { judge(it, AdsJudge.THRESHOLD_BALANCED) }
@@ -205,11 +292,11 @@ private fun evaluate(rows: List<Row>, examples: List<TrainingExample>, settings:
         },
     )
     val missed = ads.filter { !judge(it, AdsJudge.THRESHOLD_ALL) }
-    println("Ads missed by All: " + missed.joinToString(",") { "#${it + 1}" })
+    println("Ads missed by All: ${missed.size} " + missed.take(MAX_LISTED).joinToString(",") { "#${it + 1}" })
     println("  of which the model itself is sure of: " + missed.count { guesses[it]!!.marketing >= AdsJudge.THRESHOLD_ALL })
 
     System.getenv("PURPOSE_DUMP")?.let { path ->
-        File(path).printWriter().use { w ->
+        File("$path.${source.label}").printWriter().use { w ->
             for (n in judged) {
                 val g = guesses[n]!!
                 w.println(
@@ -221,7 +308,18 @@ private fun evaluate(rows: List<Row>, examples: List<TrainingExample>, settings:
             }
         }
     }
+    val hidden = needed.count { judge(it, AdsJudge.THRESHOLD_ALL) }.toDouble() / needed.size.coerceAtLeast(1)
+    val caught = 1 - missed.size.toDouble() / ads.size.coerceAtLeast(1)
+    return if (hidden <= limits.hidden && caught >= limits.caught) {
+        null
+    } else {
+        "${source.label} texts: hides %.1f%% of needed (at most %.1f%%), catches %.1f%% of ads (at least %.1f%%)"
+            .format(100 * hidden, 100 * limits.hidden, 100 * caught, 100 * limits.caught)
+    }
 }
+
+/** More rows than this are counted, not listed. */
+private const val MAX_LISTED = 40
 
 private fun fail(message: String): Nothing {
     System.err.println(message)

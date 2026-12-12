@@ -6,6 +6,14 @@
     <string name="bank_name_pasargad">Bank Pasargad</string>
     <string name="bank_name_melli">Bank Melli Iran</string>
     <string name="bank_name_sepah">Bank Sepah</string>
+    <string name="bank_name_saderat">Bank Saderat Iran</string>
+    <string name="bank_name_tejarat">Tejarat Bank</string>
+    <string name="bank_name_maskan">Bank Maskan</string>
+    <string name="bank_name_refah">Refah Bank</string>
+    <string name="bank_name_blu">Blu Bank</string>
+    <string name="bank_name_resalat">Resalat Bank</string>
+    <string name="bank_name_eghtesad_novin">EN Bank</string>
+    <string name="bank_name_khavarmianeh">Middle East Bank</string>
 
     <!-- Short amounts: 450, 45K, 1.24M, 1.5B. -->
     <!-- One of two accounts at the same bank: its name and the account's last digits. -->
@@ -65,7 +73,7 @@
     <!-- Settings > One-time codes. -->
     <string name="set_group_bank">Bank texts</string>
     <string name="set_bank_cards">Bank cards</string>
-    <string name="set_bank_cards_detail">Payments, withdrawals and deposits as short cards over any app. For Saman, Mellat, Pasargad, Melli and Sepah.</string>
+    <string name="set_bank_cards_detail">Payments, withdrawals and deposits as short cards over any app. For 13 Iranian banks, such as Saman, Mellat, Melli and Pasargad.</string>
     <string name="set_bank_minimum">Withdrawals that pop up</string>
     <string name="set_bank_minimum_detail">In Tomans. Smaller ones arrive as ordinary notifications. Deposits always pop up.</string>
     <string name="set_bank_minimum_every">All</string>

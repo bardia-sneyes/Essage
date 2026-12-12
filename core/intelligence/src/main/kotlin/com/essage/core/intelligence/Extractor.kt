@@ -244,7 +244,8 @@ class RuleExtractor : Extractor {
 
         // ---------------------------------------------------------- url / email
 
-        private val EMAIL = Regex("(?<![a-z0-9._%+\\-])[a-z0-9._%+\\-]+@[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.[a-z]{2,}(?![a-z])")
+        // "https://bank.ir@evil.com" is a link to evil.com, not an address.
+        private val EMAIL = Regex("(?<!://[^\\s/]{0,40})(?<![a-z0-9._%+\\-])[a-z0-9._%+\\-]+@[a-z0-9\\-]+(\\.[a-z0-9\\-]+)*\\.[a-z]{2,}(?![a-z])")
 
         internal const val TLDS = "com|net|org|io|ir|me|ly|co|app|link|gl|to|de|uk|us|info|biz|xyz|top|click|site|" +
             "online|live|shop|store|in|ru|tr|ae|sa|ca|au|eu|gov|edu|fr|it|es|nl|tk|ml|ga|cf|gq|icu|buzz|cc|ws|gd|" +

@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
+import com.essage.app.conversation.dialOperatorAdsCode
+import com.essage.app.conversation.hasOperatorAdsCode
 import com.essage.app.essageApp
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -56,6 +58,7 @@ import com.essage.core.designsystem.component.Tag
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.SenderPattern
+import com.essage.core.intelligence.StopAds
 import com.essage.core.intelligence.label
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
@@ -69,6 +72,8 @@ internal class SpamFilterActions(
     val onAdsChange: (AdsFilter) -> Unit = {},
     /** Drops everything the ad filter learned from the user's reports. */
     val onForgetLearned: () -> Unit = {},
+    /** Opens the dialler with the operators' "no ads" code; null where it means nothing. */
+    val onOperatorAds: (() -> Unit)? = null,
     /** Each add calls its `onAdded` only once the entry is on the list, so the field is cleared only then. */
     val onAddWord: (String, onAdded: () -> Unit) -> Unit = { _, _ -> },
     val onRemoveWord: (SpamWord) -> Unit = {},
@@ -139,6 +144,7 @@ fun SpamFiltersScreen(onBack: () -> Unit) {
                     snackbar.show(resources.getString(R.string.set_ads_forgot))
                 }
             },
+            onOperatorAds = if (remember { hasOperatorAdsCode(context) }) ({ dialOperatorAdsCode(context) }) else null,
             onAddWord = { word, onAdded -> add(resources.getString(R.string.set_spam_couldnt_add_word, word), onAdded) { lists.addWord(word) } },
             onRemoveWord = { word ->
                 run(resources.getString(R.string.set_spam_couldnt_remove_word, word.phrase)) {
@@ -258,6 +264,15 @@ internal fun SpamFiltersContent(
                         selected = ads,
                         onSelect = actions.onAdsChange,
                     )
+                    if (actions.onOperatorAds != null) {
+                        CardRow(
+                            title = stringResource(R.string.set_ads_operator),
+                            subtitle = stringResource(R.string.set_ads_operator_detail, StopAds.OPERATOR_CODE),
+                            leading = { IconTile(GlyphType.Block, hue = 0.3f) },
+                            onClick = actions.onOperatorAds,
+                            divider = true,
+                        )
+                    }
                     val learned = state?.learned ?: 0
                     if (learned > 0) {
                         CardRow(

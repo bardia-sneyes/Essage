@@ -5,6 +5,14 @@
     <string name="bank_name_pasargad">بانک پاسارگاد</string>
     <string name="bank_name_melli">بانک ملی ایران</string>
     <string name="bank_name_sepah">بانک سپه</string>
+    <string name="bank_name_saderat">بانک صادرات ایران</string>
+    <string name="bank_name_tejarat">بانک تجارت</string>
+    <string name="bank_name_maskan">بانک مسکن</string>
+    <string name="bank_name_refah">بانک رفاه کارگران</string>
+    <string name="bank_name_blu">بلوبانک</string>
+    <string name="bank_name_resalat">بانک قرض‌الحسنه رسالت</string>
+    <string name="bank_name_eghtesad_novin">بانک اقتصاد نوین</string>
+    <string name="bank_name_khavarmianeh">بانک خاورمیانه</string>
 
     <string name="bank_account_ending">%1$s •• %2$s</string>
 
@@ -57,7 +65,7 @@
 
     <string name="set_group_bank">پیام‌های بانک</string>
     <string name="set_bank_cards">کارت‌های بانکی</string>
-    <string name="set_bank_cards_detail">پرداخت، برداشت و واریز در کارتی کوتاه روی هر برنامه‌ای. برای سامان، ملت، پاسارگاد، ملی و سپه.</string>
+    <string name="set_bank_cards_detail">پرداخت، برداشت و واریز در کارتی کوتاه روی هر برنامه‌ای. برای ۱۳ بانک، از جمله سامان، ملت، ملی و پاسارگاد.</string>
     <string name="set_bank_minimum">برداشت‌هایی که کارت دارند</string>
     <string name="set_bank_minimum_detail">به تومان. برداشت‌های کوچک‌تر به‌صورت اعلان معمولی می‌رسند. واریزها همیشه کارت دارند.</string>
     <string name="set_bank_minimum_every">همه</string>

@@ -92,6 +92,90 @@ class BankTextsTest {
         )
     }
 
+    private fun checkMove(sender: String, text: String, bank: Bank, account: String, incoming: Boolean, rials: Long, balance: Long?, kind: BankMovement.Kind = BankMovement.Kind.Other) =
+        assertEquals(text, BankMovement(bank, account, incoming, rials, balance, kind), BankTexts.read(sender, text))
+
+    @Test
+    fun theCardNumberLinesOfMellatMelliAndSaman() {
+        checkMove("6104", "ملت\n\nحساب1234567\n\nبرداشت5,100,000\n\nمانده75,000,000", Bank.Mellat, "1234567", false, 5_100_000, 75_000_000)
+        checkMove("6104", "ملت\n\nواریز سود کوتاه مدت\n\nحساب1234567\n\nمبلغ7,340,000\n\n05/05/24", Bank.Mellat, "1234567", true, 7_340_000, null, BankMovement.Kind.Interest)
+        checkMove("6037", "بانك ملي ايران\nانتقال:1,100,000-\nحساب:12345\nمانده:43,000,000\n1119-13:20", Bank.Melli, "12345", false, 1_100_000, 43_000_000, BankMovement.Kind.Transfer)
+        assertEquals(Bank.Saman, Bank.of("6219"))
+        assertNull("a shop's longer number", Bank.of("610433"))
+        assertNull(BankTexts.read("6104", "بانک ملت\nرمز پویا: 123456\nمبلغ 1,100,000 ریال\nمانده 2,900,000 ریال"))
+    }
+
+    @Test
+    fun pasargadFeeAndResalat() {
+        checkMove(
+            "B.Pasargad",
+            "*بانک پاسارگاد* کارمزد پیامک بانکی 6 ماهه اول سال 1405 برداشت از: 111.8000.1234567.1 مبلغ: 35,000 ریال 05/11/01_21:40 موجودی: 3,690,000 ریال",
+            Bank.Pasargad, "111.8000.1234567.1", false, 35_000, 3_690_000, BankMovement.Kind.Fee,
+        )
+        checkMove("ResalatBank", "10.1234567.1\n-210,000,000\n10/04_17:26\nمانده: 1,700,000", Bank.Resalat, "10.1234567.1", false, 210_000_000, 1_700_000)
+    }
+
+    @Test
+    fun sepahPurchasesDepositsAndGroupPayments() {
+        checkMove("6715000", "بانک سپه\nخريد اينترنتي: 860,000\nحساب : 1234567890123\nمانده:29,800,000\n5/13-10:53", Bank.Sepah, "1234567890123", false, 860_000, 29_800_000, BankMovement.Kind.Purchase)
+        checkMove("6715000", "بانک سپه\nخريد پايانه فروش: 6,160,000\nحساب : 1234567890123\nمانده:12,400,000\n6/14-15:54", Bank.Sepah, "1234567890123", false, 6_160_000, 12_400_000, BankMovement.Kind.Purchase)
+        checkMove("6715000", "بانک سپه\nواريز:93,200,000ريال\nحساب:1234567890123\nمانده:80,800,000\n10/15-07:12\nانتقال وجه پايا", Bank.Sepah, "1234567890123", true, 93_200_000, 80_800_000, BankMovement.Kind.Transfer)
+        checkMove("6715000", "بانک سپه\nپرداخت گروهي\nحساب: 1234567890123\nمبلغ:63,900,000\nمانده:699,100,000\nزمان:1405/5/28\nواريز گروهي", Bank.Sepah, "1234567890123", true, 63_900_000, 699_100_000)
+        assertNull(BankTexts.read("6715000", "بانک سپه\nورود به موبايل بانک\n1405/9/17\n13:24"))
+    }
+
+    @Test
+    fun saderat() {
+        checkMove("98700719", "پايا: 9,350,000+ حساب: 12345 مانده: 56,800,000 0713 - 22:30", Bank.Saderat, "12345", true, 9_350_000, 56_800_000, BankMovement.Kind.Transfer)
+        // A shop's card reader, not a Paya transfer.
+        checkMove("BankSaderat", "پايانه فروش: 3,690,000- حساب: 12345 مانده:26,000,000 0315 - 16:25", Bank.Saderat, "12345", false, 3_690_000, 26_000_000, BankMovement.Kind.Purchase)
+        checkMove("+98700719", "انتقال: 54,000,000+\nحساب:12345\nمانده:373,200,000\n1116 - 15:19", Bank.Saderat, "12345", true, 54_000_000, 373_200_000, BankMovement.Kind.Transfer)
+        checkMove("+98 9870 0719", "کارت:1234\nبازپرداخت/واریز:14,000,000\nمانده:45,600,000\n1405/11/19 08:41:44", Bank.Saderat, "1234", true, 14_000_000, 45_600_000)
+        checkMove("+989830009419", "کارت:1234\nخرید شتابي:8,700,000\nمانده:13,100,000\n1405/09/27 21:25:18", Bank.Saderat, "1234", false, 8_700_000, 13_100_000, BankMovement.Kind.Purchase)
+        assertNull("which way it went isn't said", BankTexts.read("98700719", "کارت:1234\nاصلاحیه:8,700,000\nمانده:13,100,000"))
+    }
+
+    @Test
+    fun tejarat() {
+        val s = "TejaratBank"
+        checkMove(s, "بانک تجارت\nکارت: 1234567890\nنوع تراکنش: خريد شتابي\nمبلغ: 4,970,000 ريال\nمانده: 7,630,000 ريال\n1405/06/19 - 09:23", Bank.Tejarat, "1234567890", false, 4_970_000, 7_630_000, BankMovement.Kind.Purchase)
+        checkMove(s, "بانک تجارت\nکارت: 1234***567890*\nنوع تراکنش: انتقال به شتابي\nمبلغ: 8,400,000 ريال\nمانده: 2,940,000 ريال\n1405/08/02 - 21:27", Bank.Tejarat, "1234567890", false, 8_400_000, 2_940_000, BankMovement.Kind.Transfer)
+        checkMove(s, "بانک تجارت\nکارت: 1234567890\nنوع تراکنش: بازپرداخت/واريز (0_TEST_1)\nمبلغ: 650,000 ريال\nمانده: 5,560,000 ريال\n1405/05/13 - 21:37", Bank.Tejarat, "1234567890", true, 650_000, 5_560_000)
+        checkMove(s, "*بانک تجارت*\nحساب: 0123456789012\nبرداشت: 220,000 ریال\nاز طريق: پایانه فروش\nمانده: 134,200,000 ریال\n1405/02/19\n15:29", Bank.Tejarat, "0123456789012", false, 220_000, 134_200_000, BankMovement.Kind.Purchase)
+        assertEquals(BankCode(Bank.Tejarat, "48213967", 4_970_000, payee = "فروشگاه نمونه"), BankTexts.read(s, "خرید\nفروشگاه نمونه\nمبلغ 4,970,000\nرمز 48213967\nتاریخ 1405/09/24 19:44:56"))
+        assertEquals(BankCode(Bank.Tejarat, "08561234", 8_400_000, card = "4321"), BankTexts.read(s, "انتقال به\n6037994321\nمبلغ 8,400,000\nرمز 08561234\nتاریخ 1405/11/10 17:49:41"))
+    }
+
+    @Test
+    fun maskan() {
+        val s = "Bank Maskan"
+        checkMove(s, "خريد اينترنت:\u200E-50,910,000\u200E\nحساب:1234567890123\nمانده:355,500,000\n0805-22:10", Bank.Maskan, "1234567890123", false, 50_910_000, 355_500_000, BankMovement.Kind.Purchase)
+        checkMove(s, "انتقال:+410,000,000\nمانده:7,708,300,000\n1027-20:23", Bank.Maskan, "", true, 410_000_000, 7_708_300_000, BankMovement.Kind.Transfer)
+        assertEquals(BankCode(Bank.Maskan, "079212", 50_910_000, payee = "فروشگاه نمونه"), BankTexts.read(s, "بانک مسکن\nخرید\nفروشگاه نمونه\nمبلغ: 50910000\nرمز: 079212"))
+        assertEquals(BankCode(Bank.Maskan, "073915", 210_000_000), BankTexts.read(s, "انتقال\nمبلغ 210,000,000\nرمز 073915"))
+    }
+
+    @Test
+    fun refahBluNovinAndKhavarmianeh() {
+        checkMove("Refah  Bank", "بانک رفاه\nواریز مبلغ 5,500,000 ریال\nمانده 48,000,000 ریال", Bank.Refah, "", true, 5_500_000, 48_000_000)
+        checkMove("100031", "بانک رفاه\nحساب1234567\nپایا69,200,000+\nمانده128,500,000\n10/16-21:29", Bank.Refah, "1234567", true, 69_200_000, 128_500_000, BankMovement.Kind.Transfer)
+        assertNull("no sign, no direction", BankTexts.read("RefahBank", "بانک رفاه\nحساب1234567\nکارت3,690,000\nمانده511,600,000"))
+        assertNull(Bank.of("Tel100031"))
+
+        val blu = "+989999987641"
+        checkMove(blu, "بلو\nواریز پول\nنمونه عزیز، 360,000,000 ریال به حساب شما نشست.\nموجودی: 7,434,000,000 ریال\n۱۶:۵۳\n۱۴۰۵.۰۳.۰۲", Bank.Blu, "", true, 360_000_000, 7_434_000_000)
+        checkMove(blu, "بلو\nانتقال پول\n نمونه عزیز، 12,900,000 ریال از حساب شما پرید.\n موجودی: 2,135,000,000 ریال\n۰۷:۱۳\n۱۴۰۵.۱۰.۰۳", Bank.Blu, "", false, 12_900_000, 2_135_000_000, BankMovement.Kind.Transfer)
+        assertNull("nothing has left yet", BankTexts.read(blu, "بلو\nبررسی درخواست انتقال\nنمونه عزیز، در حال بررسی انتقال مبلغ 4,700,000,000 ریال از حساب شما به حساب **** هستیم."))
+        assertNull(BankTexts.read(blu, "بلو بانک\nخوش آمدید\nموجودی: 2,700,000 ریال"))
+
+        checkMove("ENBank", "برداشت: 111-800-1234567-1\n-5,250,000ريال\nمانده:882,500,000ريال\n5/12-20:37\nمرکزآواي نوين:02100000000", Bank.EghtesadNovin, "111-800-1234567-1", false, 5_250_000, 882_500_000)
+
+        val khavar = "+9820004861"
+        checkMove(khavar, "بانک خاورمیانه\nبرداشت وجه از خودپرداز\n-6,050,000\n020/000012345\nمانده 686,900,000\n02/24\n09:30", Bank.Khavarmianeh, "", false, 6_050_000, 686_900_000)
+        checkMove(khavar, "بانک خاورمیانه\n0**/********5\n+2,900,000\n05/16\n14:31\nمانده **********\nواریز پایا", Bank.Khavarmianeh, "", true, 2_900_000, null, BankMovement.Kind.Transfer)
+        checkMove(khavar, "بانک خاورمیانه\nخرید با کارت 1234\n-8,900,000\n0**/********5\nمانده **********\n03/16\n11:38", Bank.Khavarmianeh, "", false, 8_900_000, null, BankMovement.Kind.Purchase)
+    }
+
     @Test
     fun persianDigitsReadTheSame() {
         assertEquals(

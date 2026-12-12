@@ -33,6 +33,7 @@ import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.StopAds
 import com.essage.core.intelligence.withoutSpamLists
 import com.essage.core.intelligence.ThreadSummary
 import com.essage.core.otp.OtpDetector
@@ -324,6 +325,18 @@ class ConversationViewModel(
         .distinctUntilChanged()
         .catch { e ->
             Log.w(TAG, "Spam check failed", e)
+            emit(null)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The ad whose sender can be told to stop, for "Stop these ads"; null when there is none (see [StopAds]). */
+    val stoppableAd: StateFlow<Message?> = combine(messages, _header) { list, header ->
+        list?.let { stoppableAd(it, header) }
+    }
+        .distinctUntilChanged()
+        .catch { e ->
+            Log.w(TAG, "Could not look for an ad to stop", e)
             emit(null)
         }
         .flowOn(Dispatchers.Default)
@@ -941,6 +954,20 @@ class ConversationViewModel(
         }
     }
 
+    /** Texts [ad]'s line the "stop" it asks for, from the SIM the ad came to. */
+    fun stopAds(ad: Message) {
+        viewModelScope.launch {
+            try {
+                val sim = ad.subscriptionId.takeIf { sub -> telephony.sims.active().any { it.subscriptionId == sub } } ?: subscriptionId.value
+                telephony.sender.send(ad.address, StopAds.REPLY, sim)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Could not ask to stop the ads", e)
+                _error.value = sendError(e)
+            }
+        }
+    }
+
     /** Failed messages being re-sent right now (by key), so a second tap doesn't send them twice. */
     private val retrying = HashSet<String>()
 
@@ -1165,6 +1192,25 @@ class ConversationViewModel(
                 timestampMillis = latest?.dateMillis ?: 0L,
             )
         }
+
+        /**
+         * The newest of the latest few incoming texts (of [messages], oldest first) whose sender can
+         * be told to stop. Null in a group, for a saved contact, and once the user has answered it.
+         */
+        fun stoppableAd(messages: List<Message>, header: ConversationHeader): Message? {
+            if (header.isGroup || header.recipients.any { it.displayName != null }) return null
+            val rules = Intelligence.engine.categorizer.withoutSpamLists()
+            for (m in messages.asReversed().take(STOP_LOOKBACK)) {
+                if (m.direction == Direction.Incoming) {
+                    if (!m.isMms && StopAds.canReply(m.address, m.body, rules)) return m
+                } else if (StopAds.isReply(m.body) && m.status != MessageStatus.Failed) {
+                    return null
+                }
+            }
+            return null
+        }
+
+        private const val STOP_LOOKBACK = 20
 
         /** Oldest-first messages as the summarizer reads them; media-only messages are skipped. */
         fun summaryInputs(messages: List<Message>): List<MessageInput> = messages

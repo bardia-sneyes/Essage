@@ -7,6 +7,7 @@ import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
 import com.essage.core.intelligence.SenderHistory
 import com.essage.core.intelligence.SpamFilter
+import com.essage.core.intelligence.StopAds
 import com.essage.core.otp.OtpMatch
 import com.essage.app.util.Addresses
 import com.essage.core.telephony.Conversation
@@ -250,7 +251,8 @@ object InboxClassifier {
             .take(RECENT)
             .map { it.body }
             .toList(),
-        hasOutgoing = newestFirst.any { it.direction != Direction.Incoming },
+        // "11" only tells an advertiser to stop (as the repository counts it).
+        hasOutgoing = newestFirst.any { it.direction != Direction.Incoming && (it.isMms || !StopAds.isReply(it.body)) },
     )
 
     /**

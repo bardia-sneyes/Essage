@@ -51,6 +51,44 @@ class RuleCategorizerTest {
         assertEquals(MessageCategory.Otp, categorizer.categorize(otp).category)
     }
 
+    private fun category(body: String, sender: String) = categorizer.categorize(MessageInput(body, sender)).category
+
+    @Test
+    fun persianPhishingIsSpam() {
+        val mobile = "+989121230001"
+        val bulk = "+98300012345"
+        for (text in listOf(
+            "بسته پستی شما در گمرک مانده است. برای آزادسازی، هزینه را پرداخت کنید: bit.ly/nmv1",
+            "به دلیل آدرس ناقص، مرسوله شما برگشت خورد. برای اصلاح وارد شوید: post-nemoone.top/a",
+            "مشتری گرامی، کارت شما در آستانه مسدودی است. برای فعال‌سازی وارد شوید: bit.ly/nmv2",
+            "کد ملی شما مشمول دریافت بسته حمایتی شده است. ثبت‌نام: b2n.ir/nmv3",
+            "ورود مشکوک به حساب شما ثبت شد. بازیابی رمز: hesab-nemoone.site/x",
+        )) assertEquals(text, MessageCategory.Spam, category(text, mobile))
+        // A court notice with a link is always fake, whatever the link looks like and whoever sends it.
+        for (sender in listOf(mobile, bulk, "ADLIRAN")) {
+            assertEquals(sender, MessageCategory.Spam, category("ابلاغیه قضایی شما صادر شد. مشاهده: https://nemoone.ir/a", sender))
+            assertEquals(sender, MessageCategory.Spam, category("شکایت علیه شما ثبت شد: adliran.ir.nemoone.com/s", sender))
+            assertEquals(sender, MessageCategory.Spam, category("شکایت علیه شما ثبت شد: https://adliran.ir@nemoone.com/s", sender))
+        }
+    }
+
+    @Test
+    fun noticesThatLookLikePhishingStay() {
+        for ((text, sender) in listOf(
+            "ابلاغیه جدیدی برای شما در سامانه ثنا ثبت شد. برای دیدن آن به حساب کاربری خود مراجعه کنید." to "ADLIRAN",
+            "برای ثبت نام در سامانه ثنا به adliran.ir مراجعه کنید." to "ADLIRAN",
+            "اینترنت شما به دلیل پایان اشتراک قطع می شود. تمدید: https://nemoone.ir/r" to "+98300012345",
+            "کارت شما به دلیل سه بار رمز اشتباه مسدود شده است. به شعبه مراجعه کنید." to "NEMOONEBANK",
+            "سلام، هزینه گمرک رو من پرداخت کردم" to "+989121230001",
+            "فوری این رو ببین https://nemoone.ir/v" to "+989121230001",
+        )) assertTrue(text, category(text, sender) != MessageCategory.Spam)
+    }
+
+    @Test
+    fun aMobileNumberIsNoBank() {
+        assertTrue(category("تراکنش مشکوکی در حساب شما ثبت شده. اگر شما نبودید وارد شوید.", "+989121230001") != MessageCategory.Transaction)
+    }
+
     @Test
     fun automatedSenderWithoutSignalsIsAlert() {
         val r = categorizer.categorize(MessageInput("Thank you for choosing us.", "ACME"))

@@ -1,5 +1,6 @@
 package com.essage.app.conversation
 
+import com.essage.app.inbox.InboxClassifier
 import com.essage.app.util.TimeFormat
 import com.essage.core.intelligence.AdsFilter
 import com.essage.core.intelligence.SpamFilter
@@ -64,6 +65,35 @@ class ConversationLogicTest {
         assertEquals(0, ConversationViewModel.HiddenSplit.of(list, oneToOne, on).hiddenCount)
         val contacts = on.withOptions(SpamOptions(hideEachMessage = true, checkContacts = true))
         assertEquals(2, ConversationViewModel.HiddenSplit.of(list, oneToOne, contacts).hiddenCount)
+    }
+
+    @Test
+    fun findsTheAdWhoseSenderCanBeToldToStop() {
+        val line = "+98300012345"
+        val bulk = oneToOne.copy(addresses = listOf(line), recipients = listOf(Recipient(line, null, null)))
+        fun text(direction: Direction, body: String, date: Long) = message(direction, body, date).copy(address = line)
+        val ad = text(Direction.Incoming, "حراج پاییزه فروشگاه نمونه تا ۵۰٪ تخفیف لغو11", 1)
+        val later = text(Direction.Incoming, "ساعت کار فروشگاه نمونه تغییر کرد", 2)
+        fun found(header: ConversationHeader, vararg messages: Message) = ConversationViewModel.stoppableAd(messages.toList(), header)?.id
+
+        assertEquals(1L, found(bulk, ad, later))
+        assertEquals("the newest ad", 3L, found(bulk, ad, later, ad.copy(id = 3)))
+        assertEquals("no ad", null, found(bulk, later))
+        assertEquals("a contact", null, found(bulk.copy(recipients = listOf(Recipient(line, "نمونه", null))), ad))
+        assertEquals("a group", null, found(bulk.copy(addresses = listOf(line, "+98300012346")), ad))
+
+        val stop = text(Direction.Outgoing, "11", 3)
+        assertEquals("already asked", null, found(bulk, ad, later, stop))
+        assertEquals("that text failed", 1L, found(bulk, ad, later, stop.copy(status = MessageStatus.Failed)))
+        assertEquals("the ads went on", 4L, found(bulk, ad, stop, ad.copy(id = 4)))
+    }
+
+    @Test
+    fun askingAnAdvertiserToStopIsNotWritingToIt() {
+        fun wrote(body: String) = InboxClassifier.sampleOf(listOf(message(Direction.Outgoing, body))).hasOutgoing
+        assertEquals(false, wrote("11"))
+        assertEquals(false, wrote("۱۱"))
+        assertEquals(true, wrote("11 لطفا"))
     }
 
     @Test

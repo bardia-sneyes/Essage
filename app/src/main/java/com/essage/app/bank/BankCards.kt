@@ -138,5 +138,8 @@ private inline fun <reified T : BankText> BankLinks.Dated<BankText>.of(): BankLi
     (value as? T)?.let { BankLinks.Dated(it, atMillis, messageId, address) }
 
 /** Two accounts at one bank are told apart by their last digits. */
-private fun BankFace.numbered(context: Context, account: String): BankFace =
-    copy(name = context.getString(R.string.bank_account_ending, name, MoneyText.digits(context, account.filter(Char::isDigit).takeLast(4))))
+private fun BankFace.numbered(context: Context, account: String): BankFace {
+    // Some banks (Blu) never say which account.
+    val ending = account.filter(Char::isDigit).takeLast(4).ifEmpty { return this }
+    return copy(name = context.getString(R.string.bank_account_ending, name, MoneyText.digits(context, ending)))
+}

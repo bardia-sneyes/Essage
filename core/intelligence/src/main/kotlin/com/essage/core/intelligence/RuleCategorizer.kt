@@ -10,7 +10,8 @@ import com.essage.core.otp.OtpDetector
  * 2. A saved contact is [MessageCategory.Personal].
  * 3. A link plus scam bait (prize, urgency, "verify your account", parcel-fee, judicial notice…),
  *    weighted up for shortened/odd/look-alike links and links from unknown phone numbers, is
- *    [MessageCategory.Spam].
+ *    [MessageCategory.Spam]. So is a court notice with any link but the judiciary's own: real
+ *    ones never carry a link.
  * 4. Otherwise each machine category sums the weights of its matched signals; the best one wins
  *    over [MessageCategory.Personal] when strong enough. Automated senders (short codes,
  *    alphanumeric ids) that match nothing become [MessageCategory.Alert].
@@ -65,6 +66,12 @@ class RuleCategorizer(
         if (ExtractionType.DateTime in types) boost(MessageCategory.Alert, 0.2f, "alert:date")
         // Imperative marketing beats past-tense money words ("10% cashback on purchases").
         if (PROMO_STRONG.containsMatchIn(t)) boost(MessageCategory.Promotion, 0.5f, "promotion:strong")
+
+        // "A suspicious payment on your account", from somebody's mobile: no bank and no courier writes from one.
+        if (input.spamRules && kind == SenderKind.Phone && PHISHING.any { it.containsMatchIn(t) }) {
+            scores.getValue(MessageCategory.Transaction).score = 0f
+            scores.getValue(MessageCategory.Delivery).score = 0f
+        }
 
         val factor = when (kind) {
             SenderKind.Phone -> 0.8f // people text from phones; services usually do not
@@ -140,8 +147,11 @@ class RuleCategorizer(
                 if (sig.name == "prize" || sig.name == "fa-prize") prize = true
             }
         }
-        if (bait == 0f) return null
         val urls = ex.filter { it.type == ExtractionType.Url }
+        if (COURT.containsMatchIn(t) && urls.any { !isOfficial(it.value) }) {
+            return CategoryResult(MessageCategory.Spam, 0.9f, listOf("spam:court-link") + reasons)
+        }
+        if (bait == 0f) return null
         var link = 0f
         for (u in urls) {
             val (w, why) = linkSuspicion(u.value)
@@ -151,7 +161,9 @@ class RuleCategorizer(
         if (urls.isNotEmpty() && kind == SenderKind.Phone) { link += 0.5f; reasons.add("spam-link:phone-sender") }
         if (kind.isAutomated && OPT_OUT.containsMatchIn(t)) { bait -= 0.8f; reasons.add("spam:has-opt-out") }
         val isSpam = if (urls.isNotEmpty()) {
-            bait >= 1.0f && (link >= 0.5f || bait >= 1.7f)
+            (bait >= 1.0f && (link >= 0.5f || bait >= 1.7f)) ||
+                // A stranger's mobile number, a link that hides where it goes, and something to fear or to gain.
+                (kind == SenderKind.Phone && bait >= 0.7f && link >= 1.0f)
         } else {
             prize && bait >= 1.8f
         }
@@ -160,9 +172,13 @@ class RuleCategorizer(
         return CategoryResult(MessageCategory.Spam, conf, reasons)
     }
 
+    private fun host(url: String): String = TextNormalizer.normalize(url).substringAfter("://")
+        .substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@').substringBefore(':').trimEnd('.')
+
+    private fun isOfficial(url: String): Boolean = host(url).let { h -> OFFICIAL.any { h == it || h.endsWith(".$it") } }
+
     private fun linkSuspicion(url: String): Pair<Float, String?> {
-        val host = TextNormalizer.normalize(url).substringAfter("://").substringBefore('/').substringBefore('?')
-            .substringBefore('#').substringBefore(':')
+        val host = host(url)
         if (IP_HOST.matches(host)) return 1.2f to "ip-host"
         if (host.startsWith("xn--") || host.contains(".xn--")) return 1.0f to "punycode"
         if (host.contains('-') && LOOKALIKE.containsMatchIn(host)) return 1.0f to "look-alike"
@@ -180,6 +196,9 @@ class RuleCategorizer(
         private fun fa(name: String, weight: Float, vararg f: String) =
             Signal(name, TextNormalizer.keywords(*f, suffixes = true), weight)
 
+        /** Both [a] and [b] somewhere in the text, in any order. For normalised text, so "ا" for "آ". */
+        private fun both(a: String, b: String) = Regex("(?=[\\s\\S]*(?:$a))(?=[\\s\\S]*(?:$b))^[\\s\\S]")
+
         private val SHORTENERS = setOf(
             "bit.ly", "bitly.com", "tinyurl.com", "goo.gl", "cutt.ly", "rb.gy", "is.gd", "ow.ly", "shorturl.at",
             "tiny.cc", "s.id", "rebrand.ly", "t.ly", "v.gd", "qr.ae", "b2n.ir", "yun.ir", "l1nk.dev", "shrtco.de",
@@ -194,6 +213,14 @@ class RuleCategorizer(
                 "pay|toll|wallet|claim|prize|gift|reward|usps|fedex|dhl|apple|paypal|amazon|netflix|irs|post|" +
                 "shaparak|adliran|sana|edalat|yaraneh|sahamedalat|mellat|melli|saman",
         )
+        /** Where a text about a court case may send people. */
+        private val OFFICIAL = listOf("gov.ir", "adliran.ir", "eadl.ir")
+
+        private val COURT = TextNormalizer.keywords(
+            "ابلاغیه قضایی", "ابلاغیه الکترونیک", "ابلاغیه جدید", "ابلاغیه شما", "ابلاغیه ای", "احضاریه", "سامانه ثنا", "پرونده قضایی", "شکواییه", "شکایتی علیه شما", "شکایت علیه شما",
+            "علیه شما شکایت", suffixes = true,
+        )
+
         private val IP_HOST = Regex("\\d{1,3}(\\.\\d{1,3}){3}")
 
         private val OPT_OUT = TextNormalizer.keywords(
@@ -285,8 +312,9 @@ class RuleCategorizer(
                 "will be suspended", "has been suspended", "is suspended", "will be locked", "has been locked",
                 "has been blocked", "will be blocked", "will be disabled", "has been disabled",
                 "will be deactivated", "has been deactivated", "will be closed", "will be terminated", "expires today"),
-            fa("fa-urgency", 0.7f, "فوری", "مسدود خواهد شد", "مسدود می شود", "قطع خواهد شد", "تا 24 ساعت", "اخطار",
-                "آخرین فرصت"),
+            fa("fa-urgency", 0.7f, "فوری", "مسدود خواهد", "مسدود می شود", "مسدود می گردد", "مسدود شده", "مسدودی",
+                "قطع خواهد", "قطع می شود", "قطع می گردد", "غیر فعال شده", "غیر فعال خواهد", "غیر فعال می شود",
+                "تا 24 ساعت", "اخطار", "آخرین فرصت"),
             en("credentials", 1.0f, "verify your account", "verify your identity", "verify your details",
                 "verify your information", "verify your card", "confirm your account", "confirm your identity",
                 "confirm your details", "confirm your information", "confirm your payment", "confirm your card",
@@ -295,11 +323,16 @@ class RuleCategorizer(
                 "suspicious activity", "suspicious login", "reactivate", "restore access", "restore your access",
                 "re-enter"),
             fa("fa-credentials", 1.0f, "تایید هویت", "به روز رسانی اطلاعات", "بروزرسانی اطلاعات", "اطلاعات کارت",
-                "تحدیث بیانات"),
+                "تحدیث بیانات", "ورود مشکوک", "تراکنش مشکوک", "برداشت مشکوک", "فعالیت مشکوک"),
+            // Real services send these too: they only count beside something else.
+            fa("fa-recover", 0.4f, "رفع مسدودی", "بازیابی رمز", "فعال سازی مجدد"),
             en("parcel-fee", 1.0f, "on hold", "could not be delivered", "undeliverable", "unpaid customs",
                 "customs fee", "unpaid fee", "shipping fee", "redelivery", "redeliver", "incomplete address",
                 "invalid address", "wrong address", "update your address", "update address", "unpaid toll",
                 "toll balance", "toll violation", "tax refund", "stimulus"),
+            Signal("fa-parcel-fee", both("گمرک|ترخیص|(?:ادرس|نشانی)\\s*(?:شما\\s*)?(?:ناقص|نامعتبر|اشتباه)", "هزینه|پرداخت|عوارض|تکمیل|اصلاح"), 1.0f),
+            fa("fa-aid", 0.9f, "بسته حمایتی", "بسته معیشتی", "کمک معیشتی", "کمک هزینه معیشتی", "مشمول دریافت",
+                "یارانه معیشتی", "یارانه جدید"),
             fa("fa-gov", 1.2f, "ابلاغیه", "سامانه ثنا", "سهام عدالت"),
             fa("fa-gov-soft", 0.6f, "شکایت", "یارانه", "پرونده قضایی", "احضاریه"),
             en("money-scam", 0.8f, "work from home", "investment opportunity", "guaranteed return", "guaranteed profit",
@@ -309,6 +342,9 @@ class RuleCategorizer(
                 "visit the link", "follow the link", "open the link"),
             fa("fa-click", 0.5f, "کلیک کنید", "روی لینک", "وارد لینک", "لینک زیر", "اضغط", "انقر"),
         )
+
+        /** Bait that only makes sense from a bank or a courier. */
+        private val PHISHING = SPAM_BAIT.filter { it.name == "fa-credentials" || it.name == "fa-parcel-fee" }.map { it.regex }
 
         private val PERSONAL = listOf(
             en("greeting", 0.5f, "hi", "hey", "hello", "yo", "salam"),

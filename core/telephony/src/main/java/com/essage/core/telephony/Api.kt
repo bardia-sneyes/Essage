@@ -148,7 +148,7 @@ data class SearchHit(
 data class ThreadSample(
     /** Bodies of the latest incoming messages, newest first. */
     val incoming: List<String> = emptyList(),
-    /** True when the user has sent at least one message here. */
+    /** True when the user has written here: sent a message that is more than "11", the reply that stops ads. */
     val hasOutgoing: Boolean = false,
 ) {
     companion object {
@@ -259,7 +259,7 @@ interface MessagesRepository {
     ): Map<Long, ThreadSample> = threadSamples(threadIds, limit)
 
     /**
-     * Ids of every thread in which the user sent an SMS or MMS (so [ThreadSample.hasOutgoing] is
+     * Ids of every thread in which the user wrote an SMS or MMS (so [ThreadSample.hasOutgoing] is
      * true), in one pass. Null means the repository can't tell cheaply; pass it on to [threadSamples].
      */
     suspend fun sentThreadIds(): Set<Long>? = null

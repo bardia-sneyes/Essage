@@ -13,4 +13,12 @@
     <string name="set_ads_forget">فراموش کن</string>
     <string name="set_ads_forgot">فیلتر تبلیغ‌ها آنچه یادش داده بودید را فراموش کرد</string>
     <string name="set_ads_couldnt_forget">فراموش کردن آموخته‌های فیلتر تبلیغ‌ها ممکن نشد</string>
+    <string name="set_ads_operator">قطع تبلیغ‌ها از سمت اپراتور</string>
+    <string name="set_ads_operator_detail">\u2068%1$s\u2069 را شماره‌گیری کنید و مراحل را دنبال کنید. پیامک‌های تبلیغاتی انبوه این سیم‌کارت پیش از رسیدن به گوشی قطع می‌شوند</string>
+
+    <string name="stop_ads">قطع این تبلیغ‌ها</string>
+    <string name="stop_ads_title">این تبلیغ‌ها قطع شوند؟</string>
+    <string name="stop_ads_message">\u200FEssage همان‌طور که در تبلیغ آمده، عدد %1$s را به \u2068%2$s\u2069 پیامک می‌کند. این یک پیامک معمولی از سیم‌کارت شماست و ممکن است هزینه داشته باشد. برای قطع تبلیغ همهٔ فرستنده‌ها، \u2068%3$s\u2069 را شماره‌گیری کنید.</string>
+    <string name="stop_ads_send">ارسال %1$s</string>
+    <string name="stop_ads_operator">شماره‌گیری \u2068%1$s\u2069</string>
 </resources>

@@ -241,6 +241,8 @@ internal fun ConversationMenu(
     /** True when the thread is spam now ("Not spam"), false otherwise ("Report spam"). */
     isSpam: Boolean = false,
     onSpam: () -> Unit = {},
+    /** Asks the sender to stop its ads; null when this thread has no ad that can be answered. */
+    onStopAds: (() -> Unit)? = null,
     /** Opens the system's sound, vibration and priority page for this conversation. */
     onNotifications: (() -> Unit)? = null,
     /** Opens the system's bubble setting for this conversation; null hides it (e.g. inside a bubble). */
@@ -255,6 +257,9 @@ internal fun ConversationMenu(
         if (canBlock) {
             EssageButton(text = stringResource(if (blocked) R.string.conv_unblock else R.string.conv_block), style = EssageButtonStyle.Outline, onClick = onBlock)
             EssageButton(text = stringResource(if (isSpam) R.string.conv_not_spam else R.string.conv_report_spam), style = EssageButtonStyle.Outline, onClick = onSpam)
+        }
+        if (onStopAds != null) {
+            EssageButton(text = stringResource(R.string.stop_ads), style = EssageButtonStyle.Outline, onClick = onStopAds)
         }
         EssageButton(text = stringResource(if (muted) R.string.conv_unmute else R.string.conv_mute), style = EssageButtonStyle.Outline, onClick = onMute)
         if (onNotifications != null) {

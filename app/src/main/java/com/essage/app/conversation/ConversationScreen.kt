@@ -261,6 +261,7 @@ fun ConversationScreen(
     val mutedUntil by viewModel.mutedUntil.collectAsStateWithLifecycle()
     val blocked by viewModel.blocked.collectAsStateWithLifecycle()
     val isSpam by viewModel.isSpam.collectAsStateWithLifecycle()
+    val stoppableAd by viewModel.stoppableAd.collectAsStateWithLifecycle()
     val scheduled by viewModel.scheduled.collectAsStateWithLifecycle()
     val replies by viewModel.replies.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
@@ -273,6 +274,7 @@ fun ConversationScreen(
     var showMenu by rememberSaveable { mutableStateOf(false) }
     var showMute by rememberSaveable { mutableStateOf(false) }
     var showBlock by rememberSaveable { mutableStateOf(false) }
+    var showStopAds by rememberSaveable { mutableStateOf(false) }
     // Schedule the draft (id null) or move an already scheduled message.
     // Saved with the picker's own state, so a rotation can't leave a stale chosen day behind.
     var scheduling by rememberSaveable(stateSaver = ScheduleTargetSaver) { mutableStateOf<ScheduleTarget?>(null) }
@@ -703,6 +705,14 @@ fun ConversationScreen(
                 showMenu = false
                 viewModel.toggleSpam()
             },
+            onStopAds = if (stoppableAd == null) {
+                null
+            } else {
+                {
+                    showMenu = false
+                    showStopAds = true
+                }
+            },
             onNotifications = {
                 showMenu = false
                 openSystemSettings(context) {
@@ -719,6 +729,21 @@ fun ConversationScreen(
                     }
                 }
             },
+        )
+    }
+
+    stoppableAd?.takeIf { showStopAds }?.let { ad ->
+        StopAdsDialog(
+            address = ad.address,
+            onReply = {
+                showStopAds = false
+                viewModel.stopAds(ad)
+            },
+            onOperator = {
+                showStopAds = false
+                dialOperatorAdsCode(context)
+            },
+            onDismiss = { showStopAds = false },
         )
     }
 

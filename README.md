@@ -59,8 +59,9 @@ A bank's text about your money comes up as a card too, with the amount in short:
 - **Quiet at night.** Deposits that arrive between midnight and 7:00 on a locked phone make no sound.
   They wait for you in one card when you unlock it.
 
-It reads **Saman, Mellat, Pasargad, Melli and Sepah**, and only from the banks' own senders, so a
-look-alike never gets a card. Everything happens on the phone, and the amounts stay off the lock screen.
+It reads **13 banks**: Saman, Mellat, Pasargad, Melli, Sepah, Saderat, Tejarat, Maskan, Refah, Blu, Resalat,
+Eghtesad Novin and Khavarmianeh (Middle East Bank). It only reads the banks' own senders, so a look-alike never
+gets a card. Everything happens on the phone, and the amounts stay off the lock screen.
 Turn it off, or set the smallest withdrawal that pops up, in **Settings → One-time codes → Bank texts**.
 
 ## An ad filter that reads Persian
@@ -74,11 +75,13 @@ Turn it off, or set the smallest withdrawal that pops up, in **Settings → One-
 
 Iranian phones get bulk ads from numbers that keep changing, so blocking senders hardly helps.
 Essage reads what each text is *for* instead: a code, a payment, a bill, a parcel, a notice, a friend, or
-an ad. The model was trained on about **6,300 Persian texts**: some 900 real message templates labelled by
-hand, and 5,400 more written for training around the hard cases, such as a bill with a promotion
-attached, or a bank ad next to a bank alert.
+an ad. The model was trained on about **15,000 Persian texts**: some 900 real message templates labelled by
+hand, 8,700 from [MahdiyarGHD](https://github.com/MahdiyarGHD)'s open
+[Persian SMS spam dataset](https://github.com/MahdiyarGHD/sms-spam-dataset), and 5,400 more written for
+training around the hard cases, such as a bill with a promotion attached, or a bank ad next to a bank
+alert.
 
-- **It runs on the phone.** A 1.3 MB model reads a text in well under a millisecond. Nothing is uploaded.
+- **It runs on the phone.** A 1.8 MB model reads a text in well under a millisecond. Nothing is uploaded.
 - **What you need is never hidden:** codes, your own bills and balances, saved contacts, and any
   conversation you've written in are protected by rules the model can't override.
 - **If unsure, it keeps the text.** A text in a style it hasn't seen is left alone.
@@ -140,7 +143,7 @@ three ideas:
   for **withdrawals, deposits and moves between your own accounts**.
 - **Short amounts in Tomans**, such as 1.24M, and the exact one with a tap.
 - **Night deposits** kept silent and shown together at the first unlock.
-- Works with Saman, Mellat, Pasargad, Melli and Sepah. **One switch** turns it all off, and you choose the
+- Works with [13 banks](#bank-texts-you-can-read-at-a-glance). **One switch** turns it all off, and you choose the
   smallest withdrawal that pops up.
 
 ### An inbox that sorts itself
@@ -155,6 +158,9 @@ three ideas:
   list. Persian and Arabic letter forms and any spacing match the same word.
 - **Hide ads** with an on-device text classifier, at two levels: **From strangers** or **All ads**.
   See [How the ad filter works](#how-the-ad-filter-works).
+- **Stop these ads** replies 11 to a bulk sender whose ad ends in "لغو11". Essage always asks first.
+- **Persian scams are spam:** fake court notices, share payouts and parcel fees, by what the text says
+  and where its link goes.
 - **It learns from you.** "Spam" and "Not spam" train a small personal layer on your phone.
 - **Nothing is deleted.** Hidden texts wait one tap away, and spam goes quietly to its own tab.
 
@@ -309,7 +315,7 @@ Hiding ads without ever hiding a text you need is the hard part, so the filter i
    national ID number is ever hidden by the model.
 2. **A purpose model** reads what a text is for: personal, code, transaction, account, delivery,
    notice or marketing. It is a linear classifier over hashed letter patterns, words, word pairs and
-   facts about the text (an amount, a link, a percentage), never their values. It is about 1.3 MB,
+   facts about the text (an amount, a link, a percentage), never their values. It is about 1.8 MB,
    loads in tens of milliseconds and reads a text in well under a millisecond.
 3. **If unsure, keep it.** A text the model mostly hasn't seen before, such as another language,
    is never hidden.
@@ -319,11 +325,22 @@ The model stores feature hashes, not text. Real training texts only count where 
 different senders used a feature, digits are collapsed and the trainer refuses to ship a model that
 knows any listed name or number. On the developer's own labelled messages, judged by senders the model
 had not seen, "All ads" hid none of the texts that were needed and caught about nine ads in ten. That
-set is small and the thresholds were tuned on it, so expect less on your phone. "Not spam" fixes a miss
-and teaches the filter.
+set is small and the thresholds were tuned on it, so expect less on your phone. On 8,500 texts of the
+public set it had not seen, with rougher labels, it hid 2.8% of the needed ones and caught 91% of the ads.
+"Not spam" fixes a miss and teaches the filter.
 
 Training data, the trainer and the full details are in
 [`core/intelligence/training`](core/intelligence/training/README.md).
+
+## Thanks
+
+- [MahdiyarGHD](https://github.com/MahdiyarGHD), for letting Essage train on the
+  [Persian SMS spam dataset](https://github.com/MahdiyarGHD/sms-spam-dataset), and for
+  [Gheychi](https://github.com/MahdiyarGHD/GheychiApp), whose release check for its own model inspired
+  ours.
+- [bank-sms-ir](https://github.com/Abolfazlrwm/bank-sms-ir) and
+  [Zheton](https://github.com/PouyaRN/Zheton), whose open examples showed how more banks write their
+  texts.
 
 ## Support Essage
 

@@ -43,7 +43,7 @@ class SpamFiltersScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             hideEachMessage = true,
             snackbar = remember { EssageSnackbarHostState() },
             onBack = {},
-            actions = SpamFilterActions(),
+            actions = SpamFilterActions(onOperatorAds = {}),
         )
     }
 

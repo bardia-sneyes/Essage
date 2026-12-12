@@ -426,13 +426,13 @@ internal class ProviderMessagesRepository(
         ThreadSample(incoming, hasOutgoing(threadId))
     }
 
-    /** True when the user sent an SMS or MMS in the thread (anything that is neither received nor a draft). */
+    /** True when the user wrote an SMS or MMS in the thread (see [WRITTEN_SMS]). */
     private fun hasOutgoing(threadId: Long): Boolean {
         val args = arrayOf(threadId.toString())
         val sms = resolver.queryList(
             uri = Sms.CONTENT_URI,
             projection = arrayOf(SmsColumns.ID),
-            selection = "${SmsColumns.THREAD_ID} = ? AND ${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT})",
+            selection = "${SmsColumns.THREAD_ID} = ? AND $WRITTEN_SMS",
             selectionArgs = args,
             limit = 1,
         ) { c -> c.long(SmsColumns.ID) }
@@ -473,13 +473,13 @@ internal class ProviderMessagesRepository(
     override suspend fun sentThreadIds(): Set<Long> = withContext(Dispatchers.IO) { findSentThreads(null) }
 
     /**
-     * Threads with at least one SMS or MMS that is neither received nor a draft; only among [only]
+     * Threads with at least one SMS ([WRITTEN_SMS]) or MMS the user wrote; only among [only]
      * when given and small enough to list in the query.
      */
     private fun findSentThreads(only: Collection<Long>?): Set<Long> {
         val found = HashSet<Long>()
         val restrict = only != null && only.size <= MAX_SQL_ARGS
-        val smsBase = "${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT})"
+        val smsBase = WRITTEN_SMS
         val mmsBase = "${MmsColumns.MESSAGE_BOX} NOT IN (${MmsBox.INBOX}, ${MmsBox.DRAFTS})"
         val args = if (restrict) only!!.map { it.toString() }.toTypedArray() else null
         val inList = { column: String -> if (restrict) " AND $column IN (${sqlPlaceholders(only!!.size)})" else "" }
@@ -780,6 +780,14 @@ internal class ProviderMessagesRepository(
     }
 
     private companion object {
+        /**
+         * Picks the texts the user wrote: neither received nor a draft, and not only "11", which tells
+         * an advertiser's line to stop. That reply mustn't make the thread a conversation, or the ad
+         * filter would stop hiding what the line still sends.
+         */
+        const val WRITTEN_SMS = "${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT}) AND " +
+            "(${SmsColumns.BODY} IS NULL OR TRIM(${SmsColumns.BODY}) NOT IN ('11', '۱۱', '١١'))"
+
         /** Stays well below SQLite's bound-parameter limit. */
         const val MAX_SQL_ARGS = 500
 

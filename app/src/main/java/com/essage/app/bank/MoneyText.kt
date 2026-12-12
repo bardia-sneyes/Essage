@@ -98,5 +98,13 @@ internal object MoneyText {
         Bank.Pasargad -> R.string.bank_name_pasargad
         Bank.Melli -> R.string.bank_name_melli
         Bank.Sepah -> R.string.bank_name_sepah
+        Bank.Saderat -> R.string.bank_name_saderat
+        Bank.Tejarat -> R.string.bank_name_tejarat
+        Bank.Maskan -> R.string.bank_name_maskan
+        Bank.Refah -> R.string.bank_name_refah
+        Bank.Blu -> R.string.bank_name_blu
+        Bank.Resalat -> R.string.bank_name_resalat
+        Bank.EghtesadNovin -> R.string.bank_name_eghtesad_novin
+        Bank.Khavarmianeh -> R.string.bank_name_khavarmianeh
     }
 }
