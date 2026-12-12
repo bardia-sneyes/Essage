@@ -3,7 +3,7 @@
 # Essage
 
 **Quiet, fast, black-and-white messaging for Android.**<br>
-SMS and MMS with a one-time-code popup, an inbox that sorts itself, and an ad filter that reads Persian,
+SMS and MMS with a one-time-code popup, cards for bank texts, an inbox that sorts itself, and an ad filter that reads Persian,
 all on your phone.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-black.svg)](LICENSE)
@@ -37,6 +37,31 @@ six digits while the timer runs.
 - **Few false alarms:** call-center numbers, ringtone short codes and "no code needed" offers don't
   set it off. When a text holds more than one number, you pick the code once and Essage remembers it
   for that sender.
+
+## Bank texts you can read at a glance
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bank-cards-animated-dark.webp">
+  <img src="docs/images/bank-cards-animated-light.webp" width="560" alt="A payment code from a made-up bank, with the shop and the amount, turns into its receipt: 1.24M Tomans paid to Barg Bookstore, balance from 18.6M to 17.3M">
+</picture>
+</div>
+
+A bank's text about your money comes up as a card too, with the amount in short: **20M Tomans**, not
+200,000,000 rials.
+
+- **A payment's code says what it pays for:** the shop and the amount, next to the code. When the bank
+  says how long the code lasts, the card counts down to it.
+- **Then it becomes the receipt.** When the withdrawal text arrives, the same card shows what was paid and
+  your balance before and after.
+- **Every withdrawal and deposit** gets a card for a few seconds. Tap it for the exact amount.
+- **Moving money between your own accounts** is one card, not two texts from two banks.
+- **Quiet at night.** Deposits that arrive between midnight and 7:00 on a locked phone make no sound.
+  They wait for you in one card when you unlock it.
+
+It reads **Saman, Mellat, Pasargad, Melli and Sepah**, and only from the banks' own senders, so a
+look-alike never gets a card. Everything happens on the phone, and the amounts stay off the lock screen.
+Turn it off, or set the smallest withdrawal that pops up, in **Settings → One-time codes → Bank texts**.
 
 ## An ad filter that reads Persian
 
@@ -110,6 +135,14 @@ three ideas:
 - A detector tuned against real-world false positives, such as call-center numbers, ringtone
   short codes and "no code needed" offers.
 
+### Bank cards
+- **Payment codes** with the shop and the amount, **receipts** with your balance before and after, and cards
+  for **withdrawals, deposits and moves between your own accounts**.
+- **Short amounts in Tomans**, such as 1.24M, and the exact one with a tap.
+- **Night deposits** kept silent and shown together at the first unlock.
+- Works with Saman, Mellat, Pasargad, Melli and Sepah. **One switch** turns it all off, and you choose the
+  smallest withdrawal that pops up.
+
 ### An inbox that sorts itself
 - Conversations fall into **All, Codes, Transactions, Promotions and Spam**, on the phone.
 - **Key facts are lifted into chips:** links, amounts, dates, parcels. Tap a date to add it to
@@ -146,6 +179,7 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | What | Where it goes |
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
+| Bank texts | Read on the phone by fixed rules, one for each bank. Essage keeps no record of your payments or balances. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
 | Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |
 | Business names and logos | Off unless you turn it on. Downloads one list from GitHub, the same for everyone, and looks senders up on the phone, so nobody learns who texts you. Checks for a newer list about once a week. |
@@ -165,7 +199,7 @@ whichever messages app you use.
 | Contacts | To show names instead of numbers, and to never filter a saved contact. |
 | Phone state and numbers | To tell your SIMs apart on dual-SIM phones. |
 | Notifications | To tell you about new messages. |
-| Display over other apps | Only if you turn on the code popup. |
+| Display over other apps | Only for the code popup and bank cards. |
 | Microphone | Only when you record a voice note. |
 | Location | Only when you share where you are. |
 | Alarms and reminders | Only for scheduled messages, so they go out on the minute. |
@@ -247,12 +281,12 @@ graph TD
 
 | Module | What lives there |
 | --- | --- |
-| `app` | Activities, navigation, screens (inbox, conversation, search, settings, onboarding), notifications, the code popup and the widget. |
+| `app` | Activities, navigation, screens (inbox, conversation, search, settings, onboarding), notifications, the code popup, bank cards and the widget. |
 | `core:designsystem` | `EssageTheme`: color, type, motion, haptics and the shared components. |
 | `core:telephony` | SMS and MMS through the system provider, sending, SIM selection and contact lookup. |
 | `core:mms` | MMS PDU encoding and decoding. |
 | `core:otp` | One-time code detection and per-sender rules. |
-| `core:intelligence` | Categories, extraction of key facts, spam rules and the message purpose model. |
+| `core:intelligence` | Categories, extraction of key facts, bank texts, spam rules and the message purpose model. |
 | `core:data` | Essage's own SQLite storage: spam lists, learned feedback, drafts, stars, schedules, per-thread settings and backup. |
 
 ### Tests

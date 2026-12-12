@@ -216,8 +216,8 @@ internal fun SettingsRootContent(
 /** Why the codes page needs a look, shown in its row instead of the summary; null when all is well. */
 @Composable
 private fun codesWarning(settings: AppSettings, system: SettingsSystem): String? = when {
-    settings.otpOverlay && !system.canOverlay -> stringResource(R.string.set_page_codes_needs_permission)
-    settings.otpOverlay && !system.batteryUnrestricted -> stringResource(R.string.set_page_codes_battery)
+    settings.anyPopup && !system.canOverlay -> stringResource(R.string.set_page_codes_needs_permission)
+    settings.anyPopup && !system.batteryUnrestricted -> stringResource(R.string.set_page_codes_battery)
     else -> null
 }
 

@@ -51,7 +51,7 @@ object PopupLog {
     }
 
     /** With popups off there is nothing to explain. */
-    private fun enabled(app: Context): Boolean = (app as? EssageApp)?.settings?.current?.otpOverlay ?: true
+    private fun enabled(app: Context): Boolean = (app as? EssageApp)?.settings?.current?.let { it.otpOverlay || it.bankCards } ?: true
 
     private fun write(app: Context) = synchronized(this) {
         writeScheduled = false

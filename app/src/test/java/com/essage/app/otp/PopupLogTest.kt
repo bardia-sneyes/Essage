@@ -33,13 +33,13 @@ class PopupLogTest {
 
     @Test
     fun writesNothingWhilePopupsAreOff() {
-        app.settings.update { it.copy(otpOverlay = false) }
+        app.settings.update { it.copy(otpOverlay = false, bankCards = false) }
         try {
             PopupLog.add(app, "dropped-line-off")
             Thread.sleep(300)
             assertFalse(PopupLog.text(app).contains("dropped-line-off"))
         } finally {
-            app.settings.update { it.copy(otpOverlay = true) }
+            app.settings.update { it.copy(otpOverlay = true, bankCards = true) }
         }
     }
 }

@@ -9,12 +9,18 @@ import android.provider.Settings
 import android.util.Log
 import com.essage.app.ActiveConversation
 import com.essage.app.EssageApp
+import com.essage.app.bank.MoneyCard
+import com.essage.app.bank.OvernightDeposits
 import com.essage.app.notifications.CodePrivacy
+import com.essage.app.notifications.ConversationIds
 import com.essage.app.notifications.PendingMmsDownloads
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.otp.PopupLog
 import com.essage.app.util.copySensitive
 import com.essage.core.intelligence.AdsFilter
+import com.essage.core.intelligence.BankCode
+import com.essage.core.intelligence.BankMovement
+import com.essage.core.intelligence.BankText
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageCategory
 import com.essage.core.intelligence.MessageInput
@@ -91,11 +97,14 @@ class IncomingMessageHandler(private val app: EssageApp) {
             return
         }
         val code = if (spam) null else detectCode(sms)
+        val bankText = if (spam) null else bankText(sms)
         val onScreen = ActiveConversation.isShowing(sms.threadId)
         val muted = isMuted(sms)
 
         if (code == null) {
-            if (!onScreen && !muted) app.notifier.showMessage(sms, sender, groupTitle(sms.threadId))
+            if (onScreen || muted) return
+            val movement = bankText as? BankMovement
+            if (movement == null) app.notifier.showMessage(sms, sender, groupTitle(sms.threadId)) else notifyMovement(sms, sender, movement)
             return
         }
 
@@ -113,6 +122,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
             privacy = privacy,
             realert = true,
         )
+        // Only when the bank's text and the code detector agree on the code.
+        val bankCode = (bankText as? BankCode)?.takeIf { it.code == code.code }
         val popup = withContext(Dispatchers.Main) {
             val wanted = settings.otpOverlay && Settings.canDrawOverlays(app)
             // Foreground priority for the popup's whole life: let go after its first frame, and
@@ -124,6 +135,8 @@ class IncomingMessageHandler(private val app: EssageApp) {
                     alreadyCopied = settings.otpAutoCopy,
                     address = sms.address,
                     body = sms.body,
+                    payment = bankCode?.let { app.bankCards.payment(sms, it) },
+                    bank = bankCode?.let { app.bankCards.face(it.bank, sender) },
                     // Some apps (banking, payments) hide every other app's popups, and Android
                     // shows the popup only once the user leaves them, long after the code came.
                     // Then the popup is dropped and the notification alerts instead.
@@ -153,6 +166,63 @@ class IncomingMessageHandler(private val app: EssageApp) {
             if (forPopup && !alert.compareAndSet(ALERT_PENDING, ALERT_QUIET) && !muted) realert()
             if (popup && !forPopup) PopupLog.add(app, "Screen off or locked: notification alerts")
         }
+    }
+
+    /**
+     * Money in or out, from a bank Essage can read ([com.essage.app.bank.BankCards]). Like a code it
+     * alerts once: the popup when the user can see one, with the ordinary notification waiting
+     * silently in the shade, otherwise that notification. At night on a locked phone a deposit is
+     * silent, and is shown with the others at the next unlock ([OvernightDeposits]).
+     */
+    private suspend fun notifyMovement(sms: IncomingSms, sender: Recipient, movement: BankMovement) {
+        val title = groupTitle(sms.threadId)
+        val card = try {
+            app.bankCards.card(sms, movement, sender)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not make a bank card", e)
+            null
+        }
+        // The payment went through: its code is spent.
+        card?.codeMessageId?.let { app.notifier.cancel(ConversationIds.codeTag(false), it.toInt()) }
+        val possible = card != null && Settings.canDrawOverlays(app)
+        if (!possible || !userCanSeePopup()) {
+            val night = possible && OvernightDeposits.isNight(System.currentTimeMillis())
+            val moved = card is MoneyCard.Moved
+            val keep = night && movement.incoming && !moved
+            if (keep) OvernightDeposits.add(app, sms.messageId)
+            // Both banks tell about a move between the user's own accounts: one sound is enough.
+            app.notifier.showMessage(sms, sender, title, silent = keep || (moved && !night))
+            return
+        }
+        // As for a code: whichever of the dropped popup and the quiet notification comes second alerts.
+        val alert = AtomicInteger(ALERT_PENDING)
+        fun realert() {
+            if (!ActiveConversation.isShowing(sms.threadId)) app.notifier.showMessage(sms, sender, title, realert = true)
+        }
+        val popup = withContext(Dispatchers.Main) {
+            val codeOnScreen = card.codeMessageId?.let(OtpOverlay::showsCodeOf) == true
+            if (!app.bankCards.popsUp(card, codeOnScreen)) return@withContext false
+            val boost = IncomingBoost.hold(app) { sms.address }
+            val shown = OtpOverlay.showMoney(
+                app,
+                card,
+                onUnseen = { if (alert.getAndSet(ALERT_UNSEEN) == ALERT_QUIET) realert() },
+                onGone = { IncomingBoost.release(boost) },
+            )
+            if (!shown) IncomingBoost.release(boost)
+            shown
+        }
+        app.notifier.showMessage(sms, sender, title, silent = popup)
+        if (popup && !alert.compareAndSet(ALERT_PENDING, ALERT_QUIET)) realert()
+    }
+
+    private fun bankText(sms: IncomingSms): BankText? = try {
+        app.bankCards.read(sms)
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not read a bank's text", e)
+        null
     }
 
     /**

@@ -15,9 +15,10 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
 import com.essage.app.essageApp
 import com.essage.app.otp.PopupLog
+import com.essage.core.intelligence.Bank
 
 /**
- * Runs Essage at foreground priority while a new text is handled and its code popup is up.
+ * Runs Essage at foreground priority while a new text is handled and its popup is up.
  *
  * SMS_DELIVER is a background broadcast, so its receiver runs with background CPU scheduling:
  * on phones that keep background apps on their slow cores (Samsung does), storing the text and
@@ -44,10 +45,11 @@ object IncomingBoost {
     private var service: IncomingBoostService? = null
 
     /**
-     * Never longer than this, whatever a holder forgets. A popup the user keeps (dragging, picking
-     * the code) can outlast Android's ten-second grace; then the quiet notification shows.
+     * Never longer than this, whatever a holder forgets; Android stops a short service after three
+     * minutes. A popup that stays (a payment's code until it ends, or the user dragging or picking)
+     * can outlast Android's ten-second grace; then the quiet notification shows.
      */
-    private const val MAX_HOLD_MS = 60_000L
+    private const val MAX_HOLD_MS = 150_000L
     private val giveUp = Runnable {
         holds.clear()
         finish()
@@ -65,19 +67,22 @@ object IncomingBoost {
         finish()
     }
 
-    /** A popup can show for a code text: popups are on and Essage may draw over other apps. */
-    private fun popupsPossible(context: Context): Boolean =
-        context.essageApp.settings.current.otpOverlay && Settings.canDrawOverlays(context)
+    /** A popup can come: one for codes, or for this [sender] if it is a bank, and Essage may draw over other apps. */
+    private fun popupsPossible(context: Context, sender: () -> String?): Boolean {
+        val settings = context.essageApp.settings.current
+        if (!settings.otpOverlay && !(settings.bankCards && sender()?.let(Bank::of) != null)) return false
+        return Settings.canDrawOverlays(context)
+    }
 
     /**
      * Asks for foreground priority until the returned token is released. Null (nothing to
      * release) when it is not needed or not possible: older Android, no popup, or the system
-     * refused the service.
+     * refused the service. [sender] is asked only when code popups are off: bank cards are on their own switch.
      */
     @MainThread
-    fun hold(context: Context): Token? {
+    fun hold(context: Context, sender: () -> String? = { null }): Token? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
-        if (!popupsPossible(context)) return null
+        if (!popupsPossible(context, sender)) return null
         if (!requested) {
             try {
                 context.startForegroundService(Intent(context, IncomingBoostService::class.java))

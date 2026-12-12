@@ -8,6 +8,8 @@ import android.content.Context
 import android.util.Log
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import com.essage.app.bank.BankCards
+import com.essage.app.bank.OvernightDeposits
 import com.essage.app.brands.Brands
 import com.essage.app.inbox.InboxSnapshot
 import com.essage.app.inbox.InboxSource
@@ -32,6 +34,7 @@ import com.essage.app.settings.BackupController
 import com.essage.app.settings.SettingsStore
 import com.essage.core.data.EssageData
 import com.essage.core.intelligence.AdsFilter
+import com.essage.core.intelligence.Bank
 import com.essage.core.intelligence.Intelligence
 import com.essage.core.intelligence.MessageIntelligence
 import com.essage.core.intelligence.PurposeModel
@@ -59,7 +62,9 @@ import kotlinx.coroutines.withContext
 class EssageApp : Application() {
     val telephony: Telephony by lazy { Telephony.create(this).also { it.repository.useBrands(brands::find) } }
     val settings: SettingsStore by lazy { SettingsStore(this) }
-    val notifier: Notifier by lazy { Notifier(this) { settings.current.notificationPreview } }
+    val notifier: Notifier by lazy { Notifier(this, hideOnLockScreen = { settings.current.bankCards && Bank.of(it) != null }) { settings.current.notificationPreview } }
+    /** Payments, withdrawals and deposits as popups (Settings > Codes > Bank cards). */
+    val bankCards: BankCards by lazy { BankCards(this) }
     val incomingHandler: IncomingMessageHandler by lazy { IncomingMessageHandler(this) }
 
     /** Cards under links in threads (Settings > Messages > Link previews). */
@@ -198,6 +203,8 @@ class EssageApp : Application() {
             override suspend fun onNotSent(message: SentMessage) = incomingHandler.handleNotSent(message)
             override suspend fun onSent(message: SentMessage) = incomingHandler.handleSent(message)
         }
+        // A deposit from last night may still wait for the first unlock.
+        appScope.launch(Dispatchers.IO) { OvernightDeposits.resume(this@EssageApp) }
         // Creating the data layer re-arms scheduled messages and sends anything overdue.
         appScope.launch { data }
         // Auto-delete old codes and old messages: re-arm the alarm and sweep once at start and

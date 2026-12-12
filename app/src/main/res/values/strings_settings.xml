@@ -17,9 +17,9 @@
     <string name="set_language_detail">Essage\'s own language, whatever the phone uses</string>
 
     <string name="set_section_codes">One-time codes</string>
-    <string name="set_overlay_notice">The code popup needs “Display over other apps”. Until you allow it, codes arrive as notifications.</string>
+    <string name="set_overlay_notice">Popups need “Display over other apps”. Until you allow it, codes and bank texts arrive as notifications.</string>
     <string name="set_allow_popup">Allow popup</string>
-    <string name="set_battery_notice">Codes can arrive late while Android limits Essage’s battery use. Set it to Unrestricted so the code popup shows right away.</string>
+    <string name="set_battery_notice">Codes can arrive late while Android limits Essage’s battery use. Set it to Unrestricted so popups show right away.</string>
     <string name="set_allow_battery">Allow</string>
     <string name="set_code_popup">Code popup</string>
     <string name="set_code_popup_detail">Show the code on top of any app the moment it arrives</string>
@@ -36,7 +36,7 @@
     <string name="set_test_popup">Test popup</string>
     <string name="set_test_popup_detail">Show a sample code now</string>
     <string name="set_popup_log">Copy popup log</string>
-    <string name="set_popup_log_detail">What happened to the last code popups, to paste in a bug report</string>
+    <string name="set_popup_log_detail">What happened to the last popups, to paste in a bug report</string>
     <string name="set_popup_log_copied">Popup log copied</string>
 
     <string name="set_section_messages">Messages</string>
@@ -283,8 +283,8 @@
     <string name="set_your_messages">Your messages</string>
     <string name="set_page_appearance_summary">Theme, text size, language</string>
     <string name="set_page_messages_summary">Delivery reports, MMS, link previews, SIM</string>
-    <string name="set_page_codes_summary">Popup, auto-copy, clean-up</string>
-    <string name="set_page_codes_needs_permission">The code popup needs a permission</string>
+    <string name="set_page_codes_summary">Popup, bank cards, auto-copy, clean-up</string>
+    <string name="set_page_codes_needs_permission">Popups need a permission</string>
     <string name="set_page_codes_battery">Battery limits may delay codes</string>
     <string name="set_page_spam">Spam &amp; blocking</string>
     <string name="set_page_spam_summary">Spam filters, blocked numbers, delete spam</string>

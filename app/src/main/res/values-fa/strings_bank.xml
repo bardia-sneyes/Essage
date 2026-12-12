@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bank_name_saman">بانک سامان</string>
+    <string name="bank_name_mellat">بانک ملت</string>
+    <string name="bank_name_pasargad">بانک پاسارگاد</string>
+    <string name="bank_name_melli">بانک ملی ایران</string>
+    <string name="bank_name_sepah">بانک سپه</string>
+
+    <string name="bank_account_ending">%1$s •• %2$s</string>
+
+    <string name="bank_short_one">%1$s</string>
+    <string name="bank_short_thousand">%1$s هزار</string>
+    <string name="bank_short_million">%1$s میلیون</string>
+    <string name="bank_short_billion">%1$s میلیارد</string>
+    <string name="bank_tomans">%1$s تومان</string>
+    <string name="bank_suffix_one"></string>
+    <string name="bank_suffix_thousand"></string>
+    <string name="bank_suffix_million"></string>
+    <string name="bank_suffix_billion"></string>
+    <string name="bank_unit_one">تومان</string>
+    <string name="bank_unit_thousand">هزار تومان</string>
+    <string name="bank_unit_million">میلیون تومان</string>
+    <string name="bank_unit_billion">میلیارد تومان</string>
+
+    <string name="bank_payment_code">رمز پرداخت</string>
+    <string name="bank_transfer_code">رمز انتقال</string>
+    <string name="bank_paying">پرداخت به</string>
+    <string name="bank_sending_to">انتقال به</string>
+    <string name="bank_sending">انتقال وجه</string>
+    <string name="bank_card_ending">کارت •• %1$s</string>
+
+    <string name="bank_paid_to">پرداخت به %1$s</string>
+    <string name="bank_sent_to_card">انتقال به کارت •• %1$s</string>
+    <string name="bank_purchase">خرید با کارت</string>
+    <string name="bank_transfer">انتقال وجه</string>
+    <string name="bank_transfer_in">انتقال به حساب شما</string>
+    <string name="bank_bill">پرداخت قبض</string>
+    <string name="bank_fee">کارمزد بانک</string>
+    <string name="bank_interest">سود</string>
+    <string name="bank_deposit">واریز</string>
+    <string name="bank_withdrawal">برداشت</string>
+
+    <string name="bank_balance">مانده</string>
+    <string name="bank_balance_arrow">←</string>
+    <string name="bank_balance_spoken">مانده %1$s</string>
+    <string name="bank_withdrawn_spoken">%1$s برداشت</string>
+    <string name="bank_deposited_spoken">%1$s واریز</string>
+    <string name="bank_show_exact">نمایش مبلغ دقیق</string>
+    <string name="bank_show_short">نمایش مبلغ کوتاه</string>
+
+    <string name="bank_moved">انتقال بین حساب‌های خودتان</string>
+    <string name="bank_moved_detail">مانده پس از انتقال</string>
+    <plurals name="bank_overnight_count">
+        <item quantity="one">%1$s واریز در شب گذشته</item>
+        <item quantity="other">%1$s واریز در شب گذشته</item>
+    </plurals>
+
+    <string name="set_group_bank">پیام‌های بانک</string>
+    <string name="set_bank_cards">کارت‌های بانکی</string>
+    <string name="set_bank_cards_detail">پرداخت، برداشت و واریز در کارتی کوتاه روی هر برنامه‌ای. برای سامان، ملت، پاسارگاد، ملی و سپه.</string>
+    <string name="set_bank_minimum">برداشت‌هایی که کارت دارند</string>
+    <string name="set_bank_minimum_detail">به تومان. برداشت‌های کوچک‌تر به‌صورت اعلان معمولی می‌رسند. واریزها همیشه کارت دارند.</string>
+    <string name="set_bank_minimum_every">همه</string>
+    <string name="set_bank_minimum_from">از %1$s</string>
+    <string name="set_test_bank_card">آزمایش کارت بانکی</string>
+    <string name="set_test_bank_card_detail">همین حالا یک پرداخت نمونه نشان بده</string>
+    <string name="bank_sample_shop">کتاب‌فروشی برگ</string>
+</resources>

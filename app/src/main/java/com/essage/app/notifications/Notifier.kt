@@ -33,6 +33,8 @@ import com.essage.core.telephony.Recipient
 /** Builds and posts every notification Essage shows. Safe to call from any thread. */
 class Notifier(
     private val context: Context,
+    /** Senders whose texts stay off the lock screen whatever [preview] says: a bank's amounts and balances. */
+    private val hideOnLockScreen: (address: String) -> Boolean = { false },
     /** What message notifications show of the text (Settings > Privacy). */
     private val preview: () -> NotificationPreview = { NotificationPreview.Show },
 ) {
@@ -91,8 +93,10 @@ class Notifier(
     /**
      * Adds [sms] to its thread's MessagingStyle notification, creating it if needed. [groupName]
      * is the name the user gave the conversation; it titles the notification instead of the sender.
+     * [silent] when a popup already announced it. [realert] when it was posted silently for a popup
+     * that then never showed: the same notification, with its sound after all.
      */
-    fun showMessage(sms: IncomingSms, sender: Recipient, groupName: String? = null) {
+    fun showMessage(sms: IncomingSms, sender: Recipient, groupName: String? = null, silent: Boolean = false, realert: Boolean = false) {
         val icon = ConversationAvatar.icon(context, sender.label, sender.brand)
         val person = ConversationAvatar.person(sms.address, sender.label, icon)
         val text = if (preview() == NotificationPreview.Hide) hiddenText() else previewText(sms)
@@ -102,11 +106,12 @@ class Notifier(
         // style and the later post would drop the earlier text.
         synchronized(threadLock) {
             val style = existingStyle(sms.threadId) ?: NotificationCompat.MessagingStyle(me)
-            style.addMessage(text, sms.dateMillis, person)
+            val posted = realert && style.messages.any { it.timestamp == sms.dateMillis && it.text == text }
+            if (!posted) style.addMessage(text, sms.dateMillis, person)
             if (groupName != null) style.setConversationTitle(groupName).setGroupConversation(true)
             // A new message is one of the two moments the shortcut is refreshed (rate limits).
             conversations.publish(sms.threadId, title, if (groupName != null) null else sms.address, icon = titleIcon)
-            post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, title, style, alert = true, icon = titleIcon))
+            post(TAG_THREAD, sms.threadId.toInt(), buildThread(sms.threadId, title, style, alert = !silent, icon = titleIcon, hidden = hideOnLockScreen(sms.address)))
             recentStyles[sms.threadId] = RecentStyle(style, System.currentTimeMillis())
         }
     }
@@ -136,7 +141,7 @@ class Notifier(
             style.addMessage(text, System.currentTimeMillis(), null as Person?)
             // A group's shortcut has no single person behind it.
             if (!failed) conversations.publish(threadId, label, if (style.isGroupConversation) null else address, icon = icon)
-            post(TAG_THREAD, threadId.toInt(), buildThread(threadId, label, style, alert = false, icon = icon))
+            post(TAG_THREAD, threadId.toInt(), buildThread(threadId, label, style, alert = false, icon = icon, hidden = hideOnLockScreen(address)))
             recentStyles[threadId] = RecentStyle(style, System.currentTimeMillis())
         }
     }
@@ -383,6 +388,7 @@ class Notifier(
         style: NotificationCompat.MessagingStyle,
         alert: Boolean,
         icon: IconCompat,
+        hidden: Boolean,
     ): Notification {
         val remoteInput = RemoteInput.Builder(QuickReplyReceiver.KEY_REPLY).setLabel(context.getString(R.string.inbox_notif_reply)).build()
         val reply = NotificationCompat.Action.Builder(R.drawable.ic_notification, context.getString(R.string.inbox_notif_reply), quickReply(threadId))
@@ -401,11 +407,11 @@ class Notifier(
             .setDesiredHeight(BUBBLE_HEIGHT_DP)
             .build()
         val builder = NotificationCompat.Builder(context, conversations.channelFor(threadId))
-        if (preview() != NotificationPreview.Show) {
-            // The lock screen gets neither the sender nor the text.
+        if (preview() != NotificationPreview.Show || hidden) {
+            // The lock screen gets neither the sender nor the text; for a bank only the text is held back.
             val publicVersion = NotificationCompat.Builder(context, conversations.channelFor(threadId))
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Essage")
+                .setContentTitle(if (preview() == NotificationPreview.Show) label else "Essage")
                 .setContentText(hiddenText())
                 .build()
             builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)

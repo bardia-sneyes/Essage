@@ -43,6 +43,18 @@ enum class OldMessagesAutoDelete(val millis: Long) {
     TwoYears(730 * DAY_MILLIS),
 }
 
+/** The smallest withdrawal that gets a bank card; deposits always do. */
+enum class BankMinimum(val tomans: Long) {
+    Every(0L),
+    HundredThousand(100_000L),
+    FiveHundredThousand(500_000L),
+    OneMillion(1_000_000L),
+    FiveMillion(5_000_000L),
+    ;
+
+    val rials: Long get() = tomans * 10
+}
+
 /** What a message notification shows of the text. */
 enum class NotificationPreview {
     /** Sender and text, everywhere. */
@@ -137,7 +149,13 @@ data class AppSettings(
     val autoUpdateCheck: Boolean = true,
     /** Show listed businesses by name and logo instead of their number (downloads the list from GitHub). */
     val businessNames: Boolean = false,
+    /** Show payments, withdrawals and deposits from known banks as popups over any app. */
+    val bankCards: Boolean = true,
+    val bankMinimum: BankMinimum = BankMinimum.Every,
 ) {
+    /** Something shows over other apps, so the permission for it matters. */
+    val anyPopup: Boolean get() = otpOverlay || bankCards
+
     /** How the spam lists are applied, for core:data's [com.essage.core.data.SpamLists]. */
     val spamOptions: SpamOptions get() = SpamOptions(hideEachMessage = spamHideEachMessage, checkContacts = spamCheckContacts, ads = spamAds)
 }
@@ -209,6 +227,8 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_SETUP_CARD_DISMISSED, next.setupCardDismissed)
             putBoolean(KEY_AUTO_UPDATE_CHECK, next.autoUpdateCheck)
             putBoolean(KEY_BUSINESS_NAMES, next.businessNames)
+            putBoolean(KEY_BANK_CARDS, next.bankCards)
+            putString(KEY_BANK_MINIMUM, next.bankMinimum.name)
         }
     }
 
@@ -249,8 +269,14 @@ class SettingsStore(context: Context) {
             setupCardDismissed = prefs.getBoolean(KEY_SETUP_CARD_DISMISSED, defaults.setupCardDismissed),
             autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, defaults.autoUpdateCheck),
             businessNames = prefs.getBoolean(KEY_BUSINESS_NAMES, defaults.businessNames),
+            bankCards = prefs.getBoolean(KEY_BANK_CARDS, bankCardsByDefault()),
+            bankMinimum = enumOf(KEY_BANK_MINIMUM, defaults.bankMinimum),
         )
     }
+
+    /** On, except for someone who, before bank cards came, had turned popups off or message text hidden everywhere. */
+    private fun bankCardsByDefault(): Boolean =
+        prefs.getBoolean(KEY_OVERLAY, true) && prefs.getString(KEY_NOTIFICATION_PREVIEW, null) != NotificationPreview.Hide.name
 
     private inline fun <reified E : Enum<E>> enumOf(key: String, default: E): E {
         val name = prefs.getString(key, null) ?: return default
@@ -291,5 +317,7 @@ class SettingsStore(context: Context) {
         private const val KEY_SETUP_CARD_DISMISSED = "setup_card_dismissed"
         private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
         private const val KEY_BUSINESS_NAMES = "business_names"
+        private const val KEY_BANK_CARDS = "bank_cards"
+        private const val KEY_BANK_MINIMUM = "bank_minimum"
     }
 }

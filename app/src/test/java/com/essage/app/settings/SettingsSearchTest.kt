@@ -71,6 +71,8 @@ class SettingsSearchTest {
         assertFalse("default_sim" in plain) // one SIM
         assertTrue("test_popup" in plain)
         assertFalse("test_popup" in keys(SettingsSystem(canOverlay = false)))
+        assertTrue("bank_cards" in plain && "bank_minimum" in plain && "test_bank_card" in plain)
+        assertFalse("test_bank_card" in keys(SettingsSystem(canOverlay = false)))
         assertTrue("language" in keys(SettingsSystem(language = AppLanguage.System)))
     }
 

@@ -185,6 +185,11 @@
             android:name=".notifications.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Looks whether the phone was unlocked, to show the night's deposits in one card. -->
+        <receiver
+            android:name=".bank.OvernightDepositsReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".otp.CodeCleanupReceiver"
             android:exported="false" />

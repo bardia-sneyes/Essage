@@ -83,6 +83,21 @@ fun CodeText(
     }
 }
 
+/**
+ * An amount that rolls into place the way [CodeText] does: one line, left to right in every
+ * language, without a code's gaps. Says nothing to a screen reader; give the whole amount around it.
+ */
+@Composable
+fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = EssageTheme.colors.content, delayMillis: Long = 0L) {
+    val reduced = EssageTheme.reducedMotion
+    val cellHeight: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            text.forEachIndexed { index, char -> RollingChar(char, index, style, color, cellHeight, play = !reduced, delayMillis = delayMillis) }
+        }
+    }
+}
+
 @Composable
 private fun RollingChar(
     char: Char,
@@ -133,6 +148,7 @@ private fun RollingChar(
 /** The digits a reel scrolls past, ending on [target]. Letters just slide in from below. */
 private fun reelFor(target: Char): List<Char> {
     if (!target.isDigit()) return listOf(' ', target)
-    val d = target - '0'
-    return (ROLL_STEPS downTo 0).map { step -> '0' + Math.floorMod(d - step - 3, 10) }.dropLast(1) + target
+    val zero = if (target in '۰'..'۹') '۰' else '0'
+    val d = target - zero
+    return (ROLL_STEPS downTo 0).map { step -> zero + Math.floorMod(d - step - 3, 10) }.dropLast(1) + target
 }

@@ -211,12 +211,12 @@ private fun messagesGroups(settings: AppSettings, system: SettingsSystem, action
 private fun codesGroups(settings: AppSettings, system: SettingsSystem, actions: SettingsActions): List<PageGroup> {
     val onUpdate = actions.onUpdate
     val notice: PageGroup? = when {
-        settings.otpOverlay && !system.canOverlay -> PageGroup("notice", null, card = false) {
+        settings.anyPopup && !system.canOverlay -> PageGroup("notice", null, card = false) {
             NoticeCard(text = stringResource(R.string.set_overlay_notice), glyph = GlyphType.Sparkle) {
                 EssageButton(text = stringResource(R.string.set_allow_popup), style = EssageButtonStyle.Accent, onClick = actions.onAllowOverlay)
             }
         }
-        settings.otpOverlay && !system.batteryUnrestricted -> PageGroup("notice", null, card = false) {
+        settings.anyPopup && !system.batteryUnrestricted -> PageGroup("notice", null, card = false) {
             NoticeCard(text = stringResource(R.string.set_battery_notice), glyph = GlyphType.Clock) {
                 EssageButton(text = stringResource(R.string.set_allow_battery), style = EssageButtonStyle.Accent, onClick = actions.onAllowBattery)
             }
@@ -243,6 +243,39 @@ private fun codesGroups(settings: AppSettings, system: SettingsSystem, actions: 
                     leading = { IconTile(GlyphType.Check, hue = 0.6f) },
                     trailing = { Chevron() },
                     onClick = actions.onTestPopup,
+                    divider = true,
+                )
+            }
+        },
+        PageGroup("bank", stringResource(R.string.set_group_bank), setOf("bank_cards", "bank_minimum", "test_bank_card")) {
+            SwitchCardRow(
+                key = "bank_cards",
+                title = stringResource(R.string.set_bank_cards),
+                detail = stringResource(R.string.set_bank_cards_detail),
+                glyph = GlyphType.Sparkle,
+                hue = 0.15f,
+                checked = settings.bankCards,
+                onCheckedChange = { on -> onUpdate { it.copy(bankCards = on) } },
+            )
+            ChoiceCardRow(
+                key = "bank_minimum",
+                title = stringResource(R.string.set_bank_minimum),
+                detail = stringResource(R.string.set_bank_minimum_detail),
+                glyph = GlyphType.Mute,
+                hue = 0.25f,
+                options = BankMinimum.entries.map { it to bankMinimumLabel(it) },
+                selected = settings.bankMinimum,
+                onSelect = { choice -> onUpdate { it.copy(bankMinimum = choice) } },
+                divider = true,
+            )
+            if (system.canOverlay) {
+                CardRow(
+                    title = stringResource(R.string.set_test_bank_card),
+                    subtitle = stringResource(R.string.set_test_bank_card_detail),
+                    modifier = Modifier.rowFlash("test_bank_card"),
+                    leading = { IconTile(GlyphType.Check, hue = 0.35f) },
+                    trailing = { Chevron() },
+                    onClick = actions.onTestBankCard,
                     divider = true,
                 )
             }

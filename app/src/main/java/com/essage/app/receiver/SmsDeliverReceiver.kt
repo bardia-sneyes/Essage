@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Telephony
 import android.util.Log
 import com.essage.app.essageApp
 import com.essage.app.otp.PopupLog
@@ -23,7 +24,7 @@ class SmsDeliverReceiver : BroadcastReceiver() {
         val start = SystemClock.uptimeMillis()
         PopupLog.add(app, "Text received, process ${if (start - Process.getStartUptimeMillis() < COLD_MS) "just started" else "running"}: ${PopupLog.importance()}")
         // First, while the broadcast still allows starting a foreground service.
-        val boost = IncomingBoost.hold(app)
+        val boost = IncomingBoost.hold(app) { Telephony.Sms.Intents.getMessagesFromIntent(intent)?.firstOrNull()?.originatingAddress }
         val pending = goAsync()
         app.appScope.launch(Dispatchers.IO) {
             try {

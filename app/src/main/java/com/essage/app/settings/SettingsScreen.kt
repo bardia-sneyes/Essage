@@ -46,7 +46,10 @@ import com.essage.app.lock.AppLock
 import com.essage.app.onboarding.openBatterySettings
 import com.essage.app.onboarding.openOverlaySettings
 import com.essage.app.onboarding.pendingSetupSteps
+import com.essage.app.bank.BankCards
+import com.essage.app.bank.MoneyText
 import com.essage.app.otp.OtpOverlay
+import com.essage.core.intelligence.ShortMoney
 import com.essage.app.otp.PopupLog
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
@@ -135,6 +138,11 @@ fun SettingsScreen(
             Toast.makeText(context, popupLogCopied, Toast.LENGTH_SHORT).show()
         },
         onTestPopup = { OtpOverlay.show(context, "Essage", "482913") },
+        onTestBankCard = {
+            // Tapped again: a fresh one, not a queue of them.
+            OtpOverlay.dismiss()
+            OtpOverlay.showMoney(context, BankCards.sample(context))
+        },
         onMakeDefault = {
             // Some builds have no screen for the request; launching blindly would crash.
             if (role.canRequest()) {
@@ -231,6 +239,7 @@ class SettingsActions(
     /** Copies what happened to the last code popups, for a bug report. */
     val onCopyPopupLog: () -> Unit = {},
     val onTestPopup: () -> Unit = {},
+    val onTestBankCard: () -> Unit = {},
     val onMakeDefault: () -> Unit = {},
     val onLanguageChange: (AppLanguage) -> Unit = {},
     /** Null: the switch just stores the choice. */
@@ -382,6 +391,12 @@ internal fun clipboardClearLabel(value: ClipboardClear): String = when (value) {
     ClipboardClear.Off -> stringResource(R.string.set_option_off)
     ClipboardClear.OneMinute -> pluralStringResource(R.plurals.set_minutes, 1, 1)
     ClipboardClear.FiveMinutes -> pluralStringResource(R.plurals.set_minutes, 5, 5)
+}
+
+@Composable
+internal fun bankMinimumLabel(value: BankMinimum): String = when (value) {
+    BankMinimum.Every -> stringResource(R.string.set_bank_minimum_every)
+    else -> stringResource(R.string.set_bank_minimum_from, MoneyText.short(LocalContext.current, ShortMoney.amount(value.rials)))
 }
 
 @Composable

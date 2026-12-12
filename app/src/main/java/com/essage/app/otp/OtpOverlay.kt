@@ -20,6 +20,8 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +29,9 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.essage.app.R
+import com.essage.app.bank.BankFace
+import com.essage.app.bank.MoneyCard
+import com.essage.app.bank.PaymentInfo
 import com.essage.app.essageApp
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.theme.EssageTheme
@@ -36,16 +41,23 @@ import kotlinx.coroutines.launch
 import java.util.function.Consumer
 
 /**
- * The OTP card drawn over whatever app is in front, via a TYPE_APPLICATION_OVERLAY window.
+ * The popup card drawn over whatever app is in front, via a TYPE_APPLICATION_OVERLAY window: a
+ * one-time code, or what a bank said about the user's money ([MoneyCard]).
  * Needs the "Display over other apps" permission; callers check [Settings.canDrawOverlays].
- * One card at a time: a newer code replaces the one on screen.
+ *
+ * One card at a time. A newer code replaces whatever is up. A card about money never takes a code
+ * away, unless it is that code's own receipt; behind another one about money it waits its turn.
  */
 object OtpOverlay {
     private var current: OverlayWindow? = null
 
+    private class Waiting(val card: MoneyCard, val onUnseen: () -> Unit, val onGone: () -> Unit)
+
+    private val waiting = ArrayDeque<Waiting>()
+
     /** Returns false if the window could not be added (no permission, or the system refused). */
     @MainThread
-    fun show(
+    internal fun show(
         context: Context,
         sender: String,
         code: String,
@@ -53,6 +65,9 @@ object OtpOverlay {
         /** The sender's address and the message text; with them the card offers "Not the code?". */
         address: String? = null,
         body: String? = null,
+        /** What the code pays for, and the bank that says so. */
+        payment: PaymentInfo? = null,
+        bank: BankFace? = null,
         /** The popup was added but never showed in time and is gone; nothing has alerted yet. */
         onUnseen: () -> Unit = {},
         /** Once, when the popup is gone for any reason (only if this returns true). */
@@ -60,28 +75,104 @@ object OtpOverlay {
     ): Boolean {
         val app = context.applicationContext
         if (!Settings.canDrawOverlays(app)) return false
+        dropWaiting()
         current?.remove("a newer code")
-        val window = OverlayWindow(app, sender, code, alreadyCopied, address, body, onUnseen, onGone) { removed ->
-            if (current === removed) current = null
+        return open(app, PopupContent.Code(sender, code, alreadyCopied, body, payment, bank), address, onUnseen, onGone)
+    }
+
+    /**
+     * Shows [card], now or after the ones before it. False when it can't (no permission, a code is
+     * up, too many are waiting): tell the user some other way. [onUnseen] and [onGone] as in [show].
+     */
+    @MainThread
+    internal fun showMoney(context: Context, card: MoneyCard, onUnseen: () -> Unit = {}, onGone: () -> Unit = {}): Boolean {
+        val app = context.applicationContext
+        if (!Settings.canDrawOverlays(app)) return false
+        val window = current ?: return open(app, PopupContent.Money(card), null, onUnseen, onGone)
+        val takesOver = when (val up = window.content) {
+            is PopupContent.Code -> {
+                // Only its own receipt may take a code's place.
+                val paid = card.codeMessageId
+                if (paid == null || up.payment?.messageId != paid) return false
+                true
+            }
+            // The other bank's text about the same move.
+            is PopupContent.Money -> up.card.messageIds.any { it in card.messageIds }
         }
-        return if (window.attach()) {
-            current = window
-            true
-        } else {
-            false
+        if (takesOver) {
+            window.turnInto(PopupContent.Money(card), onUnseen, onGone)
+            return true
+        }
+        val half = waiting.indexOfFirst { it.card.messageIds.any(card.messageIds::contains) }
+        when {
+            half >= 0 -> {
+                val old = waiting[half]
+                waiting[half] = Waiting(
+                    card,
+                    onUnseen = { old.onUnseen(); onUnseen() },
+                    onGone = { old.onGone(); onGone() },
+                )
+            }
+            waiting.size >= MAX_WAITING -> return false
+            else -> waiting.addLast(Waiting(card, onUnseen, onGone))
+        }
+        return true
+    }
+
+    /** Whether the popup up now is the code of the text [messageId]. */
+    @MainThread
+    internal fun showsCodeOf(messageId: Long): Boolean = (current?.content as? PopupContent.Code)?.payment?.messageId == messageId
+
+    private fun open(app: Context, content: PopupContent, address: String?, onUnseen: () -> Unit, onGone: () -> Unit): Boolean {
+        val window = OverlayWindow(app, content, address, onUnseen, onGone, ::dropWaiting) { removed ->
+            if (current === removed) {
+                current = null
+                next(app)
+            }
+        }
+        // Before attaching: nothing else may open a second window meanwhile.
+        current = window
+        if (window.attach()) return true
+        if (current === window) current = null
+        return false
+    }
+
+    private fun next(app: Context) {
+        val card = waiting.removeFirstOrNull() ?: return
+        if (!open(app, PopupContent.Money(card.card), null, card.onUnseen, card.onGone)) {
+            card.onUnseen()
+            card.onGone()
+            next(app)
+        }
+    }
+
+    /** Cards that won't get their turn are told some other way. */
+    private fun dropWaiting() {
+        val dropped = waiting.toList()
+        waiting.clear()
+        dropped.forEach {
+            it.onUnseen()
+            it.onGone()
         }
     }
 
     @MainThread
     fun dismiss() {
+        waiting.toList().also { waiting.clear() }.forEach { it.onGone() }
         current?.remove("dismissed in app")
     }
 
     val isShowing: Boolean get() = current != null
 
+    /** Tests: what is up now. */
+    @VisibleForTesting
+    internal val content: PopupContent? get() = current?.content
+
     /** Tests: Robolectric never draws a window; true acts as if it drew, false as if it was hidden. */
     @VisibleForTesting
     internal var drawnForTest: Boolean? = null
+
+    private const val MAX_WAITING = 4
 }
 
 /** How long a new popup has to reach the screen before it counts as hidden (see OverlayWindow.checkSeen). */
@@ -96,8 +187,14 @@ private const val PAUSE_MS = 1_000L
 /** About the card's own time on screen (8s), for a card whose frames stopped. */
 private const val STUCK_LIFE_MS = 10_000L
 
+/** A payment's code stays for minutes: it is stuck once its frames stopped for this long. */
+private const val LONG_STALL_MS = 3_000L
+
 /** No popup stays longer, whatever happens to its frames (it leaves by itself after about 8s). */
 private const val MAX_LIFE_MS = 60_000L
+
+/** A payment's code may stay until it ends, and this much longer. */
+private const val PAST_DEADLINE_MS = 10_000L
 
 // On screen means: the card's layer at least half opaque, at least a quarter of it uncovered,
 // for a moment. The card's own entrance runs inside the layer and doesn't count against it.
@@ -107,15 +204,16 @@ private const val STABLE_MS = 50
 
 private class OverlayWindow(
     private val context: Context,
-    private val sender: String,
-    private val code: String,
-    private val alreadyCopied: Boolean,
+    content: PopupContent,
     private val address: String?,
-    private val body: String?,
-    private val onUnseen: () -> Unit,
-    private val onGone: () -> Unit,
+    private var onUnseen: () -> Unit,
+    private var onGone: () -> Unit,
+    /** Another app hides popups: whatever waits behind this one would be hidden too. */
+    private val onHidden: () -> Unit,
     private val onRemoved: (OverlayWindow) -> Unit,
 ) {
+    var content: PopupContent by mutableStateOf(content)
+        private set
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private val owner = OverlayOwner()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -186,7 +284,8 @@ private class OverlayWindow(
                 }
                 view.invalidate()
                 // The card's own clock runs on frames: a stuck card leaves on this one.
-                if (now - addedAt > STUCK_LIFE_MS) {
+                val longLived = (content as? PopupContent.Code)?.payment?.expiresAtUptime != null
+                if (now - addedAt > STUCK_LIFE_MS && (!longLived || now - lastDrawAt > LONG_STALL_MS)) {
                     remove("frames stopped")
                     return
                 }
@@ -234,8 +333,10 @@ private class OverlayWindow(
             ?: if (presentationListening) presented else drawn && view.windowVisibility == View.VISIBLE
         if (!seen) {
             log("Popup not on screen after $SHOW_GRACE_MS ms (drawn: $drawn); dropped, notification alerts")
+            val unseen = onUnseen
+            onHidden()
             remove("hidden")
-            onUnseen()
+            unseen()
         }
     }
 
@@ -281,13 +382,14 @@ private class OverlayWindow(
                 ThemeMode.Dark -> true
             }
             EssageTheme(darkTheme = dark, textScale = settings.textSize.scale) {
-                OtpCard(
-                    sender = sender,
-                    code = code,
-                    initiallyCopied = alreadyCopied,
+                val shown = content
+                PopupCard(
+                    content = shown,
                     onCopy = { picked -> copySensitive(context, picked) },
-                    onDismissed = { mainHandler.post { remove("dismissed") } },
-                    body = body,
+                    onDismissed = {
+                        // A receipt that took the window over meanwhile stays.
+                        mainHandler.post { if (content === shown) remove("dismissed") }
+                    },
                     onPick = { index, number ->
                         if (address != null) {
                             context.essageApp.appScope.launch {
@@ -314,7 +416,7 @@ private class OverlayWindow(
             owner.resume()
             log("Popup added, process: ${PopupLog.importance()}")
             mainHandler.postDelayed(checkSeen, SHOW_GRACE_MS)
-            mainHandler.postDelayed(expire, MAX_LIFE_MS)
+            mainHandler.postDelayed(expire, maxLife())
             mainHandler.postDelayed(watchdog, WATCH_MS)
             Choreographer.getInstance().postFrameCallback(pump)
             true
@@ -326,6 +428,22 @@ private class OverlayWindow(
             removed = true
             false
         }
+    }
+
+    private fun maxLife(): Long {
+        val deadline = (content as? PopupContent.Code)?.payment?.expiresAtUptime ?: return MAX_LIFE_MS
+        return maxOf(MAX_LIFE_MS, deadline - SystemClock.uptimeMillis() + PAST_DEADLINE_MS)
+    }
+
+    /** The card becomes [next] where it is: a code its receipt, one bank's text the whole move. */
+    fun turnInto(next: PopupContent, onUnseen: () -> Unit, onGone: () -> Unit) {
+        val (unseenBefore, goneBefore) = this.onUnseen to this.onGone
+        this.onUnseen = { unseenBefore(); onUnseen() }
+        this.onGone = { goneBefore(); onGone() }
+        content = next
+        log("Popup content changed +${PopupLog.since(addedAt)} ms")
+        mainHandler.removeCallbacks(expire)
+        mainHandler.postDelayed(expire, maxLife())
     }
 
     fun remove(reason: String = "replaced") {

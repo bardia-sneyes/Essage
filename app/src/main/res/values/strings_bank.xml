@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bank names as the banks write them in English. -->
+    <string name="bank_name_saman">Saman Bank</string>
+    <string name="bank_name_mellat">Bank Mellat</string>
+    <string name="bank_name_pasargad">Bank Pasargad</string>
+    <string name="bank_name_melli">Bank Melli Iran</string>
+    <string name="bank_name_sepah">Bank Sepah</string>
+
+    <!-- Short amounts: 450, 45K, 1.24M, 1.5B. -->
+    <!-- One of two accounts at the same bank: its name and the account's last digits. -->
+    <string name="bank_account_ending">%1$s •• %2$s</string>
+
+    <string name="bank_short_one">%1$s</string>
+    <string name="bank_short_thousand">%1$sK</string>
+    <string name="bank_short_million">%1$sM</string>
+    <string name="bank_short_billion">%1$sB</string>
+    <string name="bank_tomans">%1$s Tomans</string>
+    <!-- The big amount on a card: the suffix sticks to the number, the unit stands small beside it. -->
+    <string name="bank_suffix_one"></string>
+    <string name="bank_suffix_thousand">K</string>
+    <string name="bank_suffix_million">M</string>
+    <string name="bank_suffix_billion">B</string>
+    <string name="bank_unit_one">Tomans</string>
+    <string name="bank_unit_thousand">Tomans</string>
+    <string name="bank_unit_million">Tomans</string>
+    <string name="bank_unit_billion">Tomans</string>
+
+    <string name="bank_payment_code">Payment code</string>
+    <string name="bank_transfer_code">Transfer code</string>
+    <string name="bank_paying">Paying</string>
+    <string name="bank_sending_to">Sending to</string>
+    <string name="bank_sending">Sending</string>
+    <!-- The last four digits of a card. -->
+    <string name="bank_card_ending">card •• %1$s</string>
+
+    <string name="bank_paid_to">Paid to %1$s</string>
+    <string name="bank_sent_to_card">Sent to card •• %1$s</string>
+    <string name="bank_purchase">Card purchase</string>
+    <string name="bank_transfer">Transfer</string>
+    <string name="bank_transfer_in">Transfer received</string>
+    <string name="bank_bill">Bill payment</string>
+    <string name="bank_fee">Bank fee</string>
+    <string name="bank_interest">Interest</string>
+    <string name="bank_deposit">Deposit</string>
+    <string name="bank_withdrawal">Withdrawal</string>
+
+    <string name="bank_balance">Balance</string>
+    <string name="bank_balance_arrow">→</string>
+    <!-- For screen readers. -->
+    <string name="bank_balance_spoken">Balance %1$s</string>
+    <string name="bank_withdrawn_spoken">%1$s out</string>
+    <string name="bank_deposited_spoken">%1$s in</string>
+    <string name="bank_show_exact">Show the exact amount</string>
+    <string name="bank_show_short">Show the short amount</string>
+
+    <string name="bank_moved">Moved between your accounts</string>
+    <string name="bank_moved_detail">Balances after the move</string>
+    <plurals name="bank_overnight_count">
+        <item quantity="one">%1$s deposit overnight</item>
+        <item quantity="other">%1$s deposits overnight</item>
+    </plurals>
+
+    <!-- Settings > One-time codes. -->
+    <string name="set_group_bank">Bank texts</string>
+    <string name="set_bank_cards">Bank cards</string>
+    <string name="set_bank_cards_detail">Payments, withdrawals and deposits as short cards over any app. For Saman, Mellat, Pasargad, Melli and Sepah.</string>
+    <string name="set_bank_minimum">Withdrawals that pop up</string>
+    <string name="set_bank_minimum_detail">In Tomans. Smaller ones arrive as ordinary notifications. Deposits always pop up.</string>
+    <string name="set_bank_minimum_every">All</string>
+    <string name="set_bank_minimum_from">From %1$s</string>
+    <string name="set_test_bank_card">Test bank card</string>
+    <string name="set_test_bank_card_detail">Show a sample payment now</string>
+    <string name="bank_sample_shop">Barg Bookstore</string>
+</resources>

@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,10 +32,16 @@ fun SenderAvatar(
     }
     val plate = Color(if (EssageTheme.colors.isDark) brand.darkArgb else brand.lightArgb)
     val path = brand.logoPath
-    // Until a logo is decoded the first time, its plain fill shows; initials would only flash by.
+    val image = brandLogo(path)
+    val logo = remember(plate, image, path) { AvatarLogo(plate, image, initials = path == null) }
+    Monogram(name = if (path == null) brand.name else name, modifier = modifier, size = size, accent = accent, logo = logo)
+}
+
+/** The logo at [path]; null without one, and until it is decoded the first time (its plain fill shows; initials would only flash by). */
+@Composable
+fun brandLogo(path: String?): ImageBitmap? {
     val image by produceState(path?.let(BrandLogos::cached), path) {
         if (path != null && value == null) value = withContext(Dispatchers.IO) { BrandLogos.load(path) }
     }
-    val logo = remember(plate, image, path) { AvatarLogo(plate, image?.asImageBitmap(), initials = path == null) }
-    Monogram(name = if (path == null) brand.name else name, modifier = modifier, size = size, accent = accent, logo = logo)
+    return remember(image) { image?.asImageBitmap() }
 }

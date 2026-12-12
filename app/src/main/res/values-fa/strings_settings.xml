@@ -17,9 +17,9 @@
     <string name="set_language_detail">زبان خود Essage، مستقل از زبان گوشی</string>
 
     <string name="set_section_codes">کدهای یک‌بارمصرف</string>
-    <string name="set_overlay_notice">پنجرهٔ کد به مجوز «نمایش روی برنامه‌های دیگر» نیاز دارد. تا وقتی اجازه ندهید، کدها به‌صورت اعلان می‌رسند.</string>
+    <string name="set_overlay_notice">پنجره‌های کد و بانک به مجوز «نمایش روی برنامه‌های دیگر» نیاز دارند. تا وقتی اجازه ندهید، کدها و پیام‌های بانک به‌صورت اعلان می‌رسند.</string>
     <string name="set_allow_popup">اجازه دادن</string>
-    <string name="set_battery_notice">تا وقتی اندروید مصرف باتری Essage را محدود می‌کند، ممکن است کدها دیر برسند. آن را روی «نامحدود» بگذارید تا پنجرهٔ کد فوراً نمایش داده شود.</string>
+    <string name="set_battery_notice">تا وقتی اندروید مصرف باتری Essage را محدود می‌کند، ممکن است کدها دیر برسند. آن را روی «نامحدود» بگذارید تا پنجره‌ها فوراً نمایش داده شوند.</string>
     <string name="set_allow_battery">اجازه دادن</string>
     <string name="set_code_popup">پنجرهٔ کد</string>
     <string name="set_code_popup_detail">کد را همان لحظه که می‌رسد روی هر برنامه‌ای نشان بده</string>
@@ -36,7 +36,7 @@
     <string name="set_test_popup">آزمایش پنجره</string>
     <string name="set_test_popup_detail">همین حالا یک کد نمونه نشان بده</string>
     <string name="set_popup_log">کپی گزارش پنجرهٔ کد</string>
-    <string name="set_popup_log_detail">آنچه برای آخرین پنجره‌های کد رخ داد، برای گزارش مشکل</string>
+    <string name="set_popup_log_detail">آنچه برای آخرین پنجره‌ها رخ داد، برای گزارش مشکل</string>
     <string name="set_popup_log_copied">گزارش پنجره کپی شد</string>
 
     <string name="set_section_messages">پیام‌ها</string>
@@ -283,8 +283,8 @@
     <string name="set_your_messages">پیام‌های شما</string>
     <string name="set_page_appearance_summary">پوسته، اندازهٔ متن، زبان</string>
     <string name="set_page_messages_summary">گزارش تحویل، ام‌ام‌اس، پیش‌نمایش پیوند، سیم‌کارت</string>
-    <string name="set_page_codes_summary">پنجرهٔ کد، کپی خودکار، پاک‌سازی</string>
-    <string name="set_page_codes_needs_permission">پنجرهٔ کد به یک مجوز نیاز دارد</string>
+    <string name="set_page_codes_summary">پنجرهٔ کد، کارت‌های بانکی، کپی خودکار، پاک‌سازی</string>
+    <string name="set_page_codes_needs_permission">پنجره‌ها به یک مجوز نیاز دارند</string>
     <string name="set_page_codes_battery">محدودیت باتری ممکن است کدها را دیر برساند</string>
     <string name="set_page_spam">هرزنامه و مسدودسازی</string>
     <string name="set_page_spam_summary">فیلترهای هرزنامه، شماره‌های مسدود، حذف هرزنامه</string>

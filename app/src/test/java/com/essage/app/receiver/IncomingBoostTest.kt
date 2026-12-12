@@ -96,7 +96,12 @@ class IncomingBoostTest {
         settings.update { it.copy(otpOverlay = false) }
         try {
             assertNull(IncomingBoost.hold(app))
+            assertNull("no bank", IncomingBoost.hold(app) { "Northwind" })
             assertNull(startedService())
+            // Bank cards have their own switch.
+            assertNotNull(IncomingBoost.hold(app) { "Bank Mellat" })
+            settings.update { it.copy(bankCards = false) }
+            assertNull(IncomingBoost.hold(app) { "Bank Mellat" })
         } finally {
             settings.update { before }
         }
@@ -115,7 +120,7 @@ class IncomingBoostTest {
     fun aForgottenHoldEndsAfterTheCap() {
         val forgotten = IncomingBoost.hold(app)
         val controller = Robolectric.buildService(IncomingBoostService::class.java).create().startCommand(0, 1)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(151))
         assertTrue(shadowOf(controller.get()).isStoppedBySelf)
         assertFalse(IncomingBoost.active)
         // A late release of the forgotten hold changes nothing.

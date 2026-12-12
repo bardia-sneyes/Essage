@@ -26,6 +26,29 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun bankCardsStartOnAndStayAsChosen() {
+        val store = SettingsStore(context)
+        assertTrue(store.current.bankCards)
+        assertEquals(BankMinimum.Every, store.current.bankMinimum)
+        store.update { it.copy(bankCards = false, bankMinimum = BankMinimum.OneMillion) }
+        val reread = SettingsStore(context).current
+        assertFalse(reread.bankCards)
+        assertEquals(BankMinimum.OneMillion, reread.bankMinimum)
+        assertEquals(10_000_000L, reread.bankMinimum.rials)
+    }
+
+    /** An update must not start showing balances to someone who turned popups or message text off. */
+    @Test
+    fun bankCardsStartOffWherePopupsOrTextWereOff() {
+        prefs.edit().putBoolean("otp_overlay", false).commit()
+        assertFalse(SettingsStore(context).current.bankCards)
+        prefs.edit().putBoolean("otp_overlay", true).putString("notification_preview", "Hide").commit()
+        assertFalse(SettingsStore(context).current.bankCards)
+        prefs.edit().putBoolean("bank_cards", true).commit()
+        assertTrue("their own choice wins", SettingsStore(context).current.bankCards)
+    }
+
+    @Test
     fun themeAndTextSizeSurviveANewStore() {
         SettingsStore(context).update { it.copy(themeMode = ThemeMode.Dark, textSize = TextSize.Large) }
         val reread = SettingsStore(context).current

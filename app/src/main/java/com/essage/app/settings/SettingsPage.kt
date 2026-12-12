@@ -66,6 +66,9 @@ object SettingsIndex {
         val c = SettingsPage.Codes
         add(SettingEntry("code_popup", c, R.string.set_code_popup, R.string.set_code_popup_detail))
         if (system.canOverlay) add(SettingEntry("test_popup", c, R.string.set_test_popup, R.string.set_test_popup_detail))
+        add(SettingEntry("bank_cards", c, R.string.set_bank_cards, R.string.set_bank_cards_detail))
+        add(SettingEntry("bank_minimum", c, R.string.set_bank_minimum, R.string.set_bank_minimum_detail))
+        if (system.canOverlay) add(SettingEntry("test_bank_card", c, R.string.set_test_bank_card, R.string.set_test_bank_card_detail))
         add(SettingEntry("auto_copy", c, R.string.set_auto_copy, R.string.set_auto_copy_detail))
         add(SettingEntry("clear_clipboard", c, R.string.set_clear_clipboard, R.string.set_clear_clipboard_detail))
         add(SettingEntry("hide_codes_lock", c, R.string.set_hide_codes_lock, R.string.set_hide_codes_lock_detail))
