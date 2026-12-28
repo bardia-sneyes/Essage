@@ -49,9 +49,12 @@ import com.essage.core.intelligence.ShortMoney
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/** The money book while a screen shows it; null until it is first read. */
+/**
+ * The money book while a screen shows it; null until it is first read. [fresh] doesn't start from the
+ * last one read, which may lack the texts that just came.
+ */
 @Composable
-internal fun rememberMoneyState(): MoneyState? {
+internal fun rememberMoneyState(fresh: Boolean = false): MoneyState? {
     val money = LocalContext.current.essageApp.money
     val flow = remember(money) {
         money.state.catch { e ->
@@ -59,7 +62,7 @@ internal fun rememberMoneyState(): MoneyState? {
             emit(money.latest ?: MoneyState.EMPTY)
         }
     }
-    return flow.collectAsStateWithLifecycle(initialValue = money.latest).value
+    return flow.collectAsStateWithLifecycle(initialValue = money.latest.takeUnless { fresh }).value
 }
 
 /** What the Money screens do with a movement. */

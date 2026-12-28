@@ -95,6 +95,16 @@ class MoneyTest {
         assertEquals("Saman", state.faces[Bank.Saman]?.name)
     }
 
+    /** The unlock's card leads to payments the last book read can't have. */
+    @Test
+    fun theFirstBookReadHasTheLatestTexts() = runBlocking {
+        text(paid("12,400,000"), NOW)
+        money.state.first()
+        text(paid("30,000,000"), NOW + 40L * 86_400_000)
+        assertEquals("the last one read is behind", 1, money.latest?.book?.entries?.size)
+        assertEquals(2, money.state.first().book.entries.size)
+    }
+
     @Test
     fun offItReadsAsksAndKeepsNothing() = runBlocking {
         settings.update { it.copy(money = false) }

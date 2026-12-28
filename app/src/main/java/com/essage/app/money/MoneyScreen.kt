@@ -157,10 +157,7 @@ private fun LazyListScope.month(
     val summary = book.summary(place.month, place.business, minimumRials)
     if (book.hasBusiness && book.hasPersonal) {
         item(key = "whose") {
-            Row(Modifier.gutter().padding(bottom = EssageTheme.spacing.s), horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.chipGap)) {
-                Tag(stringResource(R.string.money_personal), selected = !place.business, onClick = { onPlace(place.copy(business = false)) })
-                Tag(stringResource(R.string.money_business), selected = place.business, onClick = { onPlace(place.copy(business = true)) })
-            }
+            Whose(place, onPlace)
         }
     }
     item(key = "summary") {
@@ -207,6 +204,15 @@ private fun LazyListScope.month(
         }
     }
     item(key = "accounts") { Accounts(state, book, place, summary) }
+}
+
+/** Personal or business; only worth showing with accounts of both. */
+@Composable
+private fun Whose(place: MoneyPlace, onPlace: (MoneyPlace) -> Unit) {
+    Row(Modifier.gutter().padding(bottom = EssageTheme.spacing.s), horizontalArrangement = Arrangement.spacedBy(EssageTheme.spacing.chipGap)) {
+        Tag(stringResource(R.string.money_personal), selected = !place.business, onClick = { onPlace(place.copy(business = false)) })
+        Tag(stringResource(R.string.money_business), selected = place.business, onClick = { onPlace(place.copy(business = true)) })
+    }
 }
 
 @Composable
@@ -473,7 +479,7 @@ fun MoneyReviewScreen(month: String?, business: Boolean, onBack: () -> Unit, onO
             if (undone) actions.onLabel(entry, null)
         }
     }
-    val state = rememberMoneyState()
+    val state = rememberMoneyState(fresh = month == null)
     // Settled once: the list must not jump to another month as its last movement gets a label.
     var at by rememberSaveable { mutableStateOf(month) }
     var side by rememberSaveable { mutableStateOf(business) }
@@ -493,6 +499,7 @@ fun MoneyReviewScreen(month: String?, business: Boolean, onBack: () -> Unit, onO
             actions.onLabel(entry, category.id)
             undoable(entry, MoneyNames.category(context, category))
         },
+        onPlace = { side = it.business },
         onBack = onBack,
         snackbar = snackbar,
     )
@@ -507,6 +514,7 @@ internal fun MoneyReviewContent(
     minimumRials: Long,
     actions: MoneyActions = MoneyActions(),
     onPick: (MoneyEntry, MoneyCategory) -> Unit = { _, _ -> },
+    onPlace: (MoneyPlace) -> Unit = {},
     onBack: () -> Unit = {},
     snackbar: EssageSnackbarHostState? = null,
 ) {
@@ -523,6 +531,7 @@ internal fun MoneyReviewContent(
         onBack = onBack,
         overlay = { if (snackbar != null) EssageSnackbarHost(state = snackbar) },
     ) { stagger ->
+        if (state != null && state.book.hasBusiness && state.book.hasPersonal) item(key = "whose") { Whose(place, onPlace) }
         when {
             left == null -> item(key = "loading") { SkeletonRows() }
             left.isEmpty() -> item(key = "empty") {

@@ -126,8 +126,9 @@ the inbox opens it.
 - **One tap labels a payment:** the card for a payment offers the likeliest categories. Next time you pay the
   same shop online, or send to the same card, the label is filled in.
 - **Paid with the phone locked?** You are asked at the next unlock, and **Review** lists whatever is left.
-- **A deposit is income only when you say so**, as salary or sales. Card sales settled early each morning are
-  recognised, and moves between your own accounts are left out.
+- **Not every deposit is income.** It counts once you label it, as salary or sales for example. Only card sales
+  settled early most mornings and bank interest are filled in for you, and you can change them. Moves between your
+  own accounts are left out.
 - **Personal and business accounts** are kept apart.
 
 **Settings → Money** turns it off, sets the smallest amount that asks, and lists your accounts.
