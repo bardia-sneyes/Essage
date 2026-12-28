@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="money_title">Money</string>
-    <string name="money_settings">Money settings</string>
+    <string name="money_title">Financials</string>
+    <string name="money_settings">Financials settings</string>
     <string name="money_personal">Personal</string>
     <string name="money_business">Business</string>
     <string name="money_empty_title">No payments yet</string>
-    <string name="money_empty_detail">Payments and deposits show up here from your bank\'s texts. Money settings list the banks Essage can read.</string>
+    <string name="money_empty_detail">Payments and deposits show up here from your bank\'s texts. Financials settings list the banks Essage can read.</string>
     <string name="money_month_before">Month before</string>
     <string name="money_month_after">Month after</string>
     <string name="money_month_empty">No bank texts from this month.</string>
@@ -88,7 +88,7 @@
     </string-array>
 
     <string name="set_page_money_summary">Spending, accounts, categories</string>
-    <string name="set_money">Track my money</string>
+    <string name="set_money">Track my finances</string>
     <string name="set_money_detail">Adds up your bank texts by month, and asks on bank cards what a payment was for. Everything stays on this phone.</string>
     <string name="set_money_minimum">Ask for a label</string>
     <string name="set_money_minimum_detail">In Tomans. Smaller payments count as \"Small amounts\" and never ask.</string>
@@ -114,6 +114,6 @@
     <string name="set_money_category_remove">Remove %1$s</string>
     <string name="set_money_category_remove_detail">Payments filed under it will have no label.</string>
     <string name="set_money_category_remove_confirm">Remove</string>
-    <string name="set_money_note">Money is read from your bank texts. If you delete a text, its payment goes too.</string>
-    <string name="set_money_note_deleting">Money is read from your bank texts. Essage deletes your old messages by itself, and their payments go too.</string>
+    <string name="set_money_note">Financials are read from your bank texts. If you delete a text, its payment goes too.</string>
+    <string name="set_money_note_deleting">Financials are read from your bank texts. Essage deletes your old messages by itself, and their payments go too.</string>
 </resources>

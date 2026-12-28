@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="money_title">پول</string>
-    <string name="money_settings">تنظیمات پول</string>
+    <string name="money_title">مدیریت مالی</string>
+    <string name="money_settings">تنظیمات مدیریت مالی</string>
     <string name="money_personal">شخصی</string>
     <string name="money_business">کاری</string>
     <string name="money_empty_title">هنوز پرداختی نیست</string>
-    <string name="money_empty_detail">پرداخت‌ها و واریزها از پیام‌های بانک شما اینجا می‌آیند. بانک‌هایی که Essage می‌خواند در تنظیمات پول آمده‌اند.</string>
+    <string name="money_empty_detail">پرداخت‌ها و واریزها از پیام‌های بانک شما اینجا می‌آیند. بانک‌هایی که Essage می‌خواند در تنظیمات مدیریت مالی آمده‌اند.</string>
     <string name="money_month_before">ماه قبل</string>
     <string name="money_month_after">ماه بعد</string>
     <string name="money_month_empty">از این ماه پیام بانکی نیست.</string>
@@ -88,7 +88,7 @@
     </string-array>
 
     <string name="set_page_money_summary">خرج‌ها، حساب‌ها، دسته‌ها</string>
-    <string name="set_money">حساب‌وکتاب پول</string>
+    <string name="set_money">مدیریت مالی</string>
     <string name="set_money_detail">پیام‌های بانک را ماه به ماه جمع می‌زند و روی کارت بانکی می‌پرسد هر پرداخت برای چه بود. همه‌چیز در همین گوشی می‌ماند.</string>
     <string name="set_money_minimum">پرسیدن برچسب</string>
     <string name="set_money_minimum_detail">به تومان. پرداخت‌های کوچک‌تر در «مبلغ‌های کوچک» جمع می‌شوند و چیزی نمی‌پرسند.</string>

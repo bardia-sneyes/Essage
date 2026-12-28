@@ -118,7 +118,7 @@ alert.
 
 [How the ad filter works](#how-the-ad-filter-works) has the details and what it scored in testing.
 
-## Your money, by month
+## Financials: your money, by month
 
 Essage adds up your bank texts and shows what you spent, what came in and where it went. The wallet button in
 the inbox opens it.
@@ -131,7 +131,7 @@ the inbox opens it.
   own accounts are left out.
 - **Personal and business accounts** are kept apart.
 
-**Settings → Money** turns it off, sets the smallest amount that asks, and lists your accounts.
+**Settings → Financials** turns it off, sets the smallest amount that asks, and lists your accounts.
 
 ## Discount codes, without the ads
 
@@ -243,7 +243,7 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | What | Where it goes |
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
-| Bank texts | Read on the phone by fixed rules, one for each bank. Essage never copies your payments or balances out of the texts. With Money on, it keeps only what a label needs: your labels and notes, named by account, amount, balance and time, the shop or card paid, your own categories, and which accounts are for business. They are in your backups too. |
+| Bank texts | Read on the phone by fixed rules, one for each bank. Essage never copies your payments or balances out of the texts. With Financials on, it keeps only what a label needs: your labels and notes, named by account, amount, balance and time, the shop or card paid, your own categories, and which accounts are for business. They are in your backups too. |
 | Discount codes | Read on the phone, from the texts themselves each time. Delete a text and its code is gone. Essage only remembers which codes you marked as used, and how many codes there were. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
 | Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |

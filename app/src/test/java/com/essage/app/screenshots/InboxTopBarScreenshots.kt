@@ -157,7 +157,7 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     fun moneyIsInTheBarBesideDiscounts() {
         snap("inbox-bar-money") { Inbox(codes = 3, money = true) }
-        compose.onNodeWithContentDescription("Money").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Financials").assertIsDisplayed().performClick()
         assertEquals(1, wallets)
         askWithCodes("inbox-bar-money-ask", MARK)
     }
