@@ -39,6 +39,10 @@ import androidx.navigation.navArgument
 import com.essage.app.compose.NewMessageScreen
 import com.essage.app.conversation.ConversationScreen
 import com.essage.app.discounts.DiscountsScreen
+import com.essage.app.money.MoneyListScreen
+import com.essage.app.money.MoneyReviewScreen
+import com.essage.app.money.MoneyScreen
+import com.essage.core.intelligence.MoneyEntry
 import com.essage.app.details.ConversationDetailsScreen
 import com.essage.app.inbox.ArchivedScreen
 import com.essage.app.inbox.InboxScreen
@@ -79,7 +83,16 @@ object Routes {
     const val SETTINGS_PAGE = "settings/page/{page}?row={row}"
     const val STARRED = "starred"
     const val DISCOUNTS = "discounts"
+    const val MONEY = "money"
+    const val MONEY_LIST = "money/list/{month}/{group}?business={business}"
+    const val MONEY_REVIEW = "money/review?month={month}&business={business}"
     const val DETAILS = "details/{threadId}?title={title}&members={members}&brand={brand}"
+
+    fun moneyList(month: String, business: Boolean, group: String): String = "money/list/$month/${Uri.encode(group)}?business=$business"
+
+    /** Without a [month]: this one. */
+    fun moneyReview(month: String? = null, business: Boolean = false): String =
+        "money/review?business=$business" + month?.let { "&month=$it" }.orEmpty()
 
     fun details(threadId: Long, title: String? = null, members: Int = 0, brand: String? = null): String = buildString {
         append("details/").append(threadId)
@@ -257,6 +270,16 @@ private fun NavHostController.openConversation(conversation: Conversation, showH
     )
 }
 
+/** The bank's text behind a movement. */
+private fun NavHostController.openBankText(entry: MoneyEntry) = open(
+    Routes.conversation(
+        threadId = entry.threadId,
+        addresses = listOf(entry.address).filter { it.isNotBlank() },
+        focus = StarredMessages.keyOf(entry.messageId, false),
+        showHidden = true,
+    ),
+)
+
 private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController) {
     screen(Routes.INBOX) {
         InboxScreen(
@@ -266,6 +289,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenSearch = { nav.open(Routes.SEARCH) },
             onOpenArchived = { nav.open(Routes.ARCHIVED) },
             onOpenDiscounts = { nav.open(Routes.DISCOUNTS) },
+            onOpenMoney = { nav.open(Routes.MONEY) },
         )
     }
     screen(Routes.ARCHIVED) {
@@ -459,6 +483,34 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             },
         )
     }
+    screen(Routes.MONEY) {
+        MoneyScreen(
+            onBack = nav::back,
+            onOpenGroup = { month, business, group -> nav.open(Routes.moneyList(month, business, group)) },
+            onReview = { month, business -> nav.open(Routes.moneyReview(month, business)) },
+            onOpenSettings = { nav.open(Routes.settingsPage(SettingsPage.Money)) },
+        )
+    }
+    screen(
+        route = Routes.MONEY_LIST,
+        arguments = listOf(navArgument("month") { type = NavType.StringType }, navArgument("group") { type = NavType.StringType }, business()),
+    ) { entry ->
+        MoneyListScreen(
+            month = entry.arguments?.getString("month").orEmpty(),
+            business = entry.arguments?.getBoolean("business") == true,
+            group = entry.arguments?.getString("group").orEmpty(),
+            onBack = nav::back,
+            onOpenText = nav::openBankText,
+        )
+    }
+    screen(route = Routes.MONEY_REVIEW, arguments = listOf(optionalString("month"), business())) { entry ->
+        MoneyReviewScreen(
+            month = entry.arguments?.getString("month"),
+            business = entry.arguments?.getBoolean("business") == true,
+            onBack = nav::back,
+            onOpenText = nav::openBankText,
+        )
+    }
     screen(Routes.BLOCKED) {
         BlockedScreen(onBack = nav::back)
     }
@@ -501,6 +553,11 @@ private fun NavGraphBuilder.screen(
     }
 }
 
+private fun business(): NamedNavArgument = navArgument("business") {
+    type = NavType.BoolType
+    defaultValue = false
+}
+
 private fun optionalString(name: String): NamedNavArgument = navArgument(name) {
     type = NavType.StringType
     nullable = true
@@ -515,6 +572,13 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
         LaunchRequest.Discounts -> nav.navigate(Routes.DISCOUNTS) {
             popUpTo(Routes.INBOX)
             launchSingleTop = true
+        }
+        // Money may have been turned off since the card that led here.
+        LaunchRequest.MoneyReview -> if (app.money.enabled) {
+            nav.navigate(Routes.moneyReview()) {
+                popUpTo(Routes.INBOX)
+                launchSingleTop = true
+            }
         }
         is LaunchRequest.ShareToThread -> {
             // Always replace what was parked before, so an abandoned share never resurfaces.

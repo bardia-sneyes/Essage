@@ -142,7 +142,7 @@ class DataDatabaseMigrationTest {
                 assertTrue(label, c.moveToFirst())
                 assertEquals(label, if (version >= 5) "Family" else null, c.getString(0))
             }
-            for (table in listOf("spam_words", "spam_senders", "spam_allowed", "otp_sender_rules", "message_drafts", "starred_messages")) {
+            for (table in listOf("spam_words", "spam_senders", "spam_allowed", "otp_sender_rules", "message_drafts", "starred_messages", "money_marks", "money_accounts", "money_categories")) {
                 db.count(table)
             }
             assertEquals(label, if (version >= 2) listOf("mine") else emptyList<String>(), db.strings("spam_words", "phrase"))

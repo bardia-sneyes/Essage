@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.lock.AppLock
+import com.essage.app.money.rememberMoneyState
 import com.essage.app.onboarding.openBatterySettings
 import com.essage.app.onboarding.openOverlaySettings
 import com.essage.app.onboarding.pendingSetupSteps
@@ -141,7 +142,7 @@ fun SettingsScreen(
         onTestBankCard = {
             // Tapped again: a fresh one, not a queue of them.
             OtpOverlay.dismiss()
-            OtpOverlay.showMoney(context, BankCards.sample(context))
+            OtpOverlay.showMoney(context, BankCards.sample(context, asks = settings.money))
         },
         onMakeDefault = {
             // Some builds have no screen for the request; launching blindly would crash.
@@ -167,6 +168,9 @@ fun SettingsScreen(
             }
         },
         onRetryBrands = { app.brands.retry() },
+        onSetBusiness = { account, business -> app.appScope.launch { app.money.store.setBusiness(account, business) } },
+        onAddCategory = { name, incoming -> app.appScope.launch { app.money.store.addCategory(name, incoming) } },
+        onRemoveCategory = { id -> app.appScope.launch { app.money.store.removeCategory(id) } },
         onOpenLink = { url -> openLink(context, url) },
     )
 
@@ -208,6 +212,7 @@ fun SettingsScreen(
                 )
             },
             brands = brandsUi,
+            money = if (page == SettingsPage.Money) rememberMoneyState() else null,
             updates = updateUi,
             updateActions = UpdateActions(
                 onCheck = updates::check,
@@ -246,6 +251,10 @@ class SettingsActions(
     val onAppLockChange: ((Boolean) -> Unit)? = null,
     /** Fetches the business list again after it failed. */
     val onRetryBrands: () -> Unit = {},
+    /** The user says whether an account of theirs is a business's. */
+    val onSetBusiness: (account: String, business: Boolean) -> Unit = { _, _ -> },
+    val onAddCategory: (name: String, incoming: Boolean) -> Unit = { _, _ -> },
+    val onRemoveCategory: (id: String) -> Unit = {},
     /** Opens a web page in the browser. */
     val onOpenLink: (String) -> Unit = {},
 )

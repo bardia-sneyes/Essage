@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.essage.app.R
 import com.essage.app.brands.BrandsUi
+import com.essage.app.money.MoneyState
 import com.essage.app.update.UpdateUi
 import com.essage.app.conversation.SimChoice
 import com.essage.app.ui.CardRow
@@ -64,11 +65,14 @@ internal fun SettingsPageContent(
     updateActions: UpdateActions = UpdateActions(),
     /** The list behind "Business names and logos", on the messages page. */
     brands: BrandsUi = BrandsUi(),
+    /** The accounts and categories on the money page; null until they are read. */
+    money: MoneyState? = null,
 ) {
     val groups = when (page) {
         SettingsPage.Appearance -> appearanceGroups(settings, system, actions)
         SettingsPage.Messages -> messagesGroups(settings, system, actions, brands)
         SettingsPage.Codes -> codesGroups(settings, system, actions)
+        SettingsPage.Money -> moneyGroups(settings, actions, money)
         SettingsPage.Spam -> spamGroups(settings, actions)
         SettingsPage.Privacy -> privacyGroups(settings, system, actions)
         SettingsPage.Storage -> storageGroups(settings, actions, backupSection)

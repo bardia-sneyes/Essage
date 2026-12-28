@@ -1,6 +1,7 @@
 package com.essage.app.bank
 
 import androidx.compose.runtime.Immutable
+import com.essage.app.money.MoneyAsk
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.telephony.Brand
 
@@ -43,6 +44,8 @@ sealed interface MoneyCard {
         val payee: String? = null,
         val card: String? = null,
         override val codeMessageId: Long? = null,
+        /** What it was for, to tap; null with Money off or for a small amount. */
+        val ask: MoneyAsk? = null,
     ) : MoneyCard
 
     /** One move between two of the user's own accounts, told by both banks. */
@@ -62,5 +65,10 @@ sealed interface MoneyCard {
 
         val rials: Long get() = accounts.sumOf { it.rials }
         val count: Int get() = accounts.sumOf { it.count }
+    }
+
+    /** Payments made while the phone was locked that have no label yet. */
+    data class Missed(override val messageIds: Set<Long>, val rials: Long) : MoneyCard {
+        val count: Int get() = messageIds.size
     }
 }

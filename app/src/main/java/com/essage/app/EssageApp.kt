@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.drop
 import com.essage.app.update.Updates
 import com.essage.app.settings.NotificationPreview
 import kotlinx.coroutines.flow.filterNotNull
+import com.essage.app.money.Money
 import com.essage.app.notifications.Notifier
 import com.essage.app.cleanup.MessageCleanup
 import com.essage.app.otp.CodeCleanup
@@ -140,6 +141,18 @@ class EssageApp : Application() {
             isBlocked = data.blocking::isBlocked,
             codeRule = { data.otpRules.current().ruleFor(it) },
             prefs = getSharedPreferences(Discounts.PREFS, MODE_PRIVATE),
+            canRead = ::canReadMessages,
+        )
+    }
+
+    /** The bank texts as a money book, and the user's labels (Settings > Money). */
+    val money: Money by lazy {
+        Money(
+            repository = telephony.repository,
+            store = { data.money },
+            settings = settings.settings,
+            face = bankCards::face,
+            prefs = getSharedPreferences(Money.PREFS, MODE_PRIVATE),
             canRead = ::canReadMessages,
         )
     }

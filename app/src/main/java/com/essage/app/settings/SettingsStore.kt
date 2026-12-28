@@ -43,7 +43,7 @@ enum class OldMessagesAutoDelete(val millis: Long) {
     TwoYears(730 * DAY_MILLIS),
 }
 
-/** The smallest withdrawal that gets a bank card; deposits always do. */
+/** Where bank cards ([AppSettings.bankMinimum]), or their question ([AppSettings.moneyMinimum]), start. */
 enum class BankMinimum(val tomans: Long) {
     Every(0L),
     HundredThousand(100_000L),
@@ -151,7 +151,12 @@ data class AppSettings(
     val businessNames: Boolean = false,
     /** Show payments, withdrawals and deposits from known banks as popups over any app. */
     val bankCards: Boolean = true,
+    /** The smallest withdrawal that gets a bank card; deposits always do. */
     val bankMinimum: BankMinimum = BankMinimum.Every,
+    /** Keep a money book of the bank texts, and ask on their cards what a payment was for. */
+    val money: Boolean = true,
+    /** The smallest amount that asks for a label; smaller ones count as "Small amounts". */
+    val moneyMinimum: BankMinimum = BankMinimum.FiveHundredThousand,
 ) {
     /** Something shows over other apps, so the permission for it matters. */
     val anyPopup: Boolean get() = otpOverlay || bankCards
@@ -229,6 +234,8 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_BUSINESS_NAMES, next.businessNames)
             putBoolean(KEY_BANK_CARDS, next.bankCards)
             putString(KEY_BANK_MINIMUM, next.bankMinimum.name)
+            putBoolean(KEY_MONEY, next.money)
+            putString(KEY_MONEY_MINIMUM, next.moneyMinimum.name)
         }
     }
 
@@ -271,6 +278,8 @@ class SettingsStore(context: Context) {
             businessNames = prefs.getBoolean(KEY_BUSINESS_NAMES, defaults.businessNames),
             bankCards = prefs.getBoolean(KEY_BANK_CARDS, bankCardsByDefault()),
             bankMinimum = enumOf(KEY_BANK_MINIMUM, defaults.bankMinimum),
+            money = prefs.getBoolean(KEY_MONEY, defaults.money),
+            moneyMinimum = enumOf(KEY_MONEY_MINIMUM, defaults.moneyMinimum),
         )
     }
 
@@ -319,5 +328,7 @@ class SettingsStore(context: Context) {
         private const val KEY_BUSINESS_NAMES = "business_names"
         private const val KEY_BANK_CARDS = "bank_cards"
         private const val KEY_BANK_MINIMUM = "bank_minimum"
+        private const val KEY_MONEY = "money"
+        private const val KEY_MONEY_MINIMUM = "money_minimum"
     }
 }

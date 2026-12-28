@@ -4,12 +4,16 @@ import android.content.Context
 import android.os.SystemClock
 import com.essage.app.EssageApp
 import com.essage.app.R
+import com.essage.app.money.MoneyAsk
 import com.essage.core.intelligence.Bank
 import com.essage.core.intelligence.BankCode
 import com.essage.core.intelligence.BankLinks
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.intelligence.BankText
 import com.essage.core.intelligence.BankTexts
+import com.essage.core.intelligence.MoneyBooks
+import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MovementKey
 import com.essage.core.telephony.IncomingSms
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.Recipient
@@ -78,7 +82,36 @@ class BankCards(private val app: EssageApp) {
             payee = code?.value?.payee,
             card = code?.value?.card,
             codeMessageId = code?.messageId,
+            ask = app.money.ask(movement, sms.dateMillis, code?.value?.payee, code?.value?.card),
         )
+    }
+
+    /**
+     * The card for the payments [wanted] out of [messages] that still have no label: one asks what it
+     * was for, more lead to the list. Null when nothing is left to ask.
+     */
+    internal suspend fun missed(messages: List<Message>, wanted: Set<Long>): MoneyCard? {
+        if (!app.money.enabled) return null
+        val moves = messages.mapNotNull(::dated).mapNotNull { it.of<BankMovement>() }
+        val marks = app.money.store.current().marks
+        val cards = moves.filter { it.messageId in wanted && !it.value.incoming && BankLinks.otherSide(it, moves) == null }.mapNotNull { one ->
+            val movement = one.value
+            val mark = marks[MovementKey.of(movement, one.atMillis).toString()]
+            val ask = app.money.ask(movement, one.atMillis, mark?.payee, mark?.card)?.takeIf { it.chosen == null } ?: return@mapNotNull null
+            MoneyCard.Movement(
+                messageIds = setOf(one.messageId),
+                bank = face(movement.bank, app.telephony.repository.recipient(one.address)),
+                incoming = false,
+                rials = movement.rials,
+                before = movement.balanceBefore,
+                after = movement.balance,
+                kind = movement.kind,
+                payee = mark?.payee,
+                card = mark?.card,
+                ask = ask,
+            )
+        }
+        return if (cards.size > 1) MoneyCard.Missed(cards.flatMapTo(HashSet()) { it.messageIds }, cards.sumOf { it.rials }) else cards.singleOrNull()
     }
 
     /** One card for the deposits among [messages], an account at a time; null when there are none. */
@@ -119,7 +152,7 @@ class BankCards(private val app: EssageApp) {
 
     companion object {
         /** A made-up payment for Settings > Test bank card. */
-        internal fun sample(context: Context): MoneyCard = MoneyCard.Movement(
+        internal fun sample(context: Context, asks: Boolean = false): MoneyCard = MoneyCard.Movement(
             messageIds = emptySet(),
             bank = BankFace(context.getString(MoneyText.name(Bank.Saman))),
             incoming = false,
@@ -128,6 +161,11 @@ class BankCards(private val app: EssageApp) {
             after = 173_600_000,
             kind = BankMovement.Kind.Purchase,
             payee = context.getString(R.string.bank_sample_shop),
+            // No key: the sample is no movement, so its label is kept nowhere.
+            ask = MoneyData().takeIf { asks }?.let { data ->
+                val offered = MoneyBooks.offered(incoming = false, data)
+                MoneyAsk(key = "", suggested = offered.take(3), all = offered)
+            },
         )
 
         private const val MAX_RECENT = 100

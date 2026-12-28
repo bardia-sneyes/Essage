@@ -58,6 +58,7 @@ import com.essage.app.bank.BankFace
 import com.essage.app.bank.MoneyCard
 import com.essage.app.bank.MoneyContent
 import com.essage.app.bank.PaymentInfo
+import com.essage.app.money.MoneyAsk
 import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.glow
@@ -68,6 +69,7 @@ import com.essage.core.designsystem.theme.EssageMotion
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.otp.OtpMatch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -97,12 +99,20 @@ internal val PopupContent.lifeMillis: Long
     get() = when (this) {
         is PopupContent.Code -> AUTO_DISMISS_MS
         // Nothing to copy: read at a glance and gone.
-        is PopupContent.Money -> if (card is MoneyCard.Movement) MOVEMENT_MS else SUMMARY_MS
+        is PopupContent.Money -> when (card) {
+            is MoneyCard.Movement -> if (card.ask != null && card.ask.chosen == null) ASK_MS else MOVEMENT_MS
+            is MoneyCard.Missed -> ASK_MS
+            else -> SUMMARY_MS
+        }
     }
 
 private const val AUTO_DISMISS_MS = 8_000L
 private const val MOVEMENT_MS = 4_000L
 private const val SUMMARY_MS = 6_000L
+
+/** Time to read a payment and tap what it was for; then only long enough to see it was taken. */
+private const val ASK_MS = 8_000L
+private const val AFTER_LABEL_MS = 2_000L
 
 /** A payment's code stays until it ends, but once copied it only blocks the page it goes into. */
 private const val AFTER_COPY_MS = 4_000L
@@ -137,6 +147,10 @@ internal fun PopupCard(
     onPick: (index: Int, number: OtpMatch) -> Unit = { _, _ -> },
     /** The user said there is no code in this message. */
     onNoCode: () -> Unit = {},
+    /** The user said what a movement was for. */
+    onLabel: (MoneyAsk, MoneyCategory) -> Unit = { _, _ -> },
+    /** "Review": the list of what has no label yet. */
+    onReview: () -> Unit = {},
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -146,7 +160,7 @@ internal fun PopupCard(
     val code = content as? PopupContent.Code
     // One each, so a code on its way out keeps showing what it showed.
     val states = remember { HashMap<PopupContent, PopupCardState>() }
-    val state = states.getOrPut(content) { PopupCardState(code) }
+    val state = states.getOrPut(content) { PopupCardState(content) }
     val deadline = code?.payment?.expiresAtUptime
 
     val enter = remember { Animatable(if (reducedMotion) 1f else 0f) }
@@ -207,7 +221,7 @@ internal fun PopupCard(
     val shownAt = remember(content) { SystemClock.uptimeMillis() }
     // Copying matters to the clock only when the bank's deadline keeps the card up.
     val copiedInTime = deadline != null && state.copied
-    LaunchedEffect(content, touches, state.picking, copiedInTime) {
+    LaunchedEffect(content, touches, state.picking, copiedInTime, state.labelled) {
         // The clock waits while the user is choosing.
         if (state.picking) {
             if (deadline == null) remaining.floatValue = 1f
@@ -223,7 +237,7 @@ internal fun PopupCard(
             containsControls = true,
         ) ?: millis
         val leaveAt = when {
-            deadline == null -> start + longEnough(content.lifeMillis)
+            deadline == null -> start + longEnough(if (state.labelled) AFTER_LABEL_MS else content.lifeMillis)
             copiedInTime -> minOf(deadline, start + longEnough(if (code.copied) AUTO_DISMISS_MS else AFTER_COPY_MS))
             else -> deadline
         }
@@ -398,6 +412,15 @@ internal fun PopupCard(
                         exact = states[target]?.exact == true,
                         onDismiss = { dismiss() },
                         modifier = Modifier.padding(bottom = PopupInset),
+                        state = states.getOrPut(target) { PopupCardState(target) },
+                        onLabel = { ask, category ->
+                            haptics.confirm()
+                            onLabel(ask, category)
+                        },
+                        onReview = {
+                            onReview()
+                            dismiss()
+                        },
                     )
                 }
             }
@@ -407,10 +430,15 @@ internal fun PopupCard(
 
 /** What the user did with the card so far; a new content starts over. */
 @Stable
-internal class PopupCardState(code: PopupContent.Code?) {
+internal class PopupCardState(content: PopupContent) {
+    private val code = content as? PopupContent.Code
     var copied by mutableStateOf(code?.copied ?: false)
     var shown by mutableStateOf(code?.code.orEmpty())
     var picking by mutableStateOf(false)
+
+    /** What a movement was for: filled in already, or tapped here ([labelled]). */
+    var label by mutableStateOf(((content as? PopupContent.Money)?.card as? MoneyCard.Movement)?.ask?.chosen)
+    var labelled by mutableStateOf(false)
 
     /** Amounts are written out in full. */
     var exact by mutableStateOf(false)

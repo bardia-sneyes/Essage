@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="money_title">پول</string>
+    <string name="money_settings">تنظیمات پول</string>
+    <string name="money_personal">شخصی</string>
+    <string name="money_business">کاری</string>
+    <string name="money_empty_title">هنوز پرداختی نیست</string>
+    <string name="money_empty_detail">پرداخت‌ها و واریزها از پیام‌های بانک شما اینجا می‌آیند. بانک‌هایی که Essage می‌خواند در تنظیمات پول آمده‌اند.</string>
+    <string name="money_month_before">ماه قبل</string>
+    <string name="money_month_after">ماه بعد</string>
+    <string name="money_month_empty">از این ماه پیام بانکی نیست.</string>
+    <string name="money_spent">خرج</string>
+    <string name="money_spent_spoken">%1$s خرج</string>
+    <string name="money_income">درآمد %1$s</string>
+    <string name="money_sent_to_people">به اشخاص %1$s</string>
+    <plurals name="money_to_label">
+        <item quantity="one">%1$s مورد بدون برچسب</item>
+        <item quantity="other">%1$s مورد بدون برچسب</item>
+    </plurals>
+    <string name="money_review">مرور</string>
+    <string name="money_spending">کجا خرج شد</string>
+    <string name="money_earning">درآمد</string>
+    <string name="money_other">حساب‌نشده</string>
+    <string name="money_accounts">حساب‌ها</string>
+    <plurals name="money_movements">
+        <item quantity="one">%1$s بار</item>
+        <item quantity="other">%1$s بار</item>
+    </plurals>
+    <string name="money_gap_out">%1$s این ماه بدون پیام رفته</string>
+    <string name="money_gap_in">%1$s این ماه بدون پیام آمده</string>
+    <string name="money_list_empty">دیگر چیزی اینجا نیست</string>
+
+    <string name="money_review_title">مرور</string>
+    <string name="money_review_done">همه برچسب دارند</string>
+    <string name="money_review_done_detail">از این ماه چیزی بدون برچسب نمانده است.</string>
+    <string name="money_labelled">در «%1$s» ثبت شد</string>
+    <string name="money_more">بیشتر</string>
+    <string name="money_change">تغییر</string>
+    <string name="money_missed_detail">وقتی گوشی قفل بود پرداخت شد</string>
+    <string name="money_note">یادداشت</string>
+    <string name="money_open_text">باز کردن پیام بانک</string>
+    <string name="money_by_remembered">از آخرین برچسبی که به این فروشگاه یا کارت دادید پر شده است.</string>
+    <string name="money_by_text">از روی پیام‌های بانک پر شده است.</string>
+
+    <string name="money_category_new">جدید</string>
+    <string name="money_category_add">افزودن دسته</string>
+    <string name="money_category_name">نام</string>
+    <string name="money_add">افزودن</string>
+    <string name="money_side_out">خرج</string>
+    <string name="money_side_in">درآمد</string>
+
+    <string name="money_cat_groceries">سوپرمارکت</string>
+    <string name="money_cat_eating_out">رستوران</string>
+    <string name="money_cat_shopping">خرید</string>
+    <string name="money_cat_transport">رفت‌وآمد</string>
+    <string name="money_cat_home">خانه</string>
+    <string name="money_cat_bills">قبض</string>
+    <string name="money_cat_health">سلامت</string>
+    <string name="money_cat_fun">تفریح</string>
+    <string name="money_cat_people">به شخص</string>
+    <string name="money_cat_fees">کارمزد بانک</string>
+    <string name="money_cat_salary">حقوق</string>
+    <string name="money_cat_sales">فروش</string>
+    <string name="money_cat_paid_back">پس گرفتم</string>
+    <string name="money_cat_interest">سود بانکی</string>
+    <string name="money_cat_other_in">درآمد نیست</string>
+    <string name="money_cat_own">حساب خودم</string>
+
+    <string name="money_group_small">مبلغ‌های کوچک</string>
+    <string name="money_group_purchases">خرید با کارت</string>
+    <string name="money_group_unknown">بدون برچسب</string>
+    <string name="money_group_deposits">واریزهای بدون برچسب</string>
+
+    <!-- The Persian calendar, first month first. -->
+    <string-array name="money_months">
+        <item>فروردین</item>
+        <item>اردیبهشت</item>
+        <item>خرداد</item>
+        <item>تیر</item>
+        <item>مرداد</item>
+        <item>شهریور</item>
+        <item>مهر</item>
+        <item>آبان</item>
+        <item>آذر</item>
+        <item>دی</item>
+        <item>بهمن</item>
+        <item>اسفند</item>
+    </string-array>
+
+    <string name="set_page_money_summary">خرج‌ها، حساب‌ها، دسته‌ها</string>
+    <string name="set_money">حساب‌وکتاب پول</string>
+    <string name="set_money_detail">پیام‌های بانک را ماه به ماه جمع می‌زند و روی کارت بانکی می‌پرسد هر پرداخت برای چه بود. همه‌چیز در همین گوشی می‌ماند.</string>
+    <string name="set_money_minimum">پرسیدن برچسب</string>
+    <string name="set_money_minimum_detail">به تومان. پرداخت‌های کوچک‌تر در «مبلغ‌های کوچک» جمع می‌شوند و چیزی نمی‌پرسند.</string>
+    <string name="set_money_accounts">حساب‌های شما</string>
+    <string name="set_money_accounts_detail">شخصی یا کاری</string>
+    <string name="set_money_accounts_reading">در حال خواندن پیام‌های بانک…</string>
+    <string name="set_money_accounts_none">حسابی پیدا نشد</string>
+    <string name="set_money_accounts_none_detail">هر حساب با اولین پیام بانکش اینجا می‌آید.</string>
+    <plurals name="set_money_account_movements">
+        <item quantity="one">%1$s پرداخت و واریز</item>
+        <item quantity="other">%1$s پرداخت و واریز</item>
+    </plurals>
+    <string name="set_money_account_settles">بیشتر روزها صبح زود واریز فروش دارد. حساب کاری است؟</string>
+    <string name="set_money_banks">بانک‌هایی که Essage می‌خواند</string>
+    <string name="set_money_banks_detail">بانک‌های پشتیبانی‌شده</string>
+    <string name="set_money_bank_none">پیامی پیدا نشد</string>
+    <plurals name="set_money_bank_accounts">
+        <item quantity="one">%1$s حساب</item>
+        <item quantity="other">%1$s حساب</item>
+    </plurals>
+    <string name="set_money_categories">دسته‌های شما</string>
+    <string name="set_money_categories_detail">در کنار دسته‌های خود Essage</string>
+    <string name="set_money_category_remove">حذف %1$s</string>
+    <string name="set_money_category_remove_detail">پرداخت‌های این دسته بدون برچسب می‌شوند.</string>
+    <string name="set_money_category_remove_confirm">حذف</string>
+    <string name="set_money_note">این بخش از پیام‌های بانک خوانده می‌شود. اگر پیامی را حذف کنید، پرداختش هم می‌رود.</string>
+    <string name="set_money_note_deleting">این بخش از پیام‌های بانک خوانده می‌شود. Essage پیام‌های قدیمی شما را خودش حذف می‌کند و پرداخت‌هایشان هم می‌روند.</string>
+</resources>

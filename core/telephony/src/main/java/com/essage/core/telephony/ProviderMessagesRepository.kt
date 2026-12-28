@@ -5,6 +5,7 @@ import android.provider.ContactsContract
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
@@ -364,6 +365,32 @@ internal class ProviderMessagesRepository(
 
     // region Messages
 
+    override suspend fun incomingSmsIn(threadIds: Collection<Long>): List<Message> = withContext(Dispatchers.IO) {
+        if (threadIds.isEmpty()) return@withContext emptyList()
+        resolver.queryList(
+            uri = Sms.CONTENT_URI,
+            projection = RECEIVED_SMS,
+            // Ids are numbers: nothing to escape.
+            selection = "${SmsColumns.TYPE} = ? AND ${SmsColumns.THREAD_ID} IN (${threadIds.joinToString(",")})",
+            selectionArgs = arrayOf(SmsType.INBOX.toString()),
+            sortOrder = "${SmsColumns.DATE} ASC, ${SmsColumns.ID} ASC",
+        ) { c -> c.toReceivedSms() }
+    }
+
+    private fun Cursor.toReceivedSms(): Message =
+        Message(
+            id = long(SmsColumns.ID),
+            threadId = long(SmsColumns.THREAD_ID),
+            address = string(SmsColumns.ADDRESS).orEmpty(),
+            body = string(SmsColumns.BODY).orEmpty(),
+            dateMillis = long(SmsColumns.DATE),
+            direction = Direction.Incoming,
+            status = MessageStatus.Received,
+            read = int(SmsColumns.READ) != 0,
+            isMms = false,
+            subscriptionId = int(SmsColumns.SUBSCRIPTION_ID, -1),
+        )
+
     override suspend fun incomingSmsBefore(
         beforeMillis: Long,
         limit: Int,
@@ -373,16 +400,7 @@ internal class ProviderMessagesRepository(
         withContext(Dispatchers.IO) {
             resolver.queryList(
                 uri = Sms.CONTENT_URI,
-                projection = arrayOf(
-                    SmsColumns.ID,
-                    SmsColumns.THREAD_ID,
-                    SmsColumns.ADDRESS,
-                    SmsColumns.BODY,
-                    SmsColumns.DATE,
-                    SmsColumns.TYPE,
-                    SmsColumns.READ,
-                    SmsColumns.SUBSCRIPTION_ID,
-                ),
+                projection = RECEIVED_SMS,
                 // Keyset paging on (date, id): the rows after the caller's last one.
                 selection = "${SmsColumns.TYPE} = ? AND ${SmsColumns.DATE} < ? AND " +
                     "(${SmsColumns.DATE} > ? OR (${SmsColumns.DATE} = ? AND ${SmsColumns.ID} > ?))",
@@ -395,20 +413,7 @@ internal class ProviderMessagesRepository(
                 ),
                 sortOrder = "${SmsColumns.DATE} ASC, ${SmsColumns.ID} ASC",
                 limit = limit,
-            ) { c ->
-                Message(
-                    id = c.long(SmsColumns.ID),
-                    threadId = c.long(SmsColumns.THREAD_ID),
-                    address = c.string(SmsColumns.ADDRESS).orEmpty(),
-                    body = c.string(SmsColumns.BODY).orEmpty(),
-                    dateMillis = c.long(SmsColumns.DATE),
-                    direction = Direction.Incoming,
-                    status = MessageStatus.Received,
-                    read = c.int(SmsColumns.READ) != 0,
-                    isMms = false,
-                    subscriptionId = c.int(SmsColumns.SUBSCRIPTION_ID, -1),
-                )
-            }
+            ) { c -> c.toReceivedSms() }
         }
 
     override suspend fun recentMessages(threadId: Long, limit: Int): List<Message> =
@@ -787,6 +792,18 @@ internal class ProviderMessagesRepository(
          */
         const val WRITTEN_SMS = "${SmsColumns.TYPE} NOT IN (${SmsType.INBOX}, ${SmsType.DRAFT}) AND " +
             "(${SmsColumns.BODY} IS NULL OR TRIM(${SmsColumns.BODY}) NOT IN ('11', '۱۱', '١١'))"
+
+        /** What [toReceivedSms] reads. */
+        val RECEIVED_SMS = arrayOf(
+            SmsColumns.ID,
+            SmsColumns.THREAD_ID,
+            SmsColumns.ADDRESS,
+            SmsColumns.BODY,
+            SmsColumns.DATE,
+            SmsColumns.TYPE,
+            SmsColumns.READ,
+            SmsColumns.SUBSCRIPTION_ID,
+        )
 
         /** Stays well below SQLite's bound-parameter limit. */
         const val MAX_SQL_ARGS = 500

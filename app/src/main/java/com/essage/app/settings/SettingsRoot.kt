@@ -150,7 +150,7 @@ internal fun SettingsRootContent(
                     GroupCard {
                         val warning = codesWarning(settings, system)
                         listOf(
-                            SettingsPage.Appearance, SettingsPage.Messages, SettingsPage.Codes,
+                            SettingsPage.Appearance, SettingsPage.Messages, SettingsPage.Codes, SettingsPage.Money,
                             SettingsPage.Spam, SettingsPage.Privacy, SettingsPage.Storage,
                         ).forEachIndexed { i, page ->
                             val warn = if (page == SettingsPage.Codes) warning else null
@@ -228,6 +228,7 @@ internal fun PageIcon(page: SettingsPage?, key: String? = null) {
         SettingsPage.Appearance -> IconTile(GlyphType.Sparkle, hue = 0f)
         SettingsPage.Messages -> IconTile(GlyphType.Send, hue = 0.15f)
         SettingsPage.Codes -> IconTile(GlyphType.Copy, hue = 0.3f)
+        SettingsPage.Money -> IconTile(GlyphType.Wallet, hue = 0.38f)
         SettingsPage.Spam -> IconTile(GlyphType.Block, hue = 0.45f)
         SettingsPage.Privacy -> MessageIconTile(MessageGlyph.Lock, hue = 0.55f)
         SettingsPage.Storage -> IconTile(GlyphType.Archive, hue = 0.65f)

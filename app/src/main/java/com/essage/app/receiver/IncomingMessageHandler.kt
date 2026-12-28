@@ -66,6 +66,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
             // A picture the user asked for has arrived: its "tap to download" notice is done.
             if (sms.isMms) PendingMmsDownloads.landed(sms.threadId).forEach { app.notifier.cancel(it.tag, it.id) }
             notify(sms)
+            app.money.arrived(sms)
         } finally {
             // The widget shows the new thread (or code) whatever happened. After the alert:
             // drawing it competes with the popup for a cold process's first second.
@@ -192,6 +193,9 @@ class IncomingMessageHandler(private val app: EssageApp) {
             val moved = card is MoneyCard.Moved
             val keep = night && movement.incoming && !moved
             if (keep) OvernightDeposits.add(app, sms.messageId)
+            // Paid with the phone in a pocket: asked at the unlock what it was for.
+            val ask = (card as? MoneyCard.Movement)?.takeUnless { it.incoming }?.ask
+            if (possible && ask != null && ask.chosen == null) OvernightDeposits.addPayment(app, sms.messageId)
             // Both banks tell about a move between the user's own accounts: one sound is enough.
             app.notifier.showMessage(sms, sender, title, silent = keep || (moved && !night))
             return

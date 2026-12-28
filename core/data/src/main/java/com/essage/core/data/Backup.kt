@@ -15,7 +15,7 @@ data class ImportResult(
     val failed: Int,
     /**
      * Settings taken from the backup: pinned / archived / muted conversations (new or changed),
-     * blocked senders, spam list entries, and drafts, scheduled messages and code rules that were not here yet.
+     * blocked senders, spam list entries, and drafts, scheduled messages, code rules and money labels that were not here yet.
      */
     val prefsRestored: Int,
     /** Messages left out because Essage was not the default SMS app (only that app may write them). */

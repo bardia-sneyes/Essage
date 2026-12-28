@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,7 +69,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  * search button rises into its leading corner; it opens search the way the pill does. While
  * anything is unread ([markAllShown]) it offers "Mark all read", which asks before it acts. While
  * there are [discounts], codes that may still work, a % button counts them and leads to them, until
- * the compact title needs its room.
+ * the compact title needs its room. With [money], a wallet beside it leads to the Money screen.
  */
 @Composable
 internal fun InboxTopBar(
@@ -83,6 +84,8 @@ internal fun InboxTopBar(
     onOpenSettings: () -> Unit,
     discounts: Int = 0,
     onOpenDiscounts: () -> Unit = {},
+    money: Boolean = false,
+    onOpenMoney: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val markAll = rememberAskFirst()
@@ -123,7 +126,7 @@ internal fun InboxTopBar(
             AnimatedVisibility(
                 visible = markAllShown,
                 // Outside the fade and scale, whose layer would cut the pill to this width.
-                modifier = Modifier.discRoom(EssageTheme.spacing.s),
+                modifier = Modifier.discRoom(EssageTheme.spacing.s, others = if (atTop && money && discounts > 0) 3 else 2),
                 enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
                     scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
                 exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
@@ -136,20 +139,14 @@ internal fun InboxTopBar(
             }
             // One slot of the bar, so the gap between the two comes and goes along with the button.
             Row {
-                AnimatedVisibility(
-                    visible = discounts > 0 && atTop,
-                    enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
-                        fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
-                        scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
-                    exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
-                        fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
-                        scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
-                ) {
+                BarExtra(visible = money && atTop) {
+                    GlyphButton(type = GlyphType.Wallet, label = stringResource(R.string.money_title), onClick = onOpenMoney)
+                }
+                BarExtra(visible = discounts > 0 && atTop) {
                     GlyphButton(
                         type = GlyphType.Percent,
                         label = stringResource(R.string.discounts_button, localDigits(counted.intValue)),
                         onClick = onOpenDiscounts,
-                        modifier = Modifier.padding(end = EssageTheme.spacing.s),
                         badge = counted.intValue,
                     )
                 }
@@ -159,14 +156,31 @@ internal fun InboxTopBar(
     )
 }
 
+/** A button that is only there at the top of the list; its gap comes and goes along with it. */
+@Composable
+private fun RowScope.BarExtra(visible: Boolean, button: @Composable () -> Unit) {
+    val reduced = EssageTheme.reducedMotion
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
+            fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
+        exit = shrinkHorizontally(EssageMotion.standard<IntSize>().orSnap(reduced), clip = false) +
+            fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
+            scaleOut(EssageMotion.snappy<Float>().orSnap(reduced), targetScale = 0.6f),
+    ) {
+        Box(Modifier.padding(end = EssageTheme.spacing.s)) { button() }
+    }
+}
+
 /**
  * Takes no more room in the bar than the disc does, however wide the pill: the rest reaches toward
  * the middle of the bar, so nothing around it moves.
  */
-private fun Modifier.discRoom(gap: Dp) = layout { measurable, constraints ->
+private fun Modifier.discRoom(gap: Dp, others: Int) = layout { measurable, constraints ->
     val disc = TouchSize.roundToPx()
-    // Clear of the settings button, and of search across the bar or discounts: they are never both there.
-    val room = constraints.maxWidth - (disc + gap.roundToPx()) * 2
+    // Clear of the [others]: settings, and search across the bar or, at the top, discounts and money.
+    val room = constraints.maxWidth - (disc + gap.roundToPx()) * others
     val pill = measurable.measure(constraints.copy(minWidth = 0, maxWidth = room.coerceAtLeast(disc)))
     val width = minOf(disc, pill.width)
     layout(width, pill.height) { pill.placeRelative(width - pill.width, 0) }

@@ -14,6 +14,7 @@ import android.util.JsonReader
 import android.util.JsonWriter
 import android.util.Log
 import androidx.core.net.toUri
+import com.essage.core.intelligence.MoneyData
 import com.essage.core.otp.SenderOtpRule
 import com.essage.core.telephony.Telephony
 import kotlinx.coroutines.CancellationException
@@ -33,7 +34,7 @@ import java.io.OutputStreamWriter
 
 /**
  * What a backup carries besides messages, conversation flags, blocked numbers and spam lists:
- * drafts, waiting scheduled messages and per-sender code rules. [database] is read for the code
+ * drafts, waiting scheduled messages, per-sender code rules and what the user said about their money. [database] is read for the code
  * rules, which [OtpSenderRules] cannot list.
  */
 internal class BackupStores(
@@ -41,6 +42,7 @@ internal class BackupStores(
     val scheduled: ScheduledMessages,
     val otpRules: OtpSenderRules,
     val database: DataDatabase,
+    val money: SqlMoney,
 )
 
 /** [Backup] reading and writing the Telephony provider. */
@@ -184,6 +186,7 @@ internal class ProviderBackup(
                 .filter { it.state == ScheduledState.Pending && it.attachments.isEmpty() && it.text.isNotBlank() }
                 .map { ScheduledRecord(it.addresses, it.text, it.sendAtMillis, it.createdAtMillis) },
             otpRules = extras?.let { otpRuleRecords(it.database) }.orEmpty(),
+            money = extras?.money?.current() ?: MoneyData(),
         )
     }
 
@@ -596,6 +599,7 @@ internal class ProviderBackup(
             val rule = if (r.never) SenderOtpRule.Never else SenderOtpRule.Pick(r.index, r.length)
             if (attempt("code rule") { stores.otpRules.set(r.key, rule) }) restored++
         }
+        attempt("money label") { restored += stores.money.restore(backup.money) }
         return restored
     }
 

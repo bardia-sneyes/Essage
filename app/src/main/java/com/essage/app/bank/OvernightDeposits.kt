@@ -16,9 +16,11 @@ import com.essage.app.EssageApp
 import com.essage.app.essageApp
 import com.essage.app.otp.OtpOverlay
 import com.essage.app.otp.PopupLog
+import com.essage.app.receiver.IncomingBoost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,7 +31,8 @@ import java.time.ZoneId
 
 /**
  * Deposits that arrive at night on a locked phone make no sound; the first unlock shows them
- * together in one card. Their silent notifications wait in the shade as usual.
+ * together in one card. Their silent notifications wait in the shade as usual. Payments made on a
+ * locked phone, at any hour, wait here too when Money wants to know what they were for.
  *
  * Only the messages' ids are kept. A text read or deleted before the unlock is left out, and
  * nothing older than a day is shown.
@@ -41,6 +44,7 @@ object OvernightDeposits {
     private const val TAG = "OvernightDeposits"
     private const val PREFS = "overnight_deposits"
     private const val KEY_IDS = "ids"
+    private const val KEY_PAYMENTS = "payments"
     private const val KEY_SINCE = "since"
 
     /** Midnight until this hour is night. */
@@ -65,15 +69,25 @@ object OvernightDeposits {
 
     /** Keeps [messageId] for the card at the next unlock. */
     fun add(app: EssageApp, messageId: Long, now: Long = System.currentTimeMillis()) {
+        keep(app, KEY_IDS, messageId, now)
+        PopupLog.add(app, "Night deposit kept for the next unlock")
+    }
+
+    /** Keeps the payment in the text [messageId], to ask at the next unlock what it was for. */
+    fun addPayment(app: EssageApp, messageId: Long, now: Long = System.currentTimeMillis()) {
+        keep(app, KEY_PAYMENTS, messageId, now)
+        PopupLog.add(app, "Payment kept for the next unlock")
+    }
+
+    private fun keep(app: EssageApp, key: String, messageId: Long, now: Long) {
         synchronized(lock) {
             val prefs = prefs(app)
-            val ids = prefs.getStringSet(KEY_IDS, null).orEmpty()
+            val first = !hasPending(app)
             prefs.edit {
-                putStringSet(KEY_IDS, ids + messageId.toString())
-                if (ids.isEmpty()) putLong(KEY_SINCE, now)
+                putStringSet(key, prefs.getStringSet(key, null).orEmpty() + messageId.toString())
+                if (first) putLong(KEY_SINCE, now)
             }
         }
-        PopupLog.add(app, "Night deposit kept for the next unlock")
         watch(app)
     }
 
@@ -82,55 +96,69 @@ object OvernightDeposits {
         if (hasPending(app)) watch(app)
     }
 
-    internal fun hasPending(context: Context): Boolean = !prefs(context).getStringSet(KEY_IDS, null).isNullOrEmpty()
+    internal fun hasPending(context: Context): Boolean =
+        listOf(KEY_IDS, KEY_PAYMENTS).any { !prefs(context).getStringSet(it, null).isNullOrEmpty() }
+
+    private fun ids(context: Context, key: String): Set<Long> =
+        prefs(context).getStringSet(key, null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() }
 
     /** Shows what is kept if the phone is unlocked; true when nothing is left to wait for. */
     suspend fun check(app: EssageApp, now: Long = System.currentTimeMillis()): Boolean = showing.withLock {
-        val prefs = prefs(app)
-        val (ids, since) = synchronized(lock) {
-            prefs.getStringSet(KEY_IDS, null).orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() } to prefs.getLong(KEY_SINCE, 0L)
+        val (ids, payments, since) = synchronized(lock) {
+            Triple(ids(app, KEY_IDS), ids(app, KEY_PAYMENTS), prefs(app).getLong(KEY_SINCE, 0L))
         }
-        if (ids.isEmpty()) {
+        if (ids.isEmpty() && payments.isEmpty()) {
             stop(app)
             return true
         }
         val wanted = app.settings.current.bankCards && Settings.canDrawOverlays(app) && now - since in 0..MAX_AGE_MILLIS
         if (wanted && !unlocked(app)) return false
-        val card = if (!wanted) {
-            null
-        } else {
+        val recent = if (wanted) {
             // A little before the first one was kept: its own date is when the network took it.
-            val kept = app.telephony.repository.incomingSmsBefore(Long.MAX_VALUE, MAX_READ, since - MAX_AGE_MILLIS, -1L)
-                .filter { it.id in ids && !it.read }
-            app.bankCards.overnight(kept)
+            app.telephony.repository.incomingSmsBefore(Long.MAX_VALUE, MAX_READ, since - MAX_AGE_MILLIS, -1L)
+        } else {
+            emptyList()
         }
+        val unread = recent.filterNot { it.read }.mapTo(HashSet()) { it.id }
+        val gone = ArrayList<CompletableDeferred<Unit>>()
+        val shown = show(app, app.bankCards.overnight(recent.filter { it.id in ids && it.id in unread }), KEY_IDS, ids, gone) &&
+            show(app, app.bankCards.missed(recent, payments intersect unread), KEY_PAYMENTS, payments, gone)
+        // Essage stays awake for as long as the cards do.
+        withTimeoutOrNull(SHOWN_WAIT_MILLIS) { gone.awaitAll() }
+        shown && !hasPending(app)
+    }
+
+    /** Shows [card], if there is one, and forgets the [ids] it stands for; false when it must wait. */
+    private suspend fun show(app: EssageApp, card: MoneyCard?, key: String, ids: Set<Long>, gone: MutableList<CompletableDeferred<Unit>>): Boolean {
         if (card != null) {
-            val gone = CompletableDeferred<Unit>()
+            val done = CompletableDeferred<Unit>()
             // Behind another popup it waits its turn; a code on screen comes first, so try again later.
             val shown = withContext(Dispatchers.Main) {
+                // A question can stay up longer than a receiver may run.
+                val boost = if (key == KEY_PAYMENTS) IncomingBoost.hold(app) else null
                 OtpOverlay.showMoney(
                     app,
                     card,
-                    onUnseen = { PopupLog.add(app, "Night deposits: the popup was hidden") },
-                    onGone = { gone.complete(Unit) },
-                )
+                    onUnseen = { PopupLog.add(app, "Kept for the unlock: the popup was hidden") },
+                    onGone = {
+                        IncomingBoost.release(boost)
+                        done.complete(Unit)
+                    },
+                ).also { if (!it) IncomingBoost.release(boost) }
             }
             if (!shown) return false
-            forget(app, ids)
-            // Essage stays awake for as long as the card does.
-            withTimeoutOrNull(SHOWN_WAIT_MILLIS) { gone.await() }
-        } else {
-            forget(app, ids)
+            gone += done
         }
-        !hasPending(app)
+        forget(app, key, ids)
+        return true
     }
 
     /** Only these: another text may have come meanwhile. */
-    private fun forget(app: EssageApp, ids: Set<Long>) {
+    private fun forget(app: EssageApp, key: String, ids: Set<Long>) {
         synchronized(lock) {
             val prefs = prefs(app)
-            val left = prefs.getStringSet(KEY_IDS, null).orEmpty() - ids.mapTo(HashSet()) { it.toString() }
-            prefs.edit { putStringSet(KEY_IDS, left) }
+            val left = prefs.getStringSet(key, null).orEmpty() - ids.mapTo(HashSet()) { it.toString() }
+            prefs.edit { putStringSet(key, left) }
         }
         if (!hasPending(app)) stop(app)
     }

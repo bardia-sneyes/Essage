@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="money_title">Money</string>
+    <string name="money_settings">Money settings</string>
+    <string name="money_personal">Personal</string>
+    <string name="money_business">Business</string>
+    <string name="money_empty_title">No payments yet</string>
+    <string name="money_empty_detail">Payments and deposits show up here from your bank\'s texts. Money settings list the banks Essage can read.</string>
+    <string name="money_month_before">Month before</string>
+    <string name="money_month_after">Month after</string>
+    <string name="money_month_empty">No bank texts from this month.</string>
+    <string name="money_spent">Spent</string>
+    <string name="money_spent_spoken">%1$s spent</string>
+    <string name="money_income">Income %1$s</string>
+    <string name="money_sent_to_people">Sent to people %1$s</string>
+    <plurals name="money_to_label">
+        <item quantity="one">%1$s to label</item>
+        <item quantity="other">%1$s to label</item>
+    </plurals>
+    <string name="money_review">Review</string>
+    <string name="money_spending">Where it went</string>
+    <string name="money_earning">Income</string>
+    <string name="money_other">Not counted</string>
+    <string name="money_accounts">Accounts</string>
+    <plurals name="money_movements">
+        <item quantity="one">%1$s time</item>
+        <item quantity="other">%1$s times</item>
+    </plurals>
+    <string name="money_gap_out">%1$s left without a text this month</string>
+    <string name="money_gap_in">%1$s came in without a text this month</string>
+    <string name="money_list_empty">Nothing here any more</string>
+
+    <string name="money_review_title">Review</string>
+    <string name="money_review_done">All labelled</string>
+    <string name="money_review_done_detail">Nothing is left to label this month.</string>
+    <string name="money_labelled">Filed under %1$s</string>
+    <string name="money_more">More</string>
+    <string name="money_change">Change</string>
+    <string name="money_missed_detail">Paid while your phone was locked</string>
+    <string name="money_note">Add a note</string>
+    <string name="money_open_text">Open the bank\'s text</string>
+    <string name="money_by_remembered">Filled in from the last time you labelled this shop or card.</string>
+    <string name="money_by_text">Filled in from the bank\'s texts.</string>
+
+    <string name="money_category_new">New</string>
+    <string name="money_category_add">Add a category</string>
+    <string name="money_category_name">Name</string>
+    <string name="money_add">Add</string>
+    <string name="money_side_out">Money out</string>
+    <string name="money_side_in">Income</string>
+
+    <string name="money_cat_groceries">Groceries</string>
+    <string name="money_cat_eating_out">Eating out</string>
+    <string name="money_cat_shopping">Shopping</string>
+    <string name="money_cat_transport">Transport</string>
+    <string name="money_cat_home">Home</string>
+    <string name="money_cat_bills">Bills</string>
+    <string name="money_cat_health">Health</string>
+    <string name="money_cat_fun">Fun</string>
+    <string name="money_cat_people">To a person</string>
+    <string name="money_cat_fees">Bank fees</string>
+    <string name="money_cat_salary">Salary</string>
+    <string name="money_cat_sales">Sales</string>
+    <string name="money_cat_paid_back">Paid back</string>
+    <string name="money_cat_interest">Interest</string>
+    <string name="money_cat_other_in">Not income</string>
+    <string name="money_cat_own">My own account</string>
+
+    <string name="money_group_small">Small amounts</string>
+    <string name="money_group_purchases">Card purchases</string>
+    <string name="money_group_unknown">Not labelled</string>
+    <string name="money_group_deposits">Deposits without a label</string>
+
+    <!-- The Persian calendar, first month first. -->
+    <string-array name="money_months">
+        <item>Farvardin</item>
+        <item>Ordibehesht</item>
+        <item>Khordad</item>
+        <item>Tir</item>
+        <item>Mordad</item>
+        <item>Shahrivar</item>
+        <item>Mehr</item>
+        <item>Aban</item>
+        <item>Azar</item>
+        <item>Dey</item>
+        <item>Bahman</item>
+        <item>Esfand</item>
+    </string-array>
+
+    <string name="set_page_money_summary">Spending, accounts, categories</string>
+    <string name="set_money">Track my money</string>
+    <string name="set_money_detail">Adds up your bank texts by month, and asks on bank cards what a payment was for. Everything stays on this phone.</string>
+    <string name="set_money_minimum">Ask for a label</string>
+    <string name="set_money_minimum_detail">In Tomans. Smaller payments count as \"Small amounts\" and never ask.</string>
+    <string name="set_money_accounts">Your accounts</string>
+    <string name="set_money_accounts_detail">Personal or business</string>
+    <string name="set_money_accounts_reading">Reading your bank texts…</string>
+    <string name="set_money_accounts_none">No accounts found</string>
+    <string name="set_money_accounts_none_detail">An account shows up here with its first bank text.</string>
+    <plurals name="set_money_account_movements">
+        <item quantity="one">%1$s payment or deposit</item>
+        <item quantity="other">%1$s payments and deposits</item>
+    </plurals>
+    <string name="set_money_account_settles">Gets card sales early most mornings. Is it a business account?</string>
+    <string name="set_money_banks">Banks Essage can read</string>
+    <string name="set_money_banks_detail">Supported banks</string>
+    <string name="set_money_bank_none">No texts found</string>
+    <plurals name="set_money_bank_accounts">
+        <item quantity="one">%1$s account</item>
+        <item quantity="other">%1$s accounts</item>
+    </plurals>
+    <string name="set_money_categories">Your categories</string>
+    <string name="set_money_categories_detail">Next to the ones Essage has</string>
+    <string name="set_money_category_remove">Remove %1$s</string>
+    <string name="set_money_category_remove_detail">Payments filed under it will have no label.</string>
+    <string name="set_money_category_remove_confirm">Remove</string>
+    <string name="set_money_note">Money is read from your bank texts. If you delete a text, its payment goes too.</string>
+    <string name="set_money_note_deleting">Money is read from your bank texts. Essage deletes your old messages by itself, and their payments go too.</string>
+</resources>

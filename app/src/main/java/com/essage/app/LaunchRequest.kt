@@ -36,9 +36,14 @@ sealed interface LaunchRequest {
     /** The app icon's "Discounts" shortcut. */
     data object Discounts : LaunchRequest
 
+    /** "Review" on the card about payments made while the phone was locked. */
+    data object MoneyReview : LaunchRequest
+
     companion object {
         /** Named in res/xml/shortcuts.xml. */
         const val ACTION_DISCOUNTS = "com.essage.action.DISCOUNTS"
+
+        const val ACTION_MONEY_REVIEW = "com.essage.action.MONEY_REVIEW"
 
         private val smsSchemes = setOf("sms", "smsto", "mms", "mmsto")
 
@@ -62,6 +67,7 @@ sealed interface LaunchRequest {
 
             return when (intent.action) {
                 ACTION_DISCOUNTS -> Discounts
+                ACTION_MONEY_REVIEW -> MoneyReview
                 Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
                     val data = intent.data ?: return null
                     val scheme = data.scheme?.lowercase() ?: return null

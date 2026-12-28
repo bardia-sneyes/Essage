@@ -39,9 +39,10 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     private var marked = 0
     private var searches = 0
     private var opened = 0
+    private var wallets = 0
 
     @Composable
-    private fun Inbox(persian: Boolean = false, codes: Int = 0, onOpenSearch: () -> Unit = { searches++ }) {
+    private fun Inbox(persian: Boolean = false, codes: Int = 0, money: Boolean = false, onOpenSearch: () -> Unit = { searches++ }) {
         val base = if (persian) Fakes.inboxPersian else Fakes.inboxPopulated
         // Enough rows to scroll the header away.
         val rows = List(4) { copy ->
@@ -66,6 +67,8 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             },
             discounts = codes,
             onOpenDiscounts = { opened++ },
+            money = money,
+            onOpenMoney = { wallets++ },
         )
     }
 
@@ -149,6 +152,27 @@ class InboxTopBarScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun largestTextLeavesRoomForDiscounts() {
         snap("inbox-bar-codes-largest", fontScale = 1.5f, textScale = 1.15f) { Inbox(codes = 128) }
         askWithCodes("inbox-bar-codes-ask-largest", MARK)
+    }
+
+    @Test
+    fun moneyIsInTheBarBesideDiscounts() {
+        snap("inbox-bar-money") { Inbox(codes = 3, money = true) }
+        compose.onNodeWithContentDescription("Money").assertIsDisplayed().performClick()
+        assertEquals(1, wallets)
+        askWithCodes("inbox-bar-money-ask", MARK)
+    }
+
+    @Test
+    @Config(qualifiers = "+fa")
+    fun persianMoneyInTheBar() {
+        snap("inbox-bar-money-fa", rtl = true) { Inbox(persian = true, codes = 12, money = true) }
+        askWithCodes("inbox-bar-money-ask-fa", "خواندن همه")
+    }
+
+    @Test
+    fun largestTextLeavesRoomForMoney() {
+        snap("inbox-bar-money-largest", fontScale = 1.5f, textScale = 1.15f) { Inbox(codes = 128, money = true) }
+        askWithCodes("inbox-bar-money-ask-largest", MARK)
     }
 
     private fun askWithCodes(name: String, mark: String) {

@@ -3,6 +3,9 @@ package com.essage.core.data
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
+import com.essage.core.intelligence.MoneyCategory
+import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyMark
 import java.util.Base64
 
 /** The backup file could not be read: not an Essage backup, newer version, or corrupt. */
@@ -23,7 +26,9 @@ class BackupFormatException(message: String, cause: Throwable? = null) : Excepti
  *               "learned": [ { "body", "sender", "hide" } ] },  (learned: the texts the ad filter learned from; optional)
  *     "drafts": [ { "addresses": [ ... ], "text", "updatedAt" } ],            (optional, only when present)
  *     "scheduled": [ { "addresses": [ ... ], "text", "sendAt", "createdAt" } ], (optional; pending, text only)
- *     "otpRules": [ { "key": "<normalized sender>", "kind": "never" | "pick", "index", "length" } ] (optional)
+ *     "otpRules": [ { "key": "<normalized sender>", "kind": "never" | "pick", "index", "length" } ], (optional)
+ *     "money": { "marks": [ { "key", "category", "payee", "card", "note", "updatedAt" } ],   (optional; labels on bank movements)
+ *                "accounts": [ { "key", "business" } ], "categories": [ { "id", "name", "incoming" } ] }
  *   },
  *   "sms": [ { "address", "body", "date", "dateSent", "type", "read", "seen", "status",
  *              "subject", "serviceCenter", "protocol", "locked" } ],
@@ -100,6 +105,7 @@ internal data class BackupPrefs(
     val drafts: List<DraftRecord> = emptyList(),
     val scheduled: List<ScheduledRecord> = emptyList(),
     val otpRules: List<OtpRuleRecord> = emptyList(),
+    val money: MoneyData = MoneyData(),
 )
 
 internal data class SmsRecord(
@@ -253,9 +259,35 @@ internal class BackupWriter(private val json: JsonWriter) {
             }
             json.endArray()
         }
+        if (prefs.money != MoneyData()) money(prefs.money)
         json.endObject()
         json.name("sms").beginArray()
         inSms = true
+    }
+
+    private fun money(money: MoneyData) {
+        json.name("money").beginObject()
+        json.name("marks").beginArray()
+        money.marks.values.forEach { m ->
+            json.beginObject()
+            json.name("key").value(m.key)
+            json.optional("category", m.category)
+            json.optional("payee", m.payee)
+            json.optional("card", m.card)
+            json.optional("note", m.note)
+            json.name("updatedAt").value(m.updatedAtMillis)
+            json.endObject()
+        }
+        json.endArray()
+        json.name("accounts").beginArray()
+        money.business.forEach { (key, business) -> json.beginObject().name("key").value(key).name("business").value(business).endObject() }
+        json.endArray()
+        json.name("categories").beginArray()
+        money.custom.forEach { c ->
+            json.beginObject().name("id").value(c.id).name("name").value(c.name).name("incoming").value(c.side == MoneyCategory.Side.In).endObject()
+        }
+        json.endArray()
+        json.endObject()
     }
 
     private fun senders(list: List<SpamSenderRecord>) {
@@ -496,6 +528,7 @@ internal class BackupReader(private val json: JsonReader) {
         var drafts: List<DraftRecord> = emptyList()
         var scheduled: List<ScheduledRecord> = emptyList()
         var otpRules: List<OtpRuleRecord> = emptyList()
+        var money = MoneyData()
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
@@ -532,11 +565,78 @@ internal class BackupReader(private val json: JsonReader) {
                 "drafts" -> drafts = readArray(::readDraft)
                 "scheduled" -> scheduled = readArray(::readScheduled)
                 "otpRules" -> otpRules = readArray(::readOtpRule).filterNotNull()
+                "money" -> money = readMoney()
                 else -> json.skipValue()
             }
         }
         json.endObject()
-        return BackupPrefs(conversations, blocked, spam, drafts, scheduled, otpRules)
+        return BackupPrefs(conversations, blocked, spam, drafts, scheduled, otpRules, money)
+    }
+
+    private fun readMoney(): MoneyData {
+        var money = MoneyData()
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "marks" -> money = money.copy(marks = readArray(::readMark).filterNotNull().associateBy { it.key })
+                "accounts" -> money = money.copy(business = readArray(::readAccount).filterNotNull().toMap())
+                "categories" -> money = money.copy(custom = readArray(::readCategory).filterNotNull())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return money
+    }
+
+    private fun readMark(): MoneyMark? {
+        var mark = MoneyMark("")
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "key" -> mark = mark.copy(key = nullableString().orEmpty())
+                "category" -> mark = mark.copy(category = nullableString())
+                "payee" -> mark = mark.copy(payee = nullableString())
+                "card" -> mark = mark.copy(card = nullableString())
+                "note" -> mark = mark.copy(note = nullableString())
+                "updatedAt" -> mark = mark.copy(updatedAtMillis = json.nextLong())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return mark.takeIf { it.key.isNotEmpty() }
+    }
+
+    private fun readAccount(): Pair<String, Boolean>? {
+        var key: String? = null
+        var business = false
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "key" -> key = nullableString()
+                "business" -> business = json.nextBoolean()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return key?.takeIf { it.isNotEmpty() }?.let { it to business }
+    }
+
+    private fun readCategory(): MoneyCategory? {
+        var id: String? = null
+        var name: String? = null
+        var incoming = false
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "id" -> id = nullableString()
+                "name" -> name = nullableString()
+                "incoming" -> incoming = json.nextBoolean()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        if (id.isNullOrEmpty() || name.isNullOrBlank()) return null
+        return MoneyCategory(id, if (incoming) MoneyCategory.Side.In else MoneyCategory.Side.Out, name = name)
     }
 
     private fun readDraft(): DraftRecord {

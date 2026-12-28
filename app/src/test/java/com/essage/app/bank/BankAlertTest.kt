@@ -60,6 +60,7 @@ class BankAlertTest {
         OtpOverlay.drawnForTest = true
         ShadowContentResolver.registerProviderInternal("sms", Robolectric.buildContentProvider(FakeSmsStore::class.java).get().also { it.rows = store.rows })
         app.settings.update { before }
+        app.getSharedPreferences("overnight_deposits", 0).edit().clear().commit()
     }
 
     @After
@@ -268,6 +269,75 @@ class BankAlertTest {
         val saman = night.accounts.first()
         assertEquals(100_000_000L to 180_000_000L, saman.before to saman.after)
         assertFalse(OvernightDeposits.hasPending(app))
+    }
+
+    /** What the unlock shows for [ids], paid while the phone was locked. */
+    private fun afterUnlock(ids: List<Long>, now: Long): MoneyCard? {
+        ids.forEach { OvernightDeposits.addPayment(app, it, now - 3 * HOUR) }
+        var seen: MoneyCard? = null
+        val watcher = Thread { while (seen == null && !Thread.interrupted()) { seen = card; Thread.sleep(1) } }.apply { start() }
+        assertTrue(offMain { OvernightDeposits.check(app) })
+        watcher.interrupt()
+        assertFalse(OvernightDeposits.hasPending(app))
+        return seen
+    }
+
+    @Test
+    fun aPaymentCardAsksWhatItWasFor() {
+        arrives(SAMAN, samanOut("12,400,000", "173,600,000"))
+        val ask = (card as MoneyCard.Movement).ask
+        assertEquals(3, ask?.suggested?.size)
+        assertNull(ask?.chosen)
+    }
+
+    @Test
+    fun aSmallPaymentCardAsksNothing() {
+        arrives(SAMAN, samanOut("900,000", "173,600,000"))
+        assertNull((card as MoneyCard.Movement).ask)
+    }
+
+    /** With Money off, bank cards are exactly what they were before it came. */
+    @Test
+    fun withMoneyOffCardsAskNothingAndLeaveAsBefore() {
+        app.settings.update { it.copy(money = false) }
+        arrives(SAMAN, samanOut("12,400,000", "173,600,000"))
+        assertNull((card as MoneyCard.Movement).ask)
+        OtpOverlay.dismiss()
+        keyguard.setKeyguardLocked(true)
+        arrives(SAMAN, samanOut("22,400,000", "151,200,000"))
+        assertFalse("nothing waits for the unlock", OvernightDeposits.hasPending(app))
+        assertTrue(alerts(threadPosts().last()))
+    }
+
+    @Test
+    fun aPaymentOnALockedPhoneAlertsAndWaitsToBeAsked() {
+        keyguard.setKeyguardLocked(true)
+        arrives(SAMAN, samanOut("12,400,000", "173,600,000"))
+        assertTrue(alerts(threadPosts().single()))
+        assertTrue(OvernightDeposits.hasPending(app))
+    }
+
+    @Test
+    fun onePaymentMissedIsAskedAtTheUnlock() {
+        val now = System.currentTimeMillis()
+        val seen = afterUnlock(listOf(stored(SAMAN, samanOut("12,400,000", "173,600,000"), at = now - HOUR)), now)
+        assertNotNull((seen as MoneyCard.Movement).ask)
+    }
+
+    @Test
+    fun severalMissedPaymentsLeadToTheList() {
+        val now = System.currentTimeMillis()
+        val seen = afterUnlock(
+            listOf(
+                stored(SAMAN, samanOut("12,400,000", "173,600,000"), at = now - 2 * HOUR),
+                stored(MELLAT, mellatOut("8,000,000", "40,000,000"), at = now - HOUR),
+                stored(MELLAT, mellatOut("9,000,000", "31,000,000"), read = true, at = now - HOUR + 5),
+                stored(MELLAT, mellatOut("100,000", "30,900,000"), at = now - HOUR + 9),
+            ),
+            now,
+        ) as MoneyCard.Missed
+        assertEquals("not the one read already, nor the small one", 2, seen.count)
+        assertEquals(20_400_000L, seen.rials)
     }
 
     @Test

@@ -31,6 +31,7 @@ class EssageData private constructor(context: Context) {
     )
     private val blockingImpl = SystemBlocking(appContext, database)
     private val otpRulesImpl = SqlOtpRules(database)
+    private val moneyImpl = SqlMoney(database)
 
     val conversations: ConversationPrefs get() = prefsImpl
 
@@ -42,6 +43,9 @@ class EssageData private constructor(context: Context) {
     /** What the user said about each sender's one-time codes. */
     val otpRules: OtpSenderRules get() = otpRulesImpl
 
+    /** Labels on bank movements, business accounts and the user's own categories. */
+    val money: MoneyStore get() = moneyImpl
+
     /** Unsent composer text per conversation. */
     val drafts: Drafts = SqlDrafts(database)
 
@@ -52,7 +56,7 @@ class EssageData private constructor(context: Context) {
 
     val backup: Backup = ProviderBackup(
         appContext, prefsImpl, blockingImpl, spamImpl, telephony,
-        stores = BackupStores(drafts, scheduled, otpRulesImpl, database),
+        stores = BackupStores(drafts, scheduled, otpRulesImpl, database, moneyImpl),
     )
 
     companion object {

@@ -221,6 +221,9 @@ interface MessagesRepository {
         afterId: Long = -1L,
     ): List<Message> = emptyList()
 
+    /** Every received text (SMS only) in [threadIds], oldest first. Runs on IO. */
+    suspend fun incomingSmsIn(threadIds: Collection<Long>): List<Message> = emptyList()
+
     /**
      * Deletes every SMS and MMS dated before [beforeMillis] (drafts and locked messages stay).
      * [onlyThreads] limits it to those threads (an empty list deletes nothing); [keepThreads],

@@ -317,7 +317,7 @@ object BankTexts {
         "خرید" in what || "پایانه" in what -> if (incoming) BankMovement.Kind.Other else BankMovement.Kind.Purchase
         "قبض" in what || "قبوض" in what -> BankMovement.Kind.Bill
         "سود" in what -> BankMovement.Kind.Interest
-        "انتقال" in what || "پایا" in what || "ساتنا" in what -> BankMovement.Kind.Transfer
+        "انتقال" in what || "کارت به کارت" in what || "پایا" in what || "ساتنا" in what -> BankMovement.Kind.Transfer
         else -> BankMovement.Kind.Other
     }
 

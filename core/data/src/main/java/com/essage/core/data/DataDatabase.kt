@@ -18,7 +18,8 @@ internal const val TAG = "EssageData"
  * drafts and starred messages; 5 adds a name per conversation (group names); 6 drops the curated
  * default spam words (the list now holds only the user's own); 7 rewrites stored participant,
  * block and one-time-code keys that contain Persian or Arabic-Indic digits to the ASCII form
- * [ParticipantKey] now produces.
+ * [ParticipantKey] now produces; 8 adds the texts the ad filter learned from; 9 adds what the user
+ * said about their money (labels, business accounts, own categories).
  *
  * Every change so far only adds tables or columns, or rewrites values, so the schema stays readable
  * by older code. That is why [onDowngrade] keeps the data instead of wiping it (see there). A change
@@ -76,6 +77,7 @@ internal class DataDatabase(context: Context) :
         createOtpRuleTable(db)
         createMessageTables(db)
         createSpamFeedbackTable(db)
+        createMoneyTables(db)
     }
 
     /**
@@ -98,6 +100,41 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 6) db.delete(SpamWords.TABLE, "${SpamWords.IS_DEFAULT} = 1", null)
         if (oldVersion < 7) rewriteNonAsciiKeys(db)
         if (oldVersion < 8) createSpamFeedbackTable(db)
+        if (oldVersion < 9) createMoneyTables(db)
+    }
+
+    /** Version 9: labels on bank movements, whose accounts are a business's, and the user's categories. */
+    private fun createMoneyTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${MoneyMarks.TABLE} (
+                ${MoneyMarks.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${MoneyMarks.CATEGORY} TEXT,
+                ${MoneyMarks.PAYEE} TEXT,
+                ${MoneyMarks.CARD} TEXT,
+                ${MoneyMarks.NOTE} TEXT,
+                ${MoneyMarks.UPDATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${MoneyAccounts.TABLE} (
+                ${MoneyAccounts.KEY} TEXT PRIMARY KEY NOT NULL,
+                ${MoneyAccounts.BUSINESS} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${MoneyCategories.TABLE} (
+                ${MoneyCategories.ID} TEXT PRIMARY KEY NOT NULL,
+                ${MoneyCategories.NAME} TEXT NOT NULL,
+                ${MoneyCategories.INCOMING} INTEGER NOT NULL,
+                ${MoneyCategories.CREATED_AT} INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     /** Version 8: texts the user judged ("Spam" / "Not spam"), which the ad filter learns from. */
@@ -308,6 +345,30 @@ internal class DataDatabase(context: Context) :
         const val CREATED_AT = "created_at"
     }
 
+    object MoneyMarks {
+        const val TABLE = "money_marks"
+        const val KEY = "movement_key"
+        const val CATEGORY = "category"
+        const val PAYEE = "payee"
+        const val CARD = "card"
+        const val NOTE = "note"
+        const val UPDATED_AT = "updated_at"
+    }
+
+    object MoneyAccounts {
+        const val TABLE = "money_accounts"
+        const val KEY = "account_key"
+        const val BUSINESS = "business"
+    }
+
+    object MoneyCategories {
+        const val TABLE = "money_categories"
+        const val ID = "category_id"
+        const val NAME = "name"
+        const val INCOMING = "incoming"
+        const val CREATED_AT = "created_at"
+    }
+
     object Drafts {
         const val TABLE = "message_drafts"
         const val ID = "_id"
@@ -334,7 +395,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 8
+        const val VERSION = 9
     }
 }
 

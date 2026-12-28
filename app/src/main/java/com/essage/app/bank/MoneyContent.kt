@@ -1,5 +1,15 @@
 package com.essage.app.bank
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.essage.app.money.MoneyAsk
+import com.essage.app.money.MoneyNames
+import com.essage.app.money.MoreTag
+import com.essage.app.otp.PopupCardState
+import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.GlyphType
+import com.essage.core.designsystem.component.Tag
+import com.essage.core.intelligence.MoneyCategory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
@@ -67,20 +77,86 @@ import com.essage.core.intelligence.ShortMoney
  * the amount rolling into place and the balance before and after. [exact] writes the amount out.
  */
 @Composable
-internal fun MoneyContent(card: MoneyCard, exact: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MoneyContent(
+    card: MoneyCard,
+    exact: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    state: PopupCardState,
+    onLabel: (MoneyAsk, MoneyCategory) -> Unit,
+    onReview: () -> Unit,
+) {
     when (card) {
-        is MoneyCard.Movement -> MovementContent(card, exact, onDismiss, modifier)
+        is MoneyCard.Missed -> MissedContent(card, exact, onDismiss, onReview, modifier)
+        is MoneyCard.Movement -> MovementContent(card, exact, onDismiss, state, onLabel, modifier)
         is MoneyCard.Moved -> MovedContent(card, exact, onDismiss, modifier)
         is MoneyCard.Overnight -> OvernightContent(card, exact, onDismiss, modifier)
     }
 }
 
 @Composable
-private fun MovementContent(card: MoneyCard.Movement, exact: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
+private fun MovementContent(
+    card: MoneyCard.Movement,
+    exact: Boolean,
+    onDismiss: () -> Unit,
+    state: PopupCardState,
+    onLabel: (MoneyAsk, MoneyCategory) -> Unit,
+    modifier: Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
         Header(card.bank.name, MoneyText.caption(LocalContext.current, card), onDismiss) { BankIcon(card.bank) }
         BigAmount(card.rials, card.incoming, exact)
         card.after?.let { BalanceLine(card.before, it, exact) }
+        card.ask?.let { ask -> LabelRow(ask, state) { onLabel(ask, it) } }
+    }
+}
+
+/**
+ * What the movement was for: the likeliest answers and "More", then the one chosen and "Change".
+ * One tap files it; the card's clock waits while every category is out.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabelRow(ask: MoneyAsk, state: PopupCardState, onLabel: (MoneyCategory) -> Unit) {
+    val context = LocalContext.current
+    val gap = EssageTheme.spacing.chipGap
+    fun choose(category: MoneyCategory) {
+        state.label = category
+        state.labelled = true
+        state.picking = false
+        onLabel(category)
+    }
+    val chosen = state.label
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        when {
+            state.picking -> ask.all.forEach { category ->
+                Tag(MoneyNames.category(context, category), selected = category.id == chosen?.id, onClick = { choose(category) })
+            }
+            chosen != null -> {
+                Tag(MoneyNames.category(context, chosen), selected = true, glyph = GlyphType.Check, modifier = Modifier.align(Alignment.CenterVertically))
+                Tag(stringResource(R.string.money_change), onClick = { state.picking = true })
+            }
+            else -> {
+                ask.suggested.forEach { category -> Tag(MoneyNames.category(context, category), onClick = { choose(category) }) }
+                MoreTag { state.picking = true }
+            }
+        }
+    }
+}
+
+/** Several payments made on a locked phone: how much in all, and the way to label them. */
+@Composable
+private fun MissedContent(card: MoneyCard.Missed, exact: Boolean, onDismiss: () -> Unit, onReview: () -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
+        Header(
+            title = pluralStringResource(R.plurals.money_to_label, card.count, MoneyText.digits(context, card.count.toString())),
+            detail = stringResource(R.string.money_missed_detail),
+            onDismiss = onDismiss,
+            icon = null,
+        )
+        BigAmount(card.rials, incoming = false, exact)
+        EssageButton(text = stringResource(R.string.money_review), onClick = onReview, modifier = Modifier.fillMaxWidth())
     }
 }
 

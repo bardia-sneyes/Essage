@@ -2,6 +2,9 @@ package com.essage.core.data
 
 import android.util.JsonReader
 import android.util.JsonWriter
+import com.essage.core.intelligence.MoneyCategory
+import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -134,6 +137,11 @@ class BackupAnalysisTest {
             drafts = listOf(DraftRecord(listOf("+1555", "b"), "half a thought", 9)),
             scheduled = listOf(ScheduledRecord(listOf("+1555"), "later", 99_000, 50)),
             otpRules = listOf(OtpRuleRecord("bank", never = true), OtpRuleRecord("shop", never = false, index = 2, length = 6)),
+            money = MoneyData(
+                marks = mapOf("Blu||-|5||9" to MoneyMark("Blu||-|5||9", "c-1", "Barg", "1214", "gift", 7), "k" to MoneyMark("k", note = "x")),
+                business = mapOf("Blu|" to true, "Saman|1" to false),
+                custom = listOf(MoneyCategory("c-1", MoneyCategory.Side.Out, name = "Gym"), MoneyCategory("c-2", MoneyCategory.Side.In, name = "Rent")),
+            ),
         )
         val out = StringWriter()
         BackupWriter(JsonWriter(out)).apply {
@@ -150,5 +158,6 @@ class BackupAnalysisTest {
         assertTrue(back.prefs!!.drafts.isEmpty())
         assertTrue(back.prefs!!.scheduled.isEmpty())
         assertTrue(back.prefs!!.otpRules.isEmpty())
+        assertEquals(MoneyData(), back.prefs!!.money)
     }
 }

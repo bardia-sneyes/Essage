@@ -10,6 +10,7 @@ enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes
     Appearance("appearance", R.string.set_section_appearance, R.string.set_page_appearance_summary),
     Messages("messages", R.string.set_section_messages, R.string.set_page_messages_summary),
     Codes("codes", R.string.set_section_codes, R.string.set_page_codes_summary),
+    Money("money", R.string.money_title, R.string.set_page_money_summary),
     Spam("spam", R.string.set_page_spam, R.string.set_page_spam_summary),
     Privacy("privacy", R.string.set_page_privacy, R.string.set_page_privacy_summary),
     Storage("storage", R.string.set_page_storage, R.string.set_page_storage_summary),
@@ -75,6 +76,12 @@ object SettingsIndex {
         add(SettingEntry("codes_out_of_inbox", c, R.string.set_codes_out_of_inbox, R.string.set_codes_out_of_inbox_detail))
         add(SettingEntry("delete_old_codes", c, R.string.set_delete_old_codes, R.string.set_delete_old_codes_detail))
         add(SettingEntry("popup_log", c, R.string.set_popup_log, R.string.set_popup_log_detail))
+        val mo = SettingsPage.Money
+        add(SettingEntry("money", mo, R.string.set_money, R.string.set_money_detail))
+        add(SettingEntry("money_minimum", mo, R.string.set_money_minimum, R.string.set_money_minimum_detail))
+        add(SettingEntry("money_accounts", mo, R.string.set_money_accounts, R.string.set_money_accounts_detail))
+        add(SettingEntry("money_categories", mo, R.string.set_money_categories, R.string.set_money_categories_detail))
+        add(SettingEntry("money_banks", mo, R.string.set_money_banks, R.string.set_money_banks_detail))
         val s = SettingsPage.Spam
         add(SettingEntry("spam_filters", s, R.string.set_spam_filters, R.string.set_spam_filters_detail))
         add(SettingEntry("blocked_numbers", s, R.string.set_blocked_numbers, R.string.set_blocked_numbers_detail))

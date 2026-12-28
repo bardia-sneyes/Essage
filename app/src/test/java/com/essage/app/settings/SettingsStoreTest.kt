@@ -37,6 +37,18 @@ class SettingsStoreTest {
         assertEquals(10_000_000L, reread.bankMinimum.rials)
     }
 
+    @Test
+    fun moneyStartsOnAndStaysAsChosen() {
+        val store = SettingsStore(context)
+        assertTrue(store.current.money)
+        assertEquals(BankMinimum.FiveHundredThousand, store.current.moneyMinimum)
+        store.update { it.copy(money = false, moneyMinimum = BankMinimum.OneMillion) }
+        val reread = SettingsStore(context).current
+        assertFalse(reread.money)
+        assertEquals(BankMinimum.OneMillion, reread.moneyMinimum)
+        assertEquals("the cards' own minimum is another setting", BankMinimum.Every, reread.bankMinimum)
+    }
+
     /** An update must not start showing balances to someone who turned popups or message text off. */
     @Test
     fun bankCardsStartOffWherePopupsOrTextWereOff() {

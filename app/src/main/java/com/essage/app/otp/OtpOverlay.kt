@@ -1,6 +1,7 @@
 package com.essage.app.otp
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -28,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.essage.app.LaunchRequest
+import com.essage.app.MainActivity
 import com.essage.app.R
 import com.essage.app.bank.BankFace
 import com.essage.app.bank.MoneyCard
@@ -403,6 +406,19 @@ private class OverlayWindow(
                                 context.essageApp.data.otpRules.set(address, SenderOtpRule.Never)
                             }
                         }
+                    },
+                    onLabel = { ask, category ->
+                        // The sample card in Settings has no movement behind it.
+                        if (ask.key.isNotEmpty()) {
+                            context.essageApp.appScope.launch { context.essageApp.data.money.label(listOf(ask.key), category.id) }
+                        }
+                    },
+                    onReview = {
+                        context.startActivity(
+                            Intent(context, MainActivity::class.java)
+                                .setAction(LaunchRequest.ACTION_MONEY_REVIEW)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        )
                     },
                 )
             }
