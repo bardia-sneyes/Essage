@@ -629,8 +629,16 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
             popUpTo(Routes.INBOX)
             launchSingleTop = true
         }
+        // Android keeps the icon's shortcut there also while Financials is off: it leads to the switch.
+        LaunchRequest.Financials -> if (app.money.enabled) {
+            nav.home(HomeTab.Financials)
+        } else {
+            nav.navigate(Routes.settingsPage(SettingsPage.Money)) {
+                popUpTo(Routes.INBOX)
+                launchSingleTop = true
+            }
+        }
         // Money may have been turned off since the card that led here.
-        LaunchRequest.Financials -> nav.home(HomeTab.Financials)
         is LaunchRequest.MoneyEdit -> nav.home(HomeTab.Financials, edit = launch.key)
         LaunchRequest.MoneyReview -> if (app.money.enabled) {
             nav.navigate(Routes.moneyReview()) {

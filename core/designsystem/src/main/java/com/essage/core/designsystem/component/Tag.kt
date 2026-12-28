@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -247,7 +248,7 @@ fun Tag(
                 }
             }
         } else {
-            Text(text = text, style = style, color = ink, maxLines = 1)
+            Text(text = text, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

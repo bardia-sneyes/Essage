@@ -3,8 +3,10 @@ package com.essage.app.screenshots
 import android.net.Uri
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
+import com.essage.app.conversation.ChipAction
 import com.essage.app.conversation.ConversationActions
 import com.essage.app.conversation.ConversationContent
+import com.essage.app.conversation.ConversationEntry
 import com.essage.app.conversation.ConversationViewState
 import com.essage.app.conversation.ImageViewer
 import com.essage.core.designsystem.component.EssageSnackbarHostState
@@ -211,6 +213,27 @@ class ConversationScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             summary = null,
         ),
     )
+
+    /** A bank's payments with their labels: a split one and one that has none yet; other texts have no chip. */
+    private fun bankLabels(name: String, split: String, none: String, persian: Boolean) {
+        val labels = ArrayDeque(listOf(split, none))
+        // Newest first: the last bubble is no payment.
+        val entries = Fakes.bankEntries.asReversed().map { entry ->
+            if (entry is ConversationEntry.Bubble && labels.isNotEmpty()) entry.copy(chips = listOf(ChipAction.Movement(labels.removeFirst(), "k"))) else entry
+        }.asReversed()
+        conversation(
+            name,
+            oneToOne.copy(threadId = 32, header = Fakes.bankHeader, entries = entries, scheduled = emptyList(), replies = emptyList(), summary = null),
+            rtl = persian,
+        )
+    }
+
+    @Test
+    fun bankLabels() = bankLabels("conversation-bank-labels", "Groceries + Health and medicine for the family", "Add a label", persian = false)
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun bankLabelsPersian() = bankLabels("conversation-bank-labels-fa", "خوراک و سوپرمارکت + سلامت", "افزودن برچسب", persian = true)
 
     /** An English phone, Persian chat: bubbles and the field run right to left, the emoji at the end. */
     @Test

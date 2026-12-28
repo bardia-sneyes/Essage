@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,12 +19,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.essage.app.bank.BankFace
 import com.essage.app.bank.MoneyCard
 import com.essage.app.bank.MoneyText
 import com.essage.app.home.HomeScreen
 import com.essage.app.home.HomeTab
+import com.essage.app.inbox.InboxContent
+import com.essage.app.inbox.ThreadSelection
 import com.essage.app.money.ContactRuleSheet
 import com.essage.app.money.MoneyActions
 import com.essage.app.money.MoneyAsk
@@ -52,6 +58,7 @@ import com.essage.app.settings.SettingsPage
 import com.essage.app.settings.SettingsPageContent
 import com.essage.app.settings.SettingsSystem
 import com.essage.app.ui.SheetSurface
+import com.essage.core.designsystem.component.EssageSnackbarHostState
 import com.essage.core.intelligence.Bank
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.intelligence.BankMovement.Kind
@@ -291,6 +298,53 @@ class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     @Test
     fun homeOnMessages() = home("money-home-messages", tab = HomeTab.Messages)
+
+    /** The inbox itself under the dock; [atEnd] scrolls to its last row, which must stay clear of it. */
+    private fun inbox(name: String, persian: Boolean = false, fontScale: Float = 1f, textScale: Float = 1f, atEnd: Boolean = false, selecting: Boolean = false) {
+        val state = if (persian) Fakes.inboxPersian else Fakes.inboxPopulated
+        snap(name, rtl = persian, fontScale = fontScale, textScale = textScale) {
+            HomeScreen(
+                HomeTab.Messages, onTab = {}, financials = true, toLabel = 5,
+                messages = { docked, onSelecting ->
+                    if (selecting) LaunchedEffect(Unit) { onSelecting(true) }
+                    InboxContent(
+                        state = state,
+                        snackbar = remember { EssageSnackbarHostState() },
+                        onOpenConversation = { _, _ -> },
+                        onNewMessage = {},
+                        onOpenSettings = {},
+                        onOpenSearch = {},
+                        onOpenArchived = {},
+                        onSelectFilter = {},
+                        onLongPress = {},
+                        onArchive = {},
+                        onDelete = {},
+                        selection = if (selecting) ThreadSelection(active = true, ids = state.items.take(2).mapTo(HashSet()) { it.threadId }) else ThreadSelection.None,
+                        docked = docked,
+                    )
+                },
+                money = {},
+            )
+        }
+        if (atEnd) {
+            compose.onNode(hasScrollToIndexAction()).performTouchInput { repeat(4) { swipeUp() } }
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage(path("$name-end"))
+        }
+    }
+
+    @Test
+    fun inboxWithTheDock() = inbox("money-inbox", atEnd = true)
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun inboxWithTheDockPersian() = inbox("money-inbox-fa", persian = true)
+
+    @Test
+    fun inboxWithTheDockLargestText() = inbox("money-inbox-large", fontScale = 1.3f, textScale = 1.15f, atEnd = true)
+
+    @Test
+    fun inboxSelecting() = inbox("money-inbox-selecting", selecting = true)
 
     /** With Financials off the first screen is the inbox and nothing else. */
     @Test
