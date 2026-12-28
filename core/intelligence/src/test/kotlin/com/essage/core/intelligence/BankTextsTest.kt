@@ -38,7 +38,7 @@ class BankTextsTest {
         val shop = BankTexts.read(saman, "بانک سامان\nخرید\nکتاب‌فروشی نمونه\nمبلغ 12,400,000 ریال\nرمز 671935\nزمان اعتبار رمز 19:11:32")
         assertEquals(BankCode(Bank.Saman, "671935", 12_400_000, payee = "کتاب‌فروشی نمونه", expiresAtSecond = 69_092), shop)
         val card = BankTexts.read(saman, "بانک سامان\n انتقال به\n‪603799*4321‬ \nمبلغ 3,200,000 ریال\nرمز 518204\nزمان اعتبار رمز 10:16:43")
-        assertEquals(BankCode(Bank.Saman, "518204", 3_200_000, card = "4321", expiresAtSecond = 37_003), card)
+        assertEquals(BankCode(Bank.Saman, "518204", 3_200_000, card = "603799******4321", expiresAtSecond = 37_003), card)
         val transfer = BankTexts.read(saman, "بانک سامان \nانتقال وجه عادی\nمبلغ 450,000,000 ریال\nرمز 902317\nزمان اعتبار رمز 10:57:46")
         assertEquals(BankCode(Bank.Saman, "902317", 450_000_000, expiresAtSecond = 39_466), transfer)
     }
@@ -143,7 +143,7 @@ class BankTextsTest {
         checkMove(s, "بانک تجارت\nکارت: 1234567890\nنوع تراکنش: بازپرداخت/واريز (0_TEST_1)\nمبلغ: 650,000 ريال\nمانده: 5,560,000 ريال\n1405/05/13 - 21:37", Bank.Tejarat, "1234567890", true, 650_000, 5_560_000)
         checkMove(s, "*بانک تجارت*\nحساب: 0123456789012\nبرداشت: 220,000 ریال\nاز طريق: پایانه فروش\nمانده: 134,200,000 ریال\n1405/02/19\n15:29", Bank.Tejarat, "0123456789012", false, 220_000, 134_200_000, BankMovement.Kind.Purchase)
         assertEquals(BankCode(Bank.Tejarat, "48213967", 4_970_000, payee = "فروشگاه نمونه"), BankTexts.read(s, "خرید\nفروشگاه نمونه\nمبلغ 4,970,000\nرمز 48213967\nتاریخ 1405/09/24 19:44:56"))
-        assertEquals(BankCode(Bank.Tejarat, "08561234", 8_400_000, card = "4321"), BankTexts.read(s, "انتقال به\n6037994321\nمبلغ 8,400,000\nرمز 08561234\nتاریخ 1405/11/10 17:49:41"))
+        assertEquals(BankCode(Bank.Tejarat, "08561234", 8_400_000, card = "603799******4321"), BankTexts.read(s, "انتقال به\n6037994321\nمبلغ 8,400,000\nرمز 08561234\nتاریخ 1405/11/10 17:49:41"))
     }
 
     @Test

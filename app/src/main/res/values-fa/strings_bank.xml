@@ -35,10 +35,10 @@
     <string name="bank_paying">پرداخت به</string>
     <string name="bank_sending_to">انتقال به</string>
     <string name="bank_sending">انتقال وجه</string>
-    <string name="bank_card_ending">کارت •• %1$s</string>
+    <string name="bank_card_ending">کارت %1$s</string>
 
     <string name="bank_paid_to">پرداخت به %1$s</string>
-    <string name="bank_sent_to_card">انتقال به کارت •• %1$s</string>
+    <string name="bank_sent_to_card">انتقال به کارت %1$s</string>
     <string name="bank_purchase">خرید با کارت</string>
     <string name="bank_transfer">انتقال وجه</string>
     <string name="bank_transfer_in">انتقال به حساب شما</string>

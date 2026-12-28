@@ -5,7 +5,10 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyLook
 import com.essage.core.intelligence.MoneyMark
+import com.essage.core.intelligence.MoneyPart
+import com.essage.core.intelligence.MoneyRule
 import java.util.Base64
 
 /** The backup file could not be read: not an Essage backup, newer version, or corrupt. */
@@ -276,15 +279,48 @@ internal class BackupWriter(private val json: JsonWriter) {
             json.optional("card", m.card)
             json.optional("note", m.note)
             json.name("updatedAt").value(m.updatedAtMillis)
+            json.optional("name", m.name)
+            m.business?.let { json.name("business").value(it) }
+            if (m.parts.isNotEmpty()) {
+                json.name("parts").beginArray()
+                m.parts.forEach { json.beginObject().name("category").value(it.category).name("rials").value(it.rials).endObject() }
+                json.endArray()
+            }
             json.endObject()
         }
         json.endArray()
         json.name("accounts").beginArray()
-        money.business.forEach { (key, business) -> json.beginObject().name("key").value(key).name("business").value(business).endObject() }
+        (money.business.keys + money.accountNames.keys + money.leftOut).forEach { key ->
+            json.beginObject().name("key").value(key)
+            json.name("business").value(money.business[key] == true)
+            json.optional("name", money.accountNames[key])
+            if (key in money.leftOut) json.name("leftOut").value(true)
+            json.endObject()
+        }
         json.endArray()
         json.name("categories").beginArray()
         money.custom.forEach { c ->
             json.beginObject().name("id").value(c.id).name("name").value(c.name).name("incoming").value(c.side == MoneyCategory.Side.In).endObject()
+        }
+        json.endArray()
+        json.name("looks").beginArray()
+        money.looks.values.forEach { l ->
+            json.beginObject().name("id").value(l.id)
+            json.optional("name", l.name)
+            json.optional("icon", l.icon)
+            json.name("hidden").value(l.hidden)
+            l.position?.let { json.name("position").value(it) }
+            l.limitRials?.let { json.name("limit").value(it) }
+            json.endObject()
+        }
+        json.endArray()
+        json.name("rules").beginArray()
+        money.rules.forEach { r ->
+            json.beginObject().name("kind").value(r.kind.name).name("key").value(r.key)
+            json.optional("category", r.category)
+            json.optional("contact", r.contact)
+            json.optional("title", r.title)
+            json.endObject()
         }
         json.endArray()
         json.endObject()
@@ -579,8 +615,17 @@ internal class BackupReader(private val json: JsonReader) {
         while (json.hasNext()) {
             when (json.nextName()) {
                 "marks" -> money = money.copy(marks = readArray(::readMark).filterNotNull().associateBy { it.key })
-                "accounts" -> money = money.copy(business = readArray(::readAccount).filterNotNull().toMap())
+                "accounts" -> {
+                    val accounts = readArray(::readAccount).filterNotNull()
+                    money = money.copy(
+                        business = accounts.associate { it.key to it.business },
+                        accountNames = accounts.mapNotNull { a -> a.name?.let { a.key to it } }.toMap(),
+                        leftOut = accounts.filter { it.leftOut }.mapTo(HashSet()) { it.key },
+                    )
+                }
                 "categories" -> money = money.copy(custom = readArray(::readCategory).filterNotNull())
+                "looks" -> money = money.copy(looks = readArray(::readLook).filterNotNull().associateBy { it.id })
+                "rules" -> money = money.copy(rules = readArray(::readRule).filterNotNull())
                 else -> json.skipValue()
             }
         }
@@ -598,6 +643,9 @@ internal class BackupReader(private val json: JsonReader) {
                 "payee" -> mark = mark.copy(payee = nullableString())
                 "card" -> mark = mark.copy(card = nullableString())
                 "note" -> mark = mark.copy(note = nullableString())
+                "name" -> mark = mark.copy(name = nullableString())
+                "business" -> mark = mark.copy(business = json.nextBoolean())
+                "parts" -> mark = mark.copy(parts = readArray(::readSplit).filterNotNull())
                 "updatedAt" -> mark = mark.copy(updatedAtMillis = json.nextLong())
                 else -> json.skipValue()
             }
@@ -606,19 +654,75 @@ internal class BackupReader(private val json: JsonReader) {
         return mark.takeIf { it.key.isNotEmpty() }
     }
 
-    private fun readAccount(): Pair<String, Boolean>? {
+    private fun readSplit(): MoneyPart? {
+        var part = MoneyPart("", 0)
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "category" -> part = part.copy(category = nullableString().orEmpty())
+                "rials" -> part = part.copy(rials = json.nextLong())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return part.takeIf { it.category.isNotEmpty() && it.rials > 0 }
+    }
+
+    private class Account(val key: String, val business: Boolean, val name: String?, val leftOut: Boolean)
+
+    private fun readAccount(): Account? {
         var key: String? = null
         var business = false
+        var name: String? = null
+        var leftOut = false
         json.beginObject()
         while (json.hasNext()) {
             when (json.nextName()) {
                 "key" -> key = nullableString()
                 "business" -> business = json.nextBoolean()
+                "name" -> name = nullableString()
+                "leftOut" -> leftOut = json.nextBoolean()
                 else -> json.skipValue()
             }
         }
         json.endObject()
-        return key?.takeIf { it.isNotEmpty() }?.let { it to business }
+        return key?.takeIf { it.isNotEmpty() }?.let { Account(it, business, name, leftOut) }
+    }
+
+    private fun readLook(): MoneyLook? {
+        var look = MoneyLook("")
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "id" -> look = look.copy(id = nullableString().orEmpty())
+                "name" -> look = look.copy(name = nullableString())
+                "icon" -> look = look.copy(icon = nullableString())
+                "hidden" -> look = look.copy(hidden = json.nextBoolean())
+                "position" -> look = look.copy(position = json.nextInt())
+                "limit" -> look = look.copy(limitRials = json.nextLong())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return look.takeIf { it.id.isNotEmpty() }
+    }
+
+    private fun readRule(): MoneyRule? {
+        var kind: MoneyRule.Kind? = null
+        var rule = MoneyRule(MoneyRule.Kind.Contact, "")
+        json.beginObject()
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "kind" -> kind = nullableString().let { name -> MoneyRule.Kind.entries.firstOrNull { it.name == name } }
+                "key" -> rule = rule.copy(key = nullableString().orEmpty())
+                "category" -> rule = rule.copy(category = nullableString())
+                "contact" -> rule = rule.copy(contact = nullableString())
+                "title" -> rule = rule.copy(title = nullableString())
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return kind?.takeIf { rule.key.isNotEmpty() }?.let { rule.copy(kind = it) }
     }
 
     private fun readCategory(): MoneyCategory? {

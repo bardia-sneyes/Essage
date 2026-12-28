@@ -4,7 +4,10 @@ import android.util.JsonReader
 import android.util.JsonWriter
 import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyLook
 import com.essage.core.intelligence.MoneyMark
+import com.essage.core.intelligence.MoneyPart
+import com.essage.core.intelligence.MoneyRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -138,9 +141,13 @@ class BackupAnalysisTest {
             scheduled = listOf(ScheduledRecord(listOf("+1555"), "later", 99_000, 50)),
             otpRules = listOf(OtpRuleRecord("bank", never = true), OtpRuleRecord("shop", never = false, index = 2, length = 6)),
             money = MoneyData(
-                marks = mapOf("Blu||-|5||9" to MoneyMark("Blu||-|5||9", "c-1", "Barg", "1214", "gift", 7), "k" to MoneyMark("k", note = "x")),
+                marks = mapOf("Blu||-|5||9" to MoneyMark("Blu||-|5||9", "c-1", "Barg", "1214", "gift", 7), "k" to MoneyMark("k", "fun", note = "x", name = "Ali", business = false, parts = listOf(MoneyPart("fun", 6), MoneyPart("home", 4)))),
                 business = mapOf("Blu|" to true, "Saman|1" to false),
                 custom = listOf(MoneyCategory("c-1", MoneyCategory.Side.Out, name = "Gym"), MoneyCategory("c-2", MoneyCategory.Side.In, name = "Rent")),
+                accountNames = mapOf("Blu|" to "Savings"),
+                leftOut = setOf("Blu|"),
+                looks = mapOf("fun" to MoneyLook("fun", "Games", "star", true, 3, 90), "home" to MoneyLook("home")),
+                rules = listOf(MoneyRule(MoneyRule.Kind.Contact, "shopco", "fun", title = "Shop"), MoneyRule(MoneyRule.Kind.Payee, "shop:barg", contact = "shopco")),
             ),
         )
         val out = StringWriter()

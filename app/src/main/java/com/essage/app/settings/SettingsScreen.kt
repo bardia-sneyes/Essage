@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.essage.app.R
 import com.essage.app.essageApp
 import com.essage.app.lock.AppLock
+import com.essage.app.money.MoneyExport
 import com.essage.app.money.rememberMoneyState
 import com.essage.app.onboarding.openBatterySettings
 import com.essage.app.onboarding.openOverlaySettings
@@ -58,7 +59,9 @@ import com.essage.app.ui.CardRowTextStart
 import com.essage.app.ui.IconTile
 import com.essage.app.ui.MessageGlyph
 import com.essage.app.ui.MessageGlyphIcon
+import com.essage.app.util.SharedFiles
 import com.essage.app.util.copyPlain
+import com.essage.core.data.MoneyStore
 import com.essage.core.designsystem.component.EssageSwitch
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Tag
@@ -67,7 +70,9 @@ import com.essage.core.designsystem.theme.ThemeMode
 import com.essage.core.telephony.DefaultSmsRole
 import com.essage.core.telephony.SimCards
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -90,6 +95,7 @@ fun SettingsScreen(
     onOpenStarred: (() -> Unit)? = null,
     /** Opens the setup tour at the first step left; the card stays hidden until this is wired up. */
     onOpenSetup: (() -> Unit)? = null,
+    onOpenMoneyPage: (MoneyPage) -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.essageApp
@@ -120,6 +126,7 @@ fun SettingsScreen(
     }
     val popupLogCopied = stringResource(R.string.set_popup_log_copied)
     val cantMakeDefault = stringResource(R.string.set_cant_make_default)
+    val cantExport = stringResource(R.string.set_money_export_failed)
     val lockOnTitle = stringResource(R.string.set_lock_turn_on)
     val lockOffTitle = stringResource(R.string.set_lock_turn_off)
 
@@ -168,9 +175,22 @@ fun SettingsScreen(
             }
         },
         onRetryBrands = { app.brands.retry() },
-        onSetBusiness = { account, business -> app.appScope.launch { app.money.store.setBusiness(account, business) } },
-        onAddCategory = { name, incoming -> app.appScope.launch { app.money.store.addCategory(name, incoming) } },
-        onRemoveCategory = { id -> app.appScope.launch { app.money.store.removeCategory(id) } },
+        onOpenMoneyPage = onOpenMoneyPage,
+        onMoneyStore = { work -> app.appScope.launch { work(app.money.store) } },
+        onExportMoney = {
+            scope.launch {
+                try {
+                    val state = withContext(Dispatchers.IO) { app.money.state.first() }
+                    val uri = SharedFiles.write(context, MoneyExport.csv(context, state), MoneyExport.TYPE, "essage-financials.csv")
+                    context.startActivity(SharedFiles.shareIntent(uri, MoneyExport.TYPE))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("Settings", "Could not export the financials", e)
+                    Toast.makeText(context, cantExport, Toast.LENGTH_LONG).show()
+                }
+            }
+        },
         onOpenLink = { url -> openLink(context, url) },
     )
 
@@ -251,10 +271,12 @@ class SettingsActions(
     val onAppLockChange: ((Boolean) -> Unit)? = null,
     /** Fetches the business list again after it failed. */
     val onRetryBrands: () -> Unit = {},
-    /** The user says whether an account of theirs is a business's. */
-    val onSetBusiness: (account: String, business: Boolean) -> Unit = { _, _ -> },
-    val onAddCategory: (name: String, incoming: Boolean) -> Unit = { _, _ -> },
-    val onRemoveCategory: (id: String) -> Unit = {},
+    /** The longer lists behind the Financials page. */
+    val onOpenMoneyPage: (MoneyPage) -> Unit = {},
+    /** Changes what is kept about the user's money. */
+    val onMoneyStore: (suspend (MoneyStore) -> Unit) -> Unit = {},
+    /** Hands the payments over as a table. */
+    val onExportMoney: () -> Unit = {},
     /** Opens a web page in the browser. */
     val onOpenLink: (String) -> Unit = {},
 )

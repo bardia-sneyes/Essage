@@ -58,7 +58,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  * A small pill. Glass by default; [selected] fills it with the content color (a chosen filter;
  * leave it null for a plain action chip);
  * [accent] fills it with the brand gradient (an extracted code, the primary chip); [danger]
- * tints it (likely spam). Selection crossfades on a spring. [glyph] leads the text.
+ * tints it (likely spam). Selection crossfades on a spring. [glyph] or [mark] leads the text.
  */
 @Composable
 fun Tag(
@@ -69,6 +69,8 @@ fun Tag(
     /** A quiet warning: danger ink on a faint danger tint. */
     danger: Boolean = false,
     glyph: GlyphType? = null,
+    /** In place of [glyph], any small mark; gets the ink to draw it in. */
+    mark: (@Composable (Color) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     /**
      * Whether a click chooses this tag (a filter, a segment): it is then announced as a tab with
@@ -186,6 +188,7 @@ fun Tag(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (glyph != null && !rolls) Glyph(glyph, size = 15.dp, color = ink)
+        mark?.invoke(ink)
         val style = EssageTheme.typography.label.copy(
             fontFamily = if (chosen || accent) EssageTheme.typography.fonts.semiBold else EssageTheme.typography.fonts.medium,
             fontWeight = if (chosen || accent) FontWeight.SemiBold else FontWeight.Medium,

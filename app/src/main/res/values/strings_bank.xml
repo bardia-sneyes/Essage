@@ -40,11 +40,11 @@
     <string name="bank_paying">Paying</string>
     <string name="bank_sending_to">Sending to</string>
     <string name="bank_sending">Sending</string>
-    <!-- The last four digits of a card. -->
-    <string name="bank_card_ending">card •• %1$s</string>
+    <!-- Every digit the bank gives of a card. -->
+    <string name="bank_card_ending">card %1$s</string>
 
     <string name="bank_paid_to">Paid to %1$s</string>
-    <string name="bank_sent_to_card">Sent to card •• %1$s</string>
+    <string name="bank_sent_to_card">Sent to card %1$s</string>
     <string name="bank_purchase">Card purchase</string>
     <string name="bank_transfer">Transfer</string>
     <string name="bank_transfer_in">Transfer received</string>

@@ -176,6 +176,18 @@ import com.essage.core.telephony.Direction
 import com.essage.core.telephony.Message
 import com.essage.core.telephony.MessageStatus
 import com.essage.core.telephony.OutgoingAttachment
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.Flow
+import com.essage.core.intelligence.Bank
+import com.essage.app.util.AppText
+import com.essage.app.money.rememberMoneyState
+import com.essage.app.money.rememberMoneyActions
+import com.essage.app.money.MoneyNames
+import com.essage.app.money.MoneyEditorSheet
+import com.essage.app.money.MoneyContact
+import com.essage.app.EssageApp
 import com.essage.app.attachments.AttachmentSheet
 import com.essage.app.attachments.AttachmentSource
 import com.essage.app.attachments.ComposerFileChip
@@ -190,6 +202,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+/** The label of each payment in a bank's thread, as a chip that opens its editor. */
+private fun movementChips(app: EssageApp, threadId: Long): Flow<Map<Long, ChipAction.Movement>> = app.money.state
+    .map { state ->
+        state.book.entries.filter { it.threadId == threadId && (it.category != null || it.account !in state.data.leftOut) }.associate { entry ->
+            val label = when {
+                entry.parts.isNotEmpty() -> entry.parts.joinToString(" + ") { (category, _) -> MoneyNames.category(app, category) }
+                else -> entry.category?.let { MoneyNames.category(app, it) } ?: AppText.get(R.string.money_chip_label)
+            }
+            entry.messageId to ChipAction.Movement(label, entry.key)
+        }
+    }
+    .catch { e ->
+        Log.w("ConversationScreen", "Could not read the labels", e)
+        emit(emptyMap())
+    }
 
 @Composable
 fun ConversationScreen(
@@ -214,6 +242,8 @@ fun ConversationScreen(
     onForward: (text: String, attachments: List<OutgoingAttachment>) -> Unit = { _, _ -> },
     /** Opens the conversation's details (people, shared media, settings); null hides the way in. */
     onOpenDetails: ((threadId: Long, title: String, members: Int, brand: Brand?) -> Unit)? = null,
+    /** The settings of who a shop or card belongs to, from a payment's label editor. */
+    onOpenContact: (MoneyContact) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -246,6 +276,7 @@ fun ConversationScreen(
             savedState = createSavedStateHandle(),
             // The application's resolver: the view model outlives this activity.
             attachmentSize = { attachment -> sharedFileSize(app.contentResolver, attachment.uri) },
+            movements = if (addresses.singleOrNull()?.let(Bank::of) == null) flowOf(emptyMap()) else movementChips(app, threadId),
         )
     }
     val header by viewModel.header.collectAsStateWithLifecycle()
@@ -416,9 +447,20 @@ fun ConversationScreen(
 
     ShowUndoNotices(viewModel.undoNotices, snackbar)
 
+    var labelling by rememberSaveable { mutableStateOf<String?>(null) }
+    if (addresses.singleOrNull()?.let(Bank::of) != null) {
+        MoneyEditorSheet(
+            labelling,
+            rememberMoneyState(),
+            now,
+            // The bank's text is the one on screen.
+            rememberMoneyActions(onOpenText = {}, onOpenContact = onOpenContact),
+            onDismiss = { labelling = null },
+        )
+    }
     val onChip: (ChipAction) -> Unit = { chip ->
         haptics.confirm()
-        when (val outcome = performChip(context, chip)) {
+        if (chip is ChipAction.Movement) labelling = chip.movement else when (val outcome = performChip(context, chip)) {
             is ChipOutcome.Copied -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 scope.launch { snackbar.show(resources.getString(R.string.conv_copied_text, outcome.text)) }
             }

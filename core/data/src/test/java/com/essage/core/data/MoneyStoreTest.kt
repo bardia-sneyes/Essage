@@ -3,7 +3,10 @@ package com.essage.core.data
 import android.content.Context
 import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyLook
 import com.essage.core.intelligence.MoneyMark
+import com.essage.core.intelligence.MoneyPart
+import com.essage.core.intelligence.MoneyRule
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +75,65 @@ class MoneyStoreTest {
         store.removeCategory(gym.id)
         assertEquals(1, store.current().custom.size)
         assertEquals(MoneyMark("k", null, "Shop", updatedAtMillis = 10), store.current().marks["k"])
+    }
+
+    @Test
+    fun `an account keeps what else was said about it`() = runTest {
+        val store = store()
+        store.setBusiness("Saman|1", true)
+        store.nameAccount("Saman|1", " Shop ")
+        store.leaveOut("Saman|1", true)
+        val data = store().current()
+        assertEquals(true, data.business["Saman|1"])
+        assertEquals("Shop", data.accountNames["Saman|1"])
+        assertEquals(setOf("Saman|1"), data.leftOut)
+        store.nameAccount("Saman|1", "")
+        assertEquals(emptyMap<String, String>(), store.current().accountNames)
+    }
+
+    @Test
+    fun `a split is kept until the movement is labelled whole`() = runTest {
+        val store = store()
+        val parts = listOf(MoneyPart("home", 3), MoneyPart("fun", 7))
+        store.split("k", parts)
+        assertEquals(MoneyMark("k", "fun", updatedAtMillis = 10, parts = parts), store().current().marks["k"])
+        store.label(listOf("k"), "home")
+        assertEquals(emptyList<MoneyPart>(), store.current().marks["k"]?.parts)
+    }
+
+    @Test
+    fun `merging moves labels, splits and rules`() = runTest {
+        val store = store()
+        val gym = store.addCategory("Gym", incoming = false)!!
+        store.label(listOf("a"), gym.id)
+        store.split("b", listOf(MoneyPart(gym.id, 4), MoneyPart("fun", 6)))
+        store.putRules(listOf(MoneyRule(MoneyRule.Kind.Contact, "c", gym.id)))
+        store.mergeCategory(gym.id, "fun")
+        val data = store().current()
+        assertEquals("fun", data.marks["a"]?.category)
+        assertEquals("fun" to emptyList<MoneyPart>(), data.marks["b"]?.let { it.category to it.parts })
+        assertEquals("fun", data.rule(MoneyRule.Kind.Contact, "c")?.category)
+        assertTrue(data.custom.isEmpty())
+        store.mergeCategory("fun", "salary")
+        assertEquals("not between money in and out", "fun", store.current().marks["a"]?.category)
+        store.mergeCategory("fun", "home")
+        assertTrue(store.current().categories.first { it.id == "fun" }.hidden)
+    }
+
+    @Test
+    fun `clearing labels leaves notes, names and rules`() = runTest {
+        val store = store()
+        store.label(listOf("a", "b"), "fun")
+        store.note("a", "gift")
+        store.setLooks(listOf(MoneyLook("fun", limitRials = 90)))
+        store.putRules(listOf(MoneyRule(MoneyRule.Kind.Amount, "x", "fun")))
+        store.clearLabels()
+        val data = store().current()
+        assertEquals(setOf("a"), data.marks.keys)
+        assertNull(data.marks["a"]?.category)
+        assertEquals(90L, data.looks["fun"]?.limitRials)
+        store.removeRule(MoneyRule.Kind.Amount, "x")
+        assertTrue(store.current().rules.isEmpty())
     }
 
     @Test

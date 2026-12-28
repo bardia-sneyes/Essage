@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.essage.core.designsystem.theme.ThemeMode
 import com.essage.core.intelligence.AdsFilter
+import com.essage.core.intelligence.MoneyOptions
 import com.essage.core.intelligence.SpamOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,7 +158,22 @@ data class AppSettings(
     val money: Boolean = true,
     /** The smallest amount that asks for a label; smaller ones count as "Small amounts". */
     val moneyMinimum: BankMinimum = BankMinimum.FiveHundredThousand,
+    /** The same for money that came in. */
+    val moneyDepositMinimum: BankMinimum = BankMinimum.OneMillion,
+    /** Bank cards ask; off, payments wait in Review. */
+    val moneyAskOnCard: Boolean = true,
+    /** The first unlock asks about payments made while the phone was locked. */
+    val moneyAskAtUnlock: Boolean = true,
+    /** The day of the Persian month a month of Financials starts on, 1 to 28. */
+    val moneyMonthStart: Int = 1,
+    /** Money sent to people counts as spending. */
+    val moneyCountPeople: Boolean = false,
+    /** Card sales settling early in the morning are filed as sales. */
+    val moneyAutoSales: Boolean = true,
 ) {
+    val moneyOptions: MoneyOptions
+        get() = MoneyOptions(moneyMinimum.rials, moneyDepositMinimum.rials, moneyMonthStart.coerceIn(1, 28), moneyCountPeople, moneyAutoSales)
+
     /** Something shows over other apps, so the permission for it matters. */
     val anyPopup: Boolean get() = otpOverlay || bankCards
 
@@ -236,6 +252,12 @@ class SettingsStore(context: Context) {
             putString(KEY_BANK_MINIMUM, next.bankMinimum.name)
             putBoolean(KEY_MONEY, next.money)
             putString(KEY_MONEY_MINIMUM, next.moneyMinimum.name)
+            putString(KEY_MONEY_DEPOSIT_MINIMUM, next.moneyDepositMinimum.name)
+            putBoolean(KEY_MONEY_ASK_ON_CARD, next.moneyAskOnCard)
+            putBoolean(KEY_MONEY_ASK_AT_UNLOCK, next.moneyAskAtUnlock)
+            putInt(KEY_MONEY_MONTH_START, next.moneyMonthStart)
+            putBoolean(KEY_MONEY_COUNT_PEOPLE, next.moneyCountPeople)
+            putBoolean(KEY_MONEY_AUTO_SALES, next.moneyAutoSales)
         }
     }
 
@@ -280,6 +302,12 @@ class SettingsStore(context: Context) {
             bankMinimum = enumOf(KEY_BANK_MINIMUM, defaults.bankMinimum),
             money = prefs.getBoolean(KEY_MONEY, defaults.money),
             moneyMinimum = enumOf(KEY_MONEY_MINIMUM, defaults.moneyMinimum),
+            moneyDepositMinimum = enumOf(KEY_MONEY_DEPOSIT_MINIMUM, defaults.moneyDepositMinimum),
+            moneyAskOnCard = prefs.getBoolean(KEY_MONEY_ASK_ON_CARD, defaults.moneyAskOnCard),
+            moneyAskAtUnlock = prefs.getBoolean(KEY_MONEY_ASK_AT_UNLOCK, defaults.moneyAskAtUnlock),
+            moneyMonthStart = prefs.getInt(KEY_MONEY_MONTH_START, defaults.moneyMonthStart).coerceIn(1, 28),
+            moneyCountPeople = prefs.getBoolean(KEY_MONEY_COUNT_PEOPLE, defaults.moneyCountPeople),
+            moneyAutoSales = prefs.getBoolean(KEY_MONEY_AUTO_SALES, defaults.moneyAutoSales),
         )
     }
 
@@ -330,5 +358,11 @@ class SettingsStore(context: Context) {
         private const val KEY_BANK_MINIMUM = "bank_minimum"
         private const val KEY_MONEY = "money"
         private const val KEY_MONEY_MINIMUM = "money_minimum"
+        private const val KEY_MONEY_DEPOSIT_MINIMUM = "money_deposit_minimum"
+        private const val KEY_MONEY_ASK_ON_CARD = "money_ask_on_card"
+        private const val KEY_MONEY_ASK_AT_UNLOCK = "money_ask_at_unlock"
+        private const val KEY_MONEY_MONTH_START = "money_month_start"
+        private const val KEY_MONEY_COUNT_PEOPLE = "money_count_people"
+        private const val KEY_MONEY_AUTO_SALES = "money_auto_sales"
     }
 }

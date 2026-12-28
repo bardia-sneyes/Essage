@@ -296,7 +296,20 @@ class BankAlertTest {
         assertNull((card as MoneyCard.Movement).ask)
     }
 
-    /** With Money off, bank cards are exactly what they were before it came. */
+    /** Asking on the card can be turned off alone; the payment then waits in the review. */
+    @Test
+    fun askingOnTheCardAndAtTheUnlockTurnOffEachAlone() {
+        app.settings.update { it.copy(moneyAskOnCard = false) }
+        arrives(SAMAN, samanOut("12,400,000", "173,600,000"))
+        assertNull((card as MoneyCard.Movement).ask)
+        OtpOverlay.dismiss()
+        app.settings.update { it.copy(moneyAskOnCard = true, moneyAskAtUnlock = false) }
+        keyguard.setKeyguardLocked(true)
+        arrives(SAMAN, samanOut("22,400,000", "151,200,000"))
+        assertFalse(OvernightDeposits.hasPending(app))
+    }
+
+    /** With Financials off, bank cards are exactly what they were before it came. */
     @Test
     fun withMoneyOffCardsAskNothingAndLeaveAsBefore() {
         app.settings.update { it.copy(money = false) }

@@ -2,11 +2,15 @@ package com.essage.app.bank
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.essage.app.money.CategoryTag
 import com.essage.app.money.MoneyAsk
+import com.essage.app.money.MoneyIcon
 import com.essage.app.money.MoneyNames
+import com.essage.app.money.MoneyTile
 import com.essage.app.money.MoreTag
 import com.essage.app.otp.PopupCardState
 import com.essage.core.designsystem.component.EssageButton
+import com.essage.core.designsystem.component.Glyph
 import com.essage.core.designsystem.component.GlyphType
 import com.essage.core.designsystem.component.Tag
 import com.essage.core.intelligence.MoneyCategory
@@ -31,7 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,12 +92,15 @@ internal fun MoneyContent(
     state: PopupCardState,
     onLabel: (MoneyAsk, MoneyCategory) -> Unit,
     onReview: () -> Unit,
+    monthOf: suspend (MoneyAsk, MoneyCategory) -> String?,
+    onEdit: (movement: String) -> Unit,
 ) {
+    val labels = LabelActions(onLabel, monthOf, onEdit)
     when (card) {
         is MoneyCard.Missed -> MissedContent(card, exact, onDismiss, onReview, modifier)
-        is MoneyCard.Movement -> MovementContent(card, exact, onDismiss, state, onLabel, modifier)
+        is MoneyCard.Movement -> MovementContent(card, exact, onDismiss, state, labels, modifier)
         is MoneyCard.Moved -> MovedContent(card, exact, onDismiss, modifier)
-        is MoneyCard.Overnight -> OvernightContent(card, exact, onDismiss, modifier)
+        is MoneyCard.Overnight -> OvernightContent(card, exact, onDismiss, state, labels, modifier)
     }
 }
 
@@ -100,47 +110,81 @@ private fun MovementContent(
     exact: Boolean,
     onDismiss: () -> Unit,
     state: PopupCardState,
-    onLabel: (MoneyAsk, MoneyCategory) -> Unit,
+    labels: LabelActions,
     modifier: Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(EssageTheme.spacing.m)) {
         Header(card.bank.name, MoneyText.caption(LocalContext.current, card), onDismiss) { BankIcon(card.bank) }
         BigAmount(card.rials, card.incoming, exact)
         card.after?.let { BalanceLine(card.before, it, exact) }
-        card.ask?.let { ask -> LabelRow(ask, state) { onLabel(ask, it) } }
+        card.ask?.let { ask -> LabelRow(ask, state, labels) }
     }
 }
 
+/** What the user can do about a movement's label. */
+internal class LabelActions(
+    val onLabel: (MoneyAsk, MoneyCategory) -> Unit,
+    val monthOf: suspend (MoneyAsk, MoneyCategory) -> String?,
+    val onEdit: (movement: String) -> Unit,
+)
+
 /**
- * What the movement was for: the likeliest answers and "More", then the one chosen and "Change".
- * One tap files it; the card's clock waits while every category is out.
+ * What the movement was for: the likeliest answers, and the dots, which open the rest in the app.
+ * One tap files it; then the card says what the month comes to and offers to change or split it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LabelRow(ask: MoneyAsk, state: PopupCardState, onLabel: (MoneyCategory) -> Unit) {
-    val context = LocalContext.current
+private fun LabelRow(ask: MoneyAsk, state: PopupCardState, actions: LabelActions) {
     val gap = EssageTheme.spacing.chipGap
+    val chosen = state.label
     fun choose(category: MoneyCategory) {
         state.label = category
         state.labelled = true
         state.picking = false
-        onLabel(category)
+        actions.onLabel(ask, category)
     }
-    val chosen = state.label
+    if (chosen != null && !state.picking) {
+        Filed(ask, chosen, state, actions)
+        return
+    }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        when {
-            state.picking -> ask.all.forEach { category ->
-                Tag(MoneyNames.category(context, category), selected = category.id == chosen?.id, onClick = { choose(category) })
-            }
-            chosen != null -> {
-                Tag(MoneyNames.category(context, chosen), selected = true, glyph = GlyphType.Check, modifier = Modifier.align(Alignment.CenterVertically))
-                Tag(stringResource(R.string.money_change), onClick = { state.picking = true })
-            }
-            else -> {
-                ask.suggested.forEach { category -> Tag(MoneyNames.category(context, category), onClick = { choose(category) }) }
-                MoreTag { state.picking = true }
-            }
+        if (state.picking) {
+            ask.all.forEach { CategoryTag(it, onClick = { choose(it) }, selected = it.id == chosen?.id) }
+        } else {
+            ask.suggested.forEach { CategoryTag(it, onClick = { choose(it) }) }
+            // Several movements, or the sample card: there is no one thing to open, so all come out here.
+            MoreTag { ask.keys.singleOrNull()?.let(actions.onEdit) ?: run { state.picking = true } }
         }
+    }
+}
+
+/** The label a movement has, what its month comes to, and the ways to change it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Filed(ask: MoneyAsk, chosen: MoneyCategory, state: PopupCardState, actions: LabelActions) {
+    val spacing = EssageTheme.spacing
+    val type = EssageTheme.typography
+    var month by remember(chosen) { mutableStateOf<String?>(null) }
+    LaunchedEffect(chosen, state.labelled) { if (state.labelled) month = actions.monthOf(ask, chosen) }
+    Row(horizontalArrangement = Arrangement.spacedBy(spacing.m), verticalAlignment = Alignment.CenterVertically) {
+        MoneyTile(MoneyIcon.of(chosen))
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    MoneyNames.category(LocalContext.current, chosen),
+                    style = type.bodyStrong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Glyph(GlyphType.Check, size = 16.dp, color = EssageTheme.colors.contentMuted)
+            }
+            month?.let { Text(it, style = type.detail, color = EssageTheme.colors.contentMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.chipGap)) {
+        Tag(stringResource(R.string.money_change), onClick = { state.picking = true })
+        ask.keys.singleOrNull()?.let { key -> Tag(stringResource(R.string.money_split), onClick = { actions.onEdit(key) }) }
     }
 }
 
@@ -179,7 +223,14 @@ private fun MovedContent(card: MoneyCard.Moved, exact: Boolean, onDismiss: () ->
 }
 
 @Composable
-private fun OvernightContent(card: MoneyCard.Overnight, exact: Boolean, onDismiss: () -> Unit, modifier: Modifier) {
+private fun OvernightContent(
+    card: MoneyCard.Overnight,
+    exact: Boolean,
+    onDismiss: () -> Unit,
+    state: PopupCardState,
+    labels: LabelActions,
+    modifier: Modifier,
+) {
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
     val context = LocalContext.current
@@ -211,6 +262,7 @@ private fun OvernightContent(card: MoneyCard.Overnight, exact: Boolean, onDismis
                 }
             }
         }
+        card.ask?.let { LabelRow(it, state, labels) }
     }
 }
 
@@ -222,51 +274,36 @@ internal fun PaymentLine(payment: PaymentInfo, exact: Boolean, onToggle: () -> U
     val type = EssageTheme.typography
     val context = LocalContext.current
     val whole = MoneyText.exactTomans(context, payment.rials)
-    val target = payment.payee ?: payment.card?.let { stringResource(R.string.bank_card_ending, MoneyText.digits(context, it)) }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(colors.content.copy(alpha = 0.05f))
             .clickable(role = Role.Button, onClickLabel = stringResource(if (exact) R.string.bank_show_short else R.string.bank_show_exact), onClick = onToggle)
             .padding(horizontal = spacing.m, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val label = stringResource(
-            when {
-                payment.payee != null -> R.string.bank_paying
-                target != null -> R.string.bank_sending_to
-                else -> R.string.bank_sending
-            },
-        )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Large text: a long shop name is cut short, but a card's last digits never are.
-            val shop = payment.payee != null
-            Text(
-                label,
-                style = type.detail,
-                color = colors.contentMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (shop) Modifier else Modifier.weight(1f, fill = false),
-            )
-            if (target != null) {
+        val shop = payment.payee
+        val card = if (shop == null) payment.card?.let { MoneyText.card(context, it) } else null
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    target,
-                    style = strong(type.detail),
+                    stringResource(if (shop != null) R.string.bank_paying else if (card != null) R.string.bank_sending_to else R.string.bank_sending),
+                    style = type.detail,
+                    color = colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (shop) Modifier.weight(1f) else Modifier,
                 )
+                if (shop != null) Text(shop, style = strong(type.detail), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
+            Text(
+                if (exact) whole else MoneyText.tomans(context, payment.rials),
+                style = strong(type.detail),
+                maxLines = 1,
+                modifier = Modifier.semantics { contentDescription = whole },
+            )
         }
-        Text(
-            if (exact) whole else MoneyText.tomans(context, payment.rials),
-            style = strong(type.detail),
-            maxLines = 1,
-            modifier = Modifier.semantics { contentDescription = whole },
-        )
+        // A line of its own: a card's number is there to be checked, every digit of it.
+        if (card != null) Text(card, style = strong(type.detail), maxLines = 1)
     }
 }
 

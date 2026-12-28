@@ -199,7 +199,7 @@ object ConversationEntries {
             } else {
                 emptyList()
             }
-            val actions = if (chips != null && found.isNotEmpty()) chips(message, found) else emptyList()
+            val actions = if (chips != null && message.direction == Direction.Incoming) chips(message, found) else emptyList()
             out += ConversationEntry.Bubble(
                 message = rawMessage,
                 code = code,

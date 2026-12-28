@@ -22,13 +22,17 @@ class DiscountShortcutTest {
 
     /** A shortcut that names another package is silently dropped by the launcher. */
     @Test
-    fun `the shortcut opens Discounts in the installed app`() {
+    fun `the shortcuts open Discounts and Financials in the installed app`() {
         val xml = context.resources.getXml(R.xml.shortcuts)
-        while (xml.next() != XmlPullParser.END_DOCUMENT) if (xml.eventType == XmlPullParser.START_TAG && xml.name == "intent") break
-        assertEquals(context.packageName, xml.getAttributeValue(ANDROID, "targetPackage"))
-        assertEquals(MainActivity::class.java.name, xml.getAttributeValue(ANDROID, "targetClass"))
-        assertEquals(LaunchRequest.Discounts, LaunchRequest.from(Intent(xml.getAttributeValue(ANDROID, "action"))))
+        val opened = ArrayList<LaunchRequest?>()
+        while (xml.next() != XmlPullParser.END_DOCUMENT) if (xml.eventType == XmlPullParser.START_TAG && xml.name == "intent") {
+            assertEquals(context.packageName, xml.getAttributeValue(ANDROID, "targetPackage"))
+            assertEquals(MainActivity::class.java.name, xml.getAttributeValue(ANDROID, "targetClass"))
+            opened += LaunchRequest.from(Intent(xml.getAttributeValue(ANDROID, "action")))
+        }
+        assertEquals(setOf(LaunchRequest.Discounts, LaunchRequest.Financials), opened.toSet())
         assertNotNull(context.getDrawable(R.drawable.ic_shortcut_discounts))
+        assertNotNull(context.getDrawable(R.drawable.ic_shortcut_financials))
     }
 
     @Test

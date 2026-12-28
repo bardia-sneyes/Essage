@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import com.essage.app.R
 import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.intelligence.Bank
+import com.essage.core.intelligence.BankCard
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.intelligence.ShortMoney
 
@@ -29,6 +30,9 @@ internal object MoneyText {
 
     /** "1,240,000", "۱٬۲۴۰٬۰۰۰". */
     fun exact(context: Context, rials: Long): String = digits(context, ShortMoney.exact(rials))
+
+    /** Every digit the bank gave of a card, left to right in Persian too: "6037 99•• •••• 1214". */
+    fun card(context: Context, card: String): String = "\u2066" + digits(context, BankCard.written(card)) + "\u2069"
 
     fun isPersian(context: Context): Boolean = context.resources.configuration.locales[0].language == "fa"
 
@@ -65,7 +69,7 @@ internal object MoneyText {
     /** The line under the bank's name. */
     fun caption(context: Context, card: MoneyCard.Movement): String = when {
         card.payee != null -> context.getString(R.string.bank_paid_to, card.payee)
-        card.card != null -> context.getString(R.string.bank_sent_to_card, digits(context, card.card))
+        card.card != null -> context.getString(R.string.bank_sent_to_card, card(context, card.card))
         else -> context.getString(
             when (card.kind) {
                 BankMovement.Kind.Purchase -> R.string.bank_purchase

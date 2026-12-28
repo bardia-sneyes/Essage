@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    On the app icon's long press: Discounts. targetPackage must be the installed package, and it can't be
+    On the app icon's long press: Discounts and Financials. targetPackage must be the installed package, and it can't be
     a placeholder here, so debug and preview builds have their own copy in src/suffixed (keep them alike).
 
     Direct Share: the share sheet offers each conversation shortcut as a target, and MainActivity
@@ -17,6 +17,17 @@
         android:shortcutLongLabel="@string/discounts_shortcut_long">
         <intent
             android:action="com.essage.action.DISCOUNTS"
+            android:targetPackage="com.essage"
+            android:targetClass="com.essage.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="financials"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_financials"
+        android:shortcutShortLabel="@string/money_title"
+        android:shortcutLongLabel="@string/money_title">
+        <intent
+            android:action="com.essage.action.FINANCIALS"
             android:targetPackage="com.essage"
             android:targetClass="com.essage.app.MainActivity" />
     </shortcut>

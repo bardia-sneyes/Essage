@@ -4,7 +4,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 /** Dates of the Persian (Jalali) calendar, which Iranian texts use. Right for the years 1178 to 1633. */
-internal object SolarHijri {
+object SolarHijri {
     /** Month names as [TextNormalizer.normalize] leaves them, Farvardin first. */
     val MONTHS = listOf("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "ابان", "اذر", "دی", "بهمن", "اسفند")
 

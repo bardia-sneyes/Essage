@@ -100,19 +100,23 @@ internal val PopupContent.lifeMillis: Long
         is PopupContent.Code -> AUTO_DISMISS_MS
         // Nothing to copy: read at a glance and gone.
         is PopupContent.Money -> when (card) {
-            is MoneyCard.Movement -> if (card.ask != null && card.ask.chosen == null) ASK_MS else MOVEMENT_MS
+            is MoneyCard.Movement -> if (card.asks) ASK_MS else MOVEMENT_MS
+            is MoneyCard.Overnight -> if (card.asks) ASK_MS else SUMMARY_MS
             is MoneyCard.Missed -> ASK_MS
-            else -> SUMMARY_MS
+            is MoneyCard.Moved -> SUMMARY_MS
         }
     }
 
 private const val AUTO_DISMISS_MS = 8_000L
+/** Still waits to hear what it was for. */
+private val MoneyCard.asks: Boolean get() = ask != null && ask?.chosen == null
+
 private const val MOVEMENT_MS = 4_000L
 private const val SUMMARY_MS = 6_000L
 
-/** Time to read a payment and tap what it was for; then only long enough to see it was taken. */
+/** Time to read a payment and tap what it was for; then to see the month so far, or change or split it. */
 private const val ASK_MS = 8_000L
-private const val AFTER_LABEL_MS = 2_000L
+private const val AFTER_LABEL_MS = 4_000L
 
 /** A payment's code stays until it ends, but once copied it only blocks the page it goes into. */
 private const val AFTER_COPY_MS = 4_000L
@@ -151,6 +155,10 @@ internal fun PopupCard(
     onLabel: (MoneyAsk, MoneyCategory) -> Unit = { _, _ -> },
     /** "Review": the list of what has no label yet. */
     onReview: () -> Unit = {},
+    /** The month's sum after a label, as a line of text. */
+    monthOf: suspend (MoneyAsk, MoneyCategory) -> String? = { _, _ -> null },
+    /** Everything else that can be said about one movement, in the app. */
+    onEdit: (movement: String) -> Unit = {},
 ) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
@@ -417,6 +425,11 @@ internal fun PopupCard(
                             haptics.confirm()
                             onLabel(ask, category)
                         },
+                        monthOf = monthOf,
+                        onEdit = { key ->
+                            onEdit(key)
+                            dismiss()
+                        },
                         onReview = {
                             onReview()
                             dismiss()
@@ -437,7 +450,7 @@ internal class PopupCardState(content: PopupContent) {
     var picking by mutableStateOf(false)
 
     /** What a movement was for: filled in already, or tapped here ([labelled]). */
-    var label by mutableStateOf(((content as? PopupContent.Money)?.card as? MoneyCard.Movement)?.ask?.chosen)
+    var label by mutableStateOf((content as? PopupContent.Money)?.card?.ask?.chosen)
     var labelled by mutableStateOf(false)
 
     /** Amounts are written out in full. */

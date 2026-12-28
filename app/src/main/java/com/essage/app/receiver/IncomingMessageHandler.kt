@@ -194,8 +194,7 @@ class IncomingMessageHandler(private val app: EssageApp) {
             val keep = night && movement.incoming && !moved
             if (keep) OvernightDeposits.add(app, sms.messageId)
             // Paid with the phone in a pocket: asked at the unlock what it was for.
-            val ask = (card as? MoneyCard.Movement)?.takeUnless { it.incoming }?.ask
-            if (possible && ask != null && ask.chosen == null) OvernightDeposits.addPayment(app, sms.messageId)
+            if (possible && (card as? MoneyCard.Movement)?.askLater == true) OvernightDeposits.addPayment(app, sms.messageId)
             // Both banks tell about a move between the user's own accounts: one sound is enough.
             app.notifier.showMessage(sms, sender, title, silent = keep || (moved && !night))
             return

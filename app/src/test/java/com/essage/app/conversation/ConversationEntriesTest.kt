@@ -150,6 +150,21 @@ class ConversationEntriesTest {
         assertNull(entries[0].sender)
     }
 
+    /** A payment's label is there also when nothing else in the bank's text is. */
+    @Test
+    fun aTextWithNothingFoundCanStillHaveAChip() {
+        val chip = ChipAction.Movement("Home", "k")
+        val entries = ConversationEntries.build(
+            messages = listOf(message(1, at(10, 9, 0), Direction.Incoming, body = "x"), message(2, at(10, 9, 1), Direction.Outgoing, body = "y")),
+            detect = detector,
+            threshold = 0.6f,
+            zone = zone,
+            extract = { emptyList() },
+            chips = { _, _ -> listOf(chip) },
+        ).filterIsInstance<ConversationEntry.Bubble>()
+        assertEquals(listOf(listOf(chip), emptyList()), entries.map { it.chips })
+    }
+
     @Test
     fun extractionsAndChipsOnlyOnIncomingText() {
         val asked = ArrayList<Long>()

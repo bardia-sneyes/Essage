@@ -42,9 +42,24 @@ class SettingsStoreTest {
         val store = SettingsStore(context)
         assertTrue(store.current.money)
         assertEquals(BankMinimum.FiveHundredThousand, store.current.moneyMinimum)
-        store.update { it.copy(money = false, moneyMinimum = BankMinimum.OneMillion) }
+        assertEquals(1, store.current.moneyMonthStart)
+        store.update {
+            it.copy(
+                money = false,
+                moneyMinimum = BankMinimum.OneMillion,
+                moneyDepositMinimum = BankMinimum.Every,
+                moneyAskOnCard = false,
+                moneyAskAtUnlock = false,
+                moneyMonthStart = 25,
+                moneyCountPeople = true,
+                moneyAutoSales = false,
+            )
+        }
         val reread = SettingsStore(context).current
         assertFalse(reread.money)
+        assertEquals(store.current, reread)
+        assertEquals(25, reread.moneyOptions.monthStart)
+        assertTrue(reread.moneyOptions.countPeople)
         assertEquals(BankMinimum.OneMillion, reread.moneyMinimum)
         assertEquals("the cards' own minimum is another setting", BankMinimum.Every, reread.bankMinimum)
     }

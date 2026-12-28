@@ -41,7 +41,12 @@ import com.essage.app.conversation.ConversationScreen
 import com.essage.app.discounts.DiscountsScreen
 import com.essage.app.money.MoneyListScreen
 import com.essage.app.money.MoneyReviewScreen
+import com.essage.app.home.HomeScreen
+import com.essage.app.home.HomeTab
+import com.essage.app.money.MoneyContact
 import com.essage.app.money.MoneyScreen
+import com.essage.app.settings.MoneyPage
+import com.essage.app.settings.MoneySettingsScreen
 import com.essage.core.intelligence.MoneyEntry
 import com.essage.app.details.ConversationDetailsScreen
 import com.essage.app.inbox.ArchivedScreen
@@ -65,6 +70,9 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.telephony.Conversation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -83,12 +91,14 @@ object Routes {
     const val SETTINGS_PAGE = "settings/page/{page}?row={row}"
     const val STARRED = "starred"
     const val DISCOUNTS = "discounts"
-    const val MONEY = "money"
+    const val MONEY_SETTINGS = "money/settings/{page}"
     const val MONEY_LIST = "money/list/{month}/{group}?business={business}"
     const val MONEY_REVIEW = "money/review?month={month}&business={business}"
     const val DETAILS = "details/{threadId}?title={title}&members={members}&brand={brand}"
 
     fun moneyList(month: String, business: Boolean, group: String): String = "money/list/$month/${Uri.encode(group)}?business=$business"
+
+    fun moneySettings(page: MoneyPage): String = "money/settings/${page.route}"
 
     /** Without a [month]: this one. */
     fun moneyReview(month: String? = null, business: Boolean = false): String =
@@ -280,16 +290,62 @@ private fun NavHostController.openBankText(entry: MoneyEntry) = open(
     ),
 )
 
+/** The settings of who a shop or card belongs to, where the rule for their payments is. */
+private fun NavHostController.openContact(contact: MoneyContact) =
+    open(Routes.details(contact.threadId, contact.title, 1, contact.brand?.id)) { launchSingleTop = true }
+
+/** Which side of the first screen shows, kept on its own entry so a launch can choose it. */
+private const val HOME_TAB = "home_tab"
+
+/** The movement the label editor opens for, from a bank's card. */
+private const val EDIT_MOVEMENT = "edit_movement"
+
+/** Back to the first screen, on [tab]. */
+private fun NavHostController.home(tab: HomeTab, edit: String? = null) {
+    popBackStack(Routes.INBOX, inclusive = false)
+    val kept = getBackStackEntry(Routes.INBOX).savedStateHandle
+    kept[HOME_TAB] = tab.name
+    kept[EDIT_MOVEMENT] = edit
+}
+
 private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController) {
-    screen(Routes.INBOX) {
-        InboxScreen(
-            onOpenConversation = { conversation, showHidden -> nav.openConversation(conversation, showHidden) },
-            onNewMessage = { nav.open(Routes.newMessage()) },
-            onOpenSettings = { nav.open(Routes.SETTINGS) },
-            onOpenSearch = { nav.open(Routes.SEARCH) },
-            onOpenArchived = { nav.open(Routes.ARCHIVED) },
-            onOpenDiscounts = { nav.open(Routes.DISCOUNTS) },
-            onOpenMoney = { nav.open(Routes.MONEY) },
+    screen(Routes.INBOX) { entry ->
+        val tab by entry.savedStateHandle.getStateFlow(HOME_TAB, HomeTab.Messages.name).collectAsStateWithLifecycle()
+        val editing by entry.savedStateHandle.getStateFlow<String?>(EDIT_MOVEMENT, null).collectAsStateWithLifecycle()
+        val financials by remember(app) {
+            app.money.available(app.inbox.lists.filterNotNull().map { lists -> (lists.pinned + lists.inbox + lists.archived).map { it.conversation } })
+        }.collectAsStateWithLifecycle(initialValue = app.money.wasAvailable)
+        val toLabel by remember(app) {
+            app.money.toLabel.catch { e -> Log.w("Navigation", "Could not count what waits for a label", e) }
+        }.collectAsStateWithLifecycle(initialValue = 0)
+        HomeScreen(
+            tab = HomeTab.valueOf(tab),
+            onTab = { entry.savedStateHandle[HOME_TAB] = it.name },
+            financials = financials,
+            toLabel = toLabel,
+            messages = { docked, onSelecting ->
+                InboxScreen(
+                    onOpenConversation = { conversation, showHidden -> nav.openConversation(conversation, showHidden) },
+                    onNewMessage = { nav.open(Routes.newMessage()) },
+                    onOpenSettings = { nav.open(Routes.SETTINGS) },
+                    onOpenSearch = { nav.open(Routes.SEARCH) },
+                    onOpenArchived = { nav.open(Routes.ARCHIVED) },
+                    onOpenDiscounts = { nav.open(Routes.DISCOUNTS) },
+                    docked = docked,
+                    onSelecting = onSelecting,
+                )
+            },
+            money = {
+                MoneyScreen(
+                    onOpenGroup = { month, business, group -> nav.open(Routes.moneyList(month, business, group)) },
+                    onReview = { month, business -> nav.open(Routes.moneyReview(month, business)) },
+                    onOpenSettings = { nav.open(Routes.settingsPage(SettingsPage.Money)) },
+                    onOpenText = nav::openBankText,
+                    onOpenContact = nav::openContact,
+                    editing = editing,
+                    onEdited = { entry.savedStateHandle[EDIT_MOVEMENT] = null },
+                )
+            },
         )
     }
     screen(Routes.ARCHIVED) {
@@ -343,6 +399,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             onOpenDetails = { threadId, title, members, brand ->
                 nav.open(Routes.details(threadId, title, members, brand?.id)) { launchSingleTop = true }
             },
+            onOpenContact = nav::openContact,
         )
     }
     screen(
@@ -443,6 +500,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
                 onOpenBlocked = { nav.open(Routes.BLOCKED) },
                 onOpenScheduled = { nav.open(Routes.SCHEDULED) },
                 onOpenSpamFilters = { nav.open(Routes.SPAM_FILTERS) },
+                onOpenMoneyPage = { nav.open(Routes.moneySettings(it)) },
             )
         }
     }
@@ -483,13 +541,9 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             },
         )
     }
-    screen(Routes.MONEY) {
-        MoneyScreen(
-            onBack = nav::back,
-            onOpenGroup = { month, business, group -> nav.open(Routes.moneyList(month, business, group)) },
-            onReview = { month, business -> nav.open(Routes.moneyReview(month, business)) },
-            onOpenSettings = { nav.open(Routes.settingsPage(SettingsPage.Money)) },
-        )
+    screen(Routes.MONEY_SETTINGS, arguments = listOf(navArgument("page") { type = NavType.StringType })) { entry ->
+        val page = MoneyPage.entries.firstOrNull { it.route == entry.arguments?.getString("page") }
+        if (page == null) LaunchedEffect(Unit) { nav.back() } else MoneySettingsScreen(page, onBack = nav::back)
     }
     screen(
         route = Routes.MONEY_LIST,
@@ -501,6 +555,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             group = entry.arguments?.getString("group").orEmpty(),
             onBack = nav::back,
             onOpenText = nav::openBankText,
+            onOpenContact = nav::openContact,
         )
     }
     screen(route = Routes.MONEY_REVIEW, arguments = listOf(optionalString("month"), business())) { entry ->
@@ -509,6 +564,7 @@ private fun NavGraphBuilder.destinations(app: EssageApp, nav: NavHostController)
             business = entry.arguments?.getBoolean("business") == true,
             onBack = nav::back,
             onOpenText = nav::openBankText,
+            onOpenContact = nav::openContact,
         )
     }
     screen(Routes.BLOCKED) {
@@ -574,6 +630,8 @@ private suspend fun handleLaunch(app: EssageApp, nav: NavHostController, launch:
             launchSingleTop = true
         }
         // Money may have been turned off since the card that led here.
+        LaunchRequest.Financials -> nav.home(HomeTab.Financials)
+        is LaunchRequest.MoneyEdit -> nav.home(HomeTab.Financials, edit = launch.key)
         LaunchRequest.MoneyReview -> if (app.money.enabled) {
             nav.navigate(Routes.moneyReview()) {
                 popUpTo(Routes.INBOX)

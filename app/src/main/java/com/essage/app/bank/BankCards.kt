@@ -34,7 +34,7 @@ class BankCards(private val app: EssageApp) {
     /** What the popup for [code] adds about the payment it approves. */
     internal fun payment(sms: IncomingSms, code: BankCode): PaymentInfo = PaymentInfo(
         rials = code.rials,
-        payee = code.payee,
+        payee = app.money.nameOf(code.payee, code.card) ?: code.payee,
         card = code.card,
         expiresAtUptime = code.millisLeft(System.currentTimeMillis())?.let { SystemClock.uptimeMillis() + it },
         messageId = sms.messageId,
@@ -71,6 +71,8 @@ class BankCards(private val app: EssageApp) {
             )
         }
         val code = BankLinks.codeFor(one, codes)
+        val ask = app.money.ask(movement, sms.dateMillis, code?.value?.payee, code?.value?.card)
+        val settings = app.settings.current
         return MoneyCard.Movement(
             messageIds = setOf(sms.messageId),
             bank = face(movement.bank, sender),
@@ -79,10 +81,11 @@ class BankCards(private val app: EssageApp) {
             before = movement.balanceBefore,
             after = movement.balance,
             kind = movement.kind,
-            payee = code?.value?.payee,
+            payee = app.money.nameOf(code?.value?.payee, code?.value?.card) ?: code?.value?.payee,
             card = code?.value?.card,
             codeMessageId = code?.messageId,
-            ask = app.money.ask(movement, sms.dateMillis, code?.value?.payee, code?.value?.card),
+            ask = ask.takeIf { settings.moneyAskOnCard },
+            askLater = settings.moneyAskAtUnlock && !movement.incoming && ask != null && ask.chosen == null,
         )
     }
 
@@ -91,7 +94,7 @@ class BankCards(private val app: EssageApp) {
      * was for, more lead to the list. Null when nothing is left to ask.
      */
     internal suspend fun missed(messages: List<Message>, wanted: Set<Long>): MoneyCard? {
-        if (!app.money.enabled) return null
+        if (!app.money.enabled || !app.settings.current.moneyAskAtUnlock) return null
         val moves = messages.mapNotNull(::dated).mapNotNull { it.of<BankMovement>() }
         val marks = app.money.store.current().marks
         val cards = moves.filter { it.messageId in wanted && !it.value.incoming && BankLinks.otherSide(it, moves) == null }.mapNotNull { one ->
@@ -106,7 +109,7 @@ class BankCards(private val app: EssageApp) {
                 before = movement.balanceBefore,
                 after = movement.balance,
                 kind = movement.kind,
-                payee = mark?.payee,
+                payee = app.money.nameOf(mark?.payee, mark?.card) ?: mark?.payee,
                 card = mark?.card,
                 ask = ask,
             )
@@ -137,6 +140,7 @@ class BankCards(private val app: EssageApp) {
                     after = after,
                 )
             },
+            ask = if (accounts.size == 1) app.money.askDeposits(deposits.map { MovementKey.of(it.value, it.atMillis).toString() }) else null,
         )
     }
 
@@ -164,7 +168,7 @@ class BankCards(private val app: EssageApp) {
             // No key: the sample is no movement, so its label is kept nowhere.
             ask = MoneyData().takeIf { asks }?.let { data ->
                 val offered = MoneyBooks.offered(incoming = false, data)
-                MoneyAsk(key = "", suggested = offered.take(3), all = offered)
+                MoneyAsk(keys = emptyList(), suggested = offered.take(3), all = offered)
             },
         )
 

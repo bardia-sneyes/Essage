@@ -78,6 +78,7 @@ internal class DataDatabase(context: Context) :
         createMessageTables(db)
         createSpamFeedbackTable(db)
         createMoneyTables(db)
+        extendMoneyTables(db)
     }
 
     /**
@@ -101,6 +102,43 @@ internal class DataDatabase(context: Context) :
         if (oldVersion < 7) rewriteNonAsciiKeys(db)
         if (oldVersion < 8) createSpamFeedbackTable(db)
         if (oldVersion < 9) createMoneyTables(db)
+        if (oldVersion < 10) extendMoneyTables(db)
+    }
+
+    /** Version 10: names, splits and sides for one movement, names for accounts, and the user's looks and rules. */
+    private fun extendMoneyTables(db: SQLiteDatabase) {
+        fun add(table: String, column: String, type: String) {
+            if (!hasColumn(db, table, column)) db.execSQL("ALTER TABLE $table ADD COLUMN $column $type")
+        }
+        add(MoneyMarks.TABLE, MoneyMarks.NAME, "TEXT")
+        add(MoneyMarks.TABLE, MoneyMarks.PARTS, "TEXT")
+        add(MoneyMarks.TABLE, MoneyMarks.BUSINESS, "INTEGER")
+        add(MoneyAccounts.TABLE, MoneyAccounts.NAME, "TEXT")
+        add(MoneyAccounts.TABLE, MoneyAccounts.LEFT_OUT, "INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${MoneyLooks.TABLE} (
+                ${MoneyLooks.ID} TEXT PRIMARY KEY NOT NULL,
+                ${MoneyLooks.NAME} TEXT,
+                ${MoneyLooks.ICON} TEXT,
+                ${MoneyLooks.HIDDEN} INTEGER NOT NULL,
+                ${MoneyLooks.POSITION} INTEGER,
+                ${MoneyLooks.LIMIT} INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ${MoneyRules.TABLE} (
+                ${MoneyRules.KIND} TEXT NOT NULL,
+                ${MoneyRules.KEY} TEXT NOT NULL,
+                ${MoneyRules.CATEGORY} TEXT,
+                ${MoneyRules.CONTACT} TEXT,
+                ${MoneyRules.TITLE} TEXT,
+                PRIMARY KEY (${MoneyRules.KIND}, ${MoneyRules.KEY})
+            )
+            """.trimIndent(),
+        )
     }
 
     /** Version 9: labels on bank movements, whose accounts are a business's, and the user's categories. */
@@ -347,6 +385,9 @@ internal class DataDatabase(context: Context) :
 
     object MoneyMarks {
         const val TABLE = "money_marks"
+        const val NAME = "name"
+        const val PARTS = "parts"
+        const val BUSINESS = "business"
         const val KEY = "movement_key"
         const val CATEGORY = "category"
         const val PAYEE = "payee"
@@ -357,8 +398,29 @@ internal class DataDatabase(context: Context) :
 
     object MoneyAccounts {
         const val TABLE = "money_accounts"
+        const val NAME = "name"
+        const val LEFT_OUT = "left_out"
         const val KEY = "account_key"
         const val BUSINESS = "business"
+    }
+
+    object MoneyLooks {
+        const val TABLE = "money_looks"
+        const val ID = "category_id"
+        const val NAME = "name"
+        const val ICON = "icon"
+        const val HIDDEN = "hidden"
+        const val POSITION = "position"
+        const val LIMIT = "limit_rials"
+    }
+
+    object MoneyRules {
+        const val TABLE = "money_rules"
+        const val KIND = "kind"
+        const val KEY = "rule_key"
+        const val CATEGORY = "category"
+        const val CONTACT = "contact"
+        const val TITLE = "title"
     }
 
     object MoneyCategories {
@@ -395,7 +457,7 @@ internal class DataDatabase(context: Context) :
 
     companion object {
         const val NAME = "essage_data.db"
-        const val VERSION = 9
+        const val VERSION = 10
     }
 }
 

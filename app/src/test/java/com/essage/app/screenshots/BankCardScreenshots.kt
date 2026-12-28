@@ -87,7 +87,7 @@ class BankCardScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     fun paymentCode() = popup("bank-code", code(blue, "Barg Bookstore"))
 
     @Test
-    fun transferCode() = popup("bank-code-transfer", code(plain, null, "1214"), fontScale = 1.5f)
+    fun transferCode() = popup("bank-code-transfer", code(plain, null, "621986******4410"), fontScale = 1.5f)
 
     @Test
     fun receipt() = popup("bank-receipt", PopupContent.Money(paid(blue, "Barg Bookstore")), tap = true)
@@ -132,7 +132,7 @@ class BankCardScreenshots(dark: Boolean) : ScreenshotTest(dark) {
 
     @Test
     @Config(qualifiers = "fa-ldrtl-$PIXEL")
-    fun transferCodePersian() = popup("bank-code-transfer-fa", code(blueFa, null, "1214"), rtl = true)
+    fun transferCodePersian() = popup("bank-code-transfer-fa", code(blueFa, null, "621986******4410"), rtl = true)
 
     @Test
     @Config(qualifiers = "fa-ldrtl-$PIXEL")

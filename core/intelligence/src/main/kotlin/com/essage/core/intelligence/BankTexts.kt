@@ -86,7 +86,7 @@ data class BankCode(
     override val rials: Long,
     /** The shop being paid, as the bank writes it. */
     val payee: String? = null,
-    /** The last four digits of the card the money goes to. */
+    /** The card the money goes to, with every digit the text shows: "621986******4410". See [BankCard]. */
     val card: String? = null,
     /** When the code stops working, as seconds into the day in Iran; only some banks say. */
     val expiresAtSecond: Int? = null,
@@ -149,7 +149,7 @@ object BankTexts {
             rials = rials(m.groupValues[1]) ?: return null,
             code = m.groupValues[2],
             payee = lineAfter(SAMAN_SHOP, head, body),
-            card = SAMAN_CARD.find(head)?.groupValues?.get(1),
+            card = SAMAN_CARD.find(head)?.let { BankCard.of(it.groupValues[1], it.groupValues[2]) },
             expiresAtSecond = end,
         )
     }
@@ -275,14 +275,14 @@ object BankTexts {
         )
     }
 
-    /** A code for a card-to-card or other transfer; three groups: the card's last digits, the amount, the code. */
+    /** A code for a card-to-card or other transfer; four groups: the card's first and last digits, the amount, the code. */
     private fun transferCode(bank: Bank, text: String): BankCode? {
         val m = TRANSFER_CODE.find(text) ?: return null
         return BankCode(
             bank = bank,
-            card = m.groupValues[1].ifEmpty { null },
-            rials = rials(m.groupValues[2]) ?: return null,
-            code = m.groupValues[3],
+            card = m.groupValues[2].ifEmpty { null }?.let { BankCard.of(m.groupValues[1], it) },
+            rials = rials(m.groupValues[3]) ?: return null,
+            code = m.groupValues[4],
         )
     }
 
@@ -349,7 +349,7 @@ object BankTexts {
     private val SAMAN_MOVE = Regex("(برداشت|واریز) مبلغ *$N *(?:ریال)? *([^\\n]*)\\n *(?:از|به) +([\\d-]+) *\\n *مانده *$BALANCE")
     private val SAMAN_CODE = Regex("مبلغ *$N *ریال *\\n *رمز *(\\d{4,8})\\b(?: *\\n *زمان اعتبار رمز *(\\d{1,2}):(\\d{2}):(\\d{2}))?")
     private val SAMAN_SHOP = Regex("\\n *خرید *\\n([^\\n]+)\\n")
-    private val SAMAN_CARD = Regex("\\n *انتقال به *\\n *\\d{4,6}\\*+(\\d{4})\\b")
+    private val SAMAN_CARD = Regex("\\n *انتقال به *\\n *(\\d{4,6})\\*+(\\d{4})\\b")
 
     private val MELLAT_MOVE = Regex("حساب *(\\d+)$END(برداشت|واریز) *$N${END}مانده *$BALANCE")
     private val MELLAT_INTEREST = Regex("واریز سود[^\\n]*${END}حساب *(\\d+)${END}مبلغ *$N")
@@ -385,7 +385,25 @@ object BankTexts {
 
     /** Tejarat and Maskan: groups as [shopCode] needs them. */
     private val SHOP_CODE = Regex("${START}خرید$END([^\\n]+)${END}مبلغ:? *$N$RIAL${END}رمز:? *(\\d{4,8})\\b")
-    private val TRANSFER_CODE = Regex("${START}انتقال(?: به)?$END(?:\\d{6}\\*?(\\d{4})$END)?مبلغ:? *$N$RIAL${END}رمز:? *(\\d{4,8})\\b")
+    private val TRANSFER_CODE = Regex("${START}انتقال(?: به)?$END(?:(\\d{6})\\*?(\\d{4})$END)?مبلغ:? *$N$RIAL${END}رمز:? *(\\d{4,8})\\b")
+}
+
+/** A card number as a bank shows it, with stars for what it hides. */
+object BankCard {
+    private const val LENGTH = 16
+    const val SHOWN_LAST = 4
+
+    fun of(first: String, last: String): String = first + "*".repeat((LENGTH - first.length - last.length).coerceAtLeast(0)) + last
+
+    /** "6219 86•• •••• 4410"; what was kept with only its last digits stays "•• 4410". */
+    fun written(card: String): String =
+        if (card.length <= SHOWN_LAST) "•• $card" else card.replace('*', '•').chunked(4).joinToString(" ")
+
+    /** Whether two texts can mean one card: one of them may show fewer digits. */
+    fun same(a: String, b: String): Boolean = when {
+        a.length == b.length -> a == b
+        else -> (a.length <= SHOWN_LAST || b.length <= SHOWN_LAST) && a.takeLast(SHOWN_LAST) == b.takeLast(SHOWN_LAST)
+    }
 }
 
 /** How two bank texts belong together. Pure; [BankText] and when each arrived are all it needs. */

@@ -12,8 +12,10 @@ import com.essage.core.intelligence.MoneyEntry
 import com.essage.core.intelligence.MoneyGroup
 import com.essage.core.intelligence.MoneyMonth
 import com.essage.core.intelligence.ShortMoney
+import com.essage.core.intelligence.SolarHijri
+import java.time.LocalDate
 
-/** What the Money screens call things, in the app's language. */
+/** What the Financials screens call things, in the app's language. */
 internal object MoneyNames {
     /** A built-in category in the app's language; the user's own as they wrote it. */
     fun category(context: Context, category: MoneyCategory): String = category.name ?: context.getString(
@@ -49,27 +51,51 @@ internal object MoneyNames {
     /** "Azar 1405", "آذر ۱۴۰۵". */
     fun month(context: Context, month: MoneyMonth): String = monthName(context, month) + " " + MoneyText.digits(context, month.year.toString())
 
-    fun monthName(context: Context, month: MoneyMonth): String = context.resources.getStringArray(R.array.money_months)[month.month - 1]
+    fun monthName(context: Context, month: MoneyMonth): String = monthNames(context)[month.month - 1]
 
-    /** "Barg Bookstore", "Card •• 1214", or what the bank calls it. */
+    /** "Barg Bookstore", "Sent to card 6037 99•• •••• 1214", or what the bank calls it. */
     fun title(context: Context, entry: MoneyEntry): String {
-        val payee = entry.payee
+        val payee = entry.who ?: entry.payee
         val card = entry.card
         return when {
             payee != null -> payee
-            card != null -> context.getString(R.string.bank_sent_to_card, MoneyText.digits(context, card))
-            else -> context.getString(
-                when (entry.movement.kind) {
-                    BankMovement.Kind.Purchase -> R.string.bank_purchase
-                    BankMovement.Kind.Transfer -> if (entry.incoming) R.string.bank_transfer_in else R.string.bank_transfer
-                    BankMovement.Kind.Bill -> R.string.bank_bill
-                    BankMovement.Kind.Fee -> R.string.bank_fee
-                    BankMovement.Kind.Interest -> R.string.bank_interest
-                    BankMovement.Kind.Other -> if (entry.incoming) R.string.bank_deposit else R.string.bank_withdrawal
-                },
-            )
+            card != null -> context.getString(R.string.bank_sent_to_card, MoneyText.card(context, card))
+            else -> kind(context, entry)
         }
     }
+
+    /** What the bank calls it: "Card purchase". */
+    fun kind(context: Context, entry: MoneyEntry): String = context.getString(
+        when (entry.movement.kind) {
+            BankMovement.Kind.Purchase -> R.string.bank_purchase
+            BankMovement.Kind.Transfer -> if (entry.incoming) R.string.bank_transfer_in else R.string.bank_transfer
+            BankMovement.Kind.Bill -> R.string.bank_bill
+            BankMovement.Kind.Fee -> R.string.bank_fee
+            BankMovement.Kind.Interest -> R.string.bank_interest
+            BankMovement.Kind.Other -> if (entry.incoming) R.string.bank_deposit else R.string.bank_withdrawal
+        },
+    )
+
+    /** "4 times", "۴ بار". */
+    fun times(context: Context, count: Int): String =
+        context.resources.getQuantityString(R.plurals.money_movements, count, MoneyText.digits(context, count.toString()))
+
+    /** "44%", "۴۴٪"; never "0%" of something. */
+    fun percent(context: Context, part: Long, whole: Long): String {
+        val percent = if (whole <= 0) 0 else Math.round(part * 100.0 / whole)
+        val number = if (percent == 0L && part > 0) "<1" else percent.toString()
+        return if (MoneyText.isPersian(context)) MoneyText.digits(context, number.removePrefix("<")) + "٪" else "$number%"
+    }
+
+    fun money(context: Context, rials: Long): String = MoneyText.short(context, ShortMoney.amount(rials))
+
+    /** "22 Azar". */
+    fun date(context: Context, date: LocalDate): String {
+        val day = SolarHijri.of(date)
+        return MoneyText.digits(context, day.day.toString()) + " " + monthNames(context)[day.month - 1]
+    }
+
+    private fun monthNames(context: Context) = context.resources.getStringArray(R.array.money_months)
 
     /** "Yesterday 20:14 · Saman Bank". */
     fun whenAndWhere(context: Context, entry: MoneyEntry, face: BankFace?, now: Long): String =
@@ -87,8 +113,10 @@ internal object MoneyNames {
         return whole.replaceFirst(number, LTR + sign + number + END)
     }
 
-    /** "Saman Bank •• 3301", or only the bank when it never says which account. */
-    fun account(context: Context, account: MoneyAccount, face: BankFace?): String {
+    /** The user's name for it, else "Saman Bank •• 3301", or only the bank when it never says which account. */
+    fun account(context: Context, account: MoneyAccount, face: BankFace?): String = account.name ?: bankAccount(context, account, face)
+
+    fun bankAccount(context: Context, account: MoneyAccount, face: BankFace?): String {
         val name = face?.name ?: context.getString(MoneyText.name(account.bank))
         val ending = ending(account) ?: return name
         return context.getString(R.string.bank_account_ending, name, MoneyText.digits(context, ending))

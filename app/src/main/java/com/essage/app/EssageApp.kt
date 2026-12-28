@@ -154,6 +154,7 @@ class EssageApp : Application() {
             face = bankCards::face,
             prefs = getSharedPreferences(Money.PREFS, MODE_PRIVATE),
             canRead = ::canReadMessages,
+            brandNames = { brand -> brands.listed().firstOrNull { it.id == brand.id }?.let { listOf(it.en, it.fa) } ?: listOf(brand.name) },
         )
     }
 

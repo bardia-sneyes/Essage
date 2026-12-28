@@ -1,33 +1,52 @@
 package com.essage.app.screenshots
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import com.essage.app.bank.BankFace
 import com.essage.app.bank.MoneyCard
 import com.essage.app.bank.MoneyText
+import com.essage.app.home.HomeScreen
+import com.essage.app.home.HomeTab
+import com.essage.app.money.ContactRuleSheet
 import com.essage.app.money.MoneyActions
 import com.essage.app.money.MoneyAsk
+import com.essage.app.money.MoneyContact
+import com.essage.app.money.MoneyContactCard
+import com.essage.app.money.MoneyEdit
+import com.essage.app.money.MoneyEditor
 import com.essage.app.money.MoneyListContent
+import com.essage.app.money.MoneyOfContact
 import com.essage.app.money.MoneyPlace
 import com.essage.app.money.MoneyReviewContent
 import com.essage.app.money.MoneyScreenContent
+import com.essage.app.money.MoneySpan
 import com.essage.app.money.MoneyState
-import com.essage.app.money.MovementDetail
+import com.essage.app.money.MoneyView
 import com.essage.app.money.newestToLabel
 import com.essage.app.otp.PopupCard
 import com.essage.app.otp.PopupContent
+import com.essage.app.settings.AccountSheet
 import com.essage.app.settings.AppSettings
+import com.essage.app.settings.CategorySheet
+import com.essage.app.settings.MoneyPage
+import com.essage.app.settings.MoneyPageContent
+import com.essage.app.settings.MonthStartDialog
 import com.essage.app.settings.SettingsActions
 import com.essage.app.settings.SettingsPage
 import com.essage.app.settings.SettingsPageContent
@@ -39,8 +58,11 @@ import com.essage.core.intelligence.BankMovement.Kind
 import com.essage.core.intelligence.MoneyBooks
 import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyEntry
+import com.essage.core.intelligence.MoneyLook
 import com.essage.core.intelligence.MoneyMark
 import com.essage.core.intelligence.MoneyMonth
+import com.essage.core.intelligence.MoneyRule
 import com.essage.core.intelligence.MovementKey
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDateTime
@@ -52,12 +74,12 @@ import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** The Money screens, its settings page and what cards ask. Every account, shop and amount is made up. */
+/** The Financials screens, their settings and what cards ask. Every account, shop and amount is made up. */
 class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     private val zone = ZoneId.systemDefault()
     private val now = at(24, 18)
     private val azar = MoneyMonth(1405, 9)
-    private val minimum = AppSettings().moneyMinimum.rials
+    private val options = AppSettings().moneyOptions
 
     /** Azar 1405 starts on 22 November 2026. */
     private fun at(day: Int, hour: Int, minute: Int = 14, monthsBack: Long = 0, zone: ZoneId = this.zone) =
@@ -105,91 +127,185 @@ class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         val data = MoneyData(
             marks = marks,
             business = mapOf(MovementKey.accountOf(BankMovement(Bank.Pasargad, account.getValue(Bank.Pasargad), true, 1, null)) to true),
+            looks = mapOf("groceries" to MoneyLook("groceries", limitRials = 60_000_000), "eating_out" to MoneyLook("eating_out", limitRials = 10_000_000)),
+            rules = listOf(
+                MoneyRule(MoneyRule.Kind.Payee, MoneyRule.shopKey(shop), contact = "barg"),
+                MoneyRule(MoneyRule.Kind.Contact, "sara", MoneyRule.ASK, title = "Sara"),
+                MoneyRule(MoneyRule.Kind.Amount, MoneyRule.amountKey("Saman|" + account.getValue(Bank.Saman), false, 90_000_000), "home"),
+            ),
             custom = listOf(MoneyCategory("c-1", MoneyCategory.Side.Out, name = if (persian) "باشگاه" else "Gym")),
         )
         val context = RuntimeEnvironment.getApplication()
-        return MoneyState(MoneyBooks.build(records, data, zone), data, Bank.entries.associateWith { BankFace(context.getString(MoneyText.name(it))) })
+        val contacts = listOf(MoneyContact("barg", shop, 50), MoneyContact("sara", if (persian) "سارا" else "Sara", 51))
+        return MoneyState(MoneyBooks.build(records, data, zone, options), data, Bank.entries.associateWith { BankFace(context.getString(MoneyText.name(it))) }, contacts)
     }
 
-    private fun screen(name: String, persian: Boolean = false, business: Boolean = false, fontScale: Float = 1f) = snap(name, rtl = persian, fontScale = fontScale) {
-        MoneyScreenContent(book(persian), now, MoneyPlace(azar, business), minimum)
+    private fun view(business: Boolean = false, span: MoneySpan = MoneySpan.Month, only: String? = null) = MoneyView(azar, business, span, only)
+
+    private fun screen(name: String, persian: Boolean = false, fontScale: Float = 1f, view: MoneyView = view()) = snap(name, rtl = persian, fontScale = fontScale) {
+        MoneyScreenContent(book(persian), now, view)
     }
 
     @Test
-    @Config(qualifiers = "w412dp-h1700dp-xxhdpi")
+    @Config(qualifiers = "w412dp-h1900dp-xxhdpi")
     fun money() = screen("money")
 
     @Test
-    @Config(qualifiers = "fa-ldrtl-w412dp-h1700dp-xxhdpi")
+    @Config(qualifiers = "fa-ldrtl-w412dp-h1900dp-xxhdpi")
     fun moneyPersian() = screen("money-fa", persian = true)
 
     @Test
     @Config(qualifiers = "w412dp-h1700dp-xxhdpi")
-    fun business() = screen("money-business", business = true)
+    fun business() = screen("money-business", view = view(business = true))
 
     @Test
     fun moneyLargeText() = screen("money-large", fontScale = 1.5f)
 
     @Test
-    fun empty() = snap("money-empty", advanceMillis = 1_500) { MoneyScreenContent(MoneyState.EMPTY, now, MoneyPlace(azar, false), minimum) }
+    @Config(qualifiers = "w412dp-h1500dp-xxhdpi")
+    fun months() = screen("money-months", view = view(span = MoneySpan.HalfYear))
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl-w412dp-h1500dp-xxhdpi")
+    fun monthsPersian() = screen("money-months-fa", persian = true, view = view(span = MoneySpan.HalfYear))
+
+    @Test
+    fun empty() = snap("money-empty", advanceMillis = 1_500) { MoneyScreenContent(MoneyState.EMPTY, now, view()) }
 
     @Test
     fun aMonthsRowsLeadToTheirMovements() {
         var opened: String? = null
         var asked: MoneyPlace? = null
-        var place: MoneyPlace? = null
+        var next: MoneyView? = null
         snap("money-taps") {
-            MoneyScreenContent(book(false), now, MoneyPlace(azar, false), minimum, onOpenGroup = { _, g -> opened = g }, onReview = { asked = it }, onPlace = { place = it })
+            MoneyScreenContent(book(false), now, view(), onOpenGroup = { _, g -> opened = g }, onReview = { asked = it }, onView = { next = it })
         }
+        compose.onNodeWithText("Business").performClick()
+        assertTrue(next!!.business)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Review"))
         compose.onNodeWithText("Review").performClick()
         assertEquals(MoneyPlace(azar, false), asked)
-        compose.onNodeWithText("Business").performClick()
-        assertTrue(place!!.business)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Home"))
         compose.onNode(hasText("Home")).performClick()
         assertEquals("home", opened)
     }
 
     @Test
     fun theUnlockCardLeadsToWhereTheNewestPaymentIs() {
-        assertEquals(MoneyPlace(azar, false), newestToLabel(book(false).book, minimum))
-        assertEquals(null, newestToLabel(MoneyState.EMPTY.book, minimum))
+        assertEquals(MoneyPlace(azar, false), newestToLabel(book(false).book))
+        assertEquals(null, newestToLabel(MoneyState.EMPTY.book))
     }
 
     @Test
-    fun list() = snap("money-list") { MoneyListContent(book(false), now, MoneyPlace(azar, false), "groceries", minimum) }
+    fun list() = snap("money-list") { MoneyListContent(book(false), now, MoneyPlace(azar, false), "groceries") }
 
-    private fun review(name: String, persian: Boolean = false) = snap(name, rtl = persian) {
-        MoneyReviewContent(book(persian), now, MoneyPlace(azar, false), minimum)
+    private fun review(name: String, persian: Boolean = false, onFile: (List<MoneyEntry>, MoneyCategory) -> Unit = { _, _ -> }) = snap(name, rtl = persian) {
+        MoneyReviewContent(book(persian), now, MoneyPlace(azar, false), onFile = onFile)
     }
 
     @Test
-    fun review() = review("money-review")
+    fun severalPaymentsAreFiledTogether() {
+        var filed: Pair<Int, String>? = null
+        review("money-review") { entries, category -> filed = entries.size to category.id }
+        compose.onNodeWithText("Transfer").performClick()
+        compose.onNodeWithText("Card purchase").performClick()
+        compose.waitForIdle()
+        shot("money-review-picked")
+        compose.onNodeWithText("To a person").performClick()
+        assertEquals(2 to "people", filed)
+    }
 
     @Test
     @Config(qualifiers = PERSIAN)
     fun reviewPersian() = review("money-review-fa", persian = true)
 
     @Composable
-    private fun Sheet(persian: Boolean) {
+    private fun Sheet(persian: Boolean, shop: Boolean = true, start: MoneyEdit? = null) {
         val state = book(persian)
-        val entry = state.book.entries.first { it.payee != null }
+        val entry = state.book.entries.first { if (shop) it.payee != null else !it.incoming && it.rials == 40_000_000L }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            SheetSurface { MovementDetail(entry, state, now, note = "", onNote = {}, actions = MoneyActions(), onOpenText = {}) }
+            SheetSurface { MoneyEditor(entry, state, now, MoneyActions(), onDismiss = {}, start = start) }
         }
     }
 
+    private val split = MoneyEdit(category = "groceries", split = listOf(MoneyEdit.Share("groceries"), MoneyEdit.Share("health", "400000")))
+
     @Test
-    fun movement() = snap("money-movement") { Sheet(false) }
+    fun editor() = snap("money-editor") { Sheet(false) }
 
     @Test
     @Config(qualifiers = PERSIAN)
-    fun movementPersian() = snap("money-movement-fa", rtl = true) { Sheet(true) }
+    fun editorPersian() = snap("money-editor-fa", rtl = true) { Sheet(true) }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun editorSplit() = snap("money-editor-split") { Sheet(false, shop = false, start = split) }
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl-$TALL")
+    fun editorSplitPersian() = snap("money-editor-split-fa", rtl = true) { Sheet(true, shop = false, start = split) }
+
+    @Test
+    fun editorLargeText() = snap("money-editor-large", fontScale = 1.5f) { Sheet(false) }
+
+    private fun contact(name: String, persian: Boolean = false) = snap(name, rtl = persian) {
+        val state = book(persian)
+        Column(Modifier.padding(16.dp)) { MoneyContactCard(MoneyOfContact("barg", "Barg", state)) {} }
+    }
+
+    @Test
+    fun contact() = contact("money-contact")
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun contactPersian() = contact("money-contact-fa", persian = true)
+
+    @Test
+    fun contactRule() = snap("money-contact-rule") {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetSurface { ContactRuleSheet(MoneyOfContact("sara", "Sara", book(false))) {} }
+        }
+    }
+
+    private fun home(name: String, persian: Boolean = false, tab: HomeTab = HomeTab.Financials, financials: Boolean = true) = snap(name, rtl = persian) {
+        HomeScreen(
+            tab, onTab = { tabs += it }, financials = financials, toLabel = 5,
+            messages = { docked, _ -> docks += docked },
+            money = { MoneyScreenContent(book(persian), now, view()) },
+        )
+    }
+
+    private val tabs = ArrayList<HomeTab>()
+    private val docks = ArrayList<Boolean>()
+
+    @Test
+    fun home() {
+        home("money-home")
+        compose.onNodeWithText("Messages").performClick()
+        assertEquals(listOf(HomeTab.Messages), tabs)
+    }
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun homePersian() = home("money-home-fa", persian = true)
+
+    @Test
+    fun homeOnMessages() = home("money-home-messages", tab = HomeTab.Messages)
+
+    /** With Financials off the first screen is the inbox and nothing else. */
+    @Test
+    fun offThereIsNoDock() {
+        home("money-home-off", tab = HomeTab.Financials, financials = false)
+        compose.onNodeWithText("Financials").assertDoesNotExist()
+        compose.onNodeWithText("Messages").assertDoesNotExist()
+        assertTrue(docks.isNotEmpty() && docks.none { it })
+    }
 
     private fun settings(name: String, persian: Boolean = false, settings: AppSettings = AppSettings()) = snap(name, rtl = persian) {
         val business = book(persian)
         // As found, before anyone said which account is a business's.
         val state = MoneyState(
-            MoneyBooks.build(business.book.entries.map { MoneyBooks.Record(it.messageId, it.threadId, "", it.atMillis, it.movement) }, business.data.copy(business = emptyMap()), zone),
+            MoneyBooks.build(business.book.entries.map { MoneyBooks.Record(it.messageId, it.threadId, "", it.atMillis, it.movement) }, business.data.copy(business = emptyMap()), zone, options),
             business.data,
             business.faces,
         )
@@ -197,15 +313,58 @@ class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
-    @Config(qualifiers = TALL)
+    @Config(qualifiers = "w412dp-h2500dp-xhdpi")
     fun settings() = settings("money-settings")
 
     @Test
-    @Config(qualifiers = "fa-ldrtl-$TALL")
+    @Config(qualifiers = "fa-ldrtl-w412dp-h2500dp-xhdpi")
     fun settingsPersian() = settings("money-settings-fa", persian = true)
 
     @Test
-    fun settingsOff() = settings("money-settings-off", settings = AppSettings(money = false))
+    fun settingsOff() {
+        settings("money-settings-off", settings = AppSettings(money = false))
+        compose.onNodeWithText("Rules").assertDoesNotExist()
+    }
+
+    private fun page(name: String, page: MoneyPage, persian: Boolean = false) = snap(name, rtl = persian) { MoneyPageContent(page, book(persian), now) }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun categoriesPage() = page("money-categories", MoneyPage.Categories)
+
+    @Test
+    fun rulesPage() = page("money-rules", MoneyPage.Rules)
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun rulesPagePersian() = page("money-rules-fa", MoneyPage.Rules, persian = true)
+
+    @Test
+    fun limitsPage() = page("money-limits", MoneyPage.Limits)
+
+    @Test
+    @Config(qualifiers = PERSIAN)
+    fun limitsPagePersian() = page("money-limits-fa", MoneyPage.Limits, persian = true)
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun categorySheet() = snap("money-category") {
+        val data = book(false).data
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetSurface { CategorySheet(data.categories.first { it.id == "c-1" }, data, {}, {}) }
+        }
+    }
+
+    @Test
+    fun accountSheet() = snap("money-account") {
+        val state = book(false)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SheetSurface { AccountSheet(state.book.accounts.first(), state.faces.values.first()) { _, _, _ -> } }
+        }
+    }
+
+    @Test
+    fun monthStart() = snap("money-month-start", screen = true) { MonthStartDialog(1, {}) {} }
 
     private fun card(incoming: Boolean = false, chosen: String? = null, persian: Boolean = false, asks: Boolean = true): MoneyCard {
         val data = MoneyData()
@@ -214,16 +373,17 @@ class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             setOf(2), BankFace(if (persian) "بانک سامان" else "Saman Bank"), incoming, 12_400_000,
             if (incoming) 173_600_000 else 186_000_000, if (incoming) 186_000_000 else 173_600_000, movement.kind,
             payee = if (chosen == null) null else if (persian) "کتاب‌فروشی برگ" else "Barg Bookstore",
-            ask = MoneyAsk("k", MoneyBooks.suggest(movement, now, data), MoneyBooks.offered(incoming, data), data.categories.firstOrNull { it.id == chosen }).takeIf { asks },
+            ask = MoneyAsk(listOf("k"), MoneyBooks.suggest(movement, now, data), MoneyBooks.offered(incoming, data), data.categories.firstOrNull { it.id == chosen }).takeIf { asks },
         )
     }
 
     private val labels = ArrayList<String>()
+    private val edited = ArrayList<String>()
     private var gone = false
 
     private fun popup(name: String, card: MoneyCard, rtl: Boolean = false, fontScale: Float = 1f) = snap(name, rtl = rtl, fontScale = fontScale, advanceMillis = 1_800) {
         Box(Modifier.fillMaxWidth().statusBarsPadding()) {
-            PopupCard(PopupContent.Money(card), onDismissed = { gone = true }, onLabel = { _, category -> labels += category.id })
+            PopupCard(PopupContent.Money(card), onDismissed = { gone = true }, onLabel = { _, category -> labels += category.id }, monthOf = { _, _ -> "2.4M this month, with this one" }, onEdit = { edited += it })
         }
     }
 
@@ -240,13 +400,35 @@ class MoneyScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     }
 
     @Test
-    fun moreShowsEveryCategory() {
-        popup("money-card-before-more", card())
+    fun theDotsOpenThePaymentInTheApp() {
+        popup("money-card-dots", card())
         compose.onNodeWithContentDescription("More").performClick()
+        assertEquals(listOf("k"), edited)
+    }
+
+    @Test
+    fun changeShowsEveryCategoryInPlace() {
+        popup("money-card-before-change", card(chosen = "shopping"))
+        compose.onNodeWithText("Change").performClick()
         compose.mainClock.advanceTimeBy(900)
-        shot("money-card-more")
+        shot("money-card-change")
         compose.onNodeWithText("Health").performClick()
         assertEquals(listOf("health"), labels)
+    }
+
+    /** Several deposits are one answer, and there is no one movement to open. */
+    @Test
+    fun aNightsSalesAreLabelledTogether() {
+        val data = MoneyData()
+        val movement = BankMovement(Bank.Saman, "1", true, 80_000_000, null)
+        val account = MoneyCard.Overnight.Account(BankFace("Saman Bank"), 80_000_000, 3, 120_000_000, 200_000_000)
+        val ask = MoneyAsk(listOf("a", "b", "c"), MoneyBooks.suggest(movement, now, data), MoneyBooks.offered(true, data))
+        popup("money-card-night", MoneyCard.Overnight(setOf(1, 2, 3), listOf(account), ask))
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.mainClock.advanceTimeBy(900)
+        assertTrue(edited.isEmpty())
+        compose.onNodeWithText("Interest").performClick()
+        assertEquals(listOf("interest"), labels)
     }
 
     @Test

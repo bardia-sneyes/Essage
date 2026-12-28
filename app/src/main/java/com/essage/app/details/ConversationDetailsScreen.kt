@@ -88,6 +88,9 @@ import com.essage.app.conversation.kindLabel
 import com.essage.app.R
 import com.essage.app.brands.SenderAvatar
 import com.essage.app.essageApp
+import com.essage.app.money.MoneyContactCard
+import com.essage.app.money.MoneyOfContact
+import com.essage.app.money.rememberMoneyState
 import com.essage.app.ui.CardLabel
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.Chevron
@@ -108,6 +111,8 @@ import com.essage.app.util.TimeFormat
 import com.essage.app.util.copyPlain
 import com.essage.app.util.factLine
 import com.essage.app.util.ltr
+import com.essage.core.data.MoneyStore
+import com.essage.core.data.ParticipantKey
 import com.essage.core.designsystem.component.AuroraBackground
 import com.essage.core.designsystem.component.EssageButton
 import com.essage.core.designsystem.component.EssageButtonStyle
@@ -129,6 +134,7 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.orSnap
 import com.essage.core.designsystem.theme.rememberEssageHaptics
+import com.essage.core.intelligence.Bank
 import com.essage.core.telephony.Attachment
 import com.essage.core.telephony.Brand
 import com.essage.core.telephony.Recipient
@@ -257,6 +263,8 @@ fun ConversationDetailsScreen(
         actions = actions,
         snackbar = snackbar,
         onBack = onBack,
+        money = single?.let { moneyOf(it, header.title) },
+        onMoneyStore = { work -> app.appScope.launch { work(app.money.store) } },
     )
 
     if (renaming) {
@@ -333,6 +341,14 @@ fun ConversationDetailsScreen(
     }
 }
 
+/** What there is to say about payments to [address]; null with Financials off, for a bank, or before any bank text. */
+@Composable
+private fun moneyOf(address: String, title: String): MoneyOfContact? {
+    if (!LocalContext.current.essageApp.money.enabled || Bank.of(address) != null) return null
+    val state = rememberMoneyState()?.takeIf { it.book.entries.isNotEmpty() } ?: return null
+    return remember(state, address, title) { MoneyOfContact(ParticipantKey.normalize(address), title, state) }
+}
+
 /** What the details screen's rows and buttons do. */
 internal class DetailsActions(
     val onCall: (String) -> Unit,
@@ -388,6 +404,8 @@ internal fun DetailsContent(
     actions: DetailsActions,
     snackbar: EssageSnackbarHostState,
     onBack: () -> Unit,
+    money: MoneyOfContact? = null,
+    onMoneyStore: (suspend (MoneyStore) -> Unit) -> Unit = {},
 ) {
     val spacing = EssageTheme.spacing
     val density = LocalDensity.current
@@ -440,6 +458,9 @@ internal fun DetailsContent(
                     )
                 }
                 people(state, actions, stagger)
+                if (money != null) {
+                    section("money", R.string.money_title, stagger, 2) { MoneyContactCard(money, onMoneyStore) }
+                }
                 val content = state.content
                 if (content != null) {
                     media(content.media, allMedia, { allMedia = true }, actions, stagger)

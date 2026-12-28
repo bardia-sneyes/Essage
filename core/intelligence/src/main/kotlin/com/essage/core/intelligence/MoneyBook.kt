@@ -3,6 +3,8 @@ package com.essage.core.intelligence
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
@@ -15,6 +17,12 @@ data class MoneyCategory(
     /** Whether money out under it is spending, and money in under it income. */
     val counts: Boolean = true,
     val name: String? = null,
+    /** Which picture it has, when the user picked another. */
+    val icon: String? = null,
+    /** Not offered any more; what is filed under it stays there. */
+    val hidden: Boolean = false,
+    /** The most the user means to spend on it in a month. */
+    val limitRials: Long? = null,
 ) {
     enum class Side { Out, In, Both }
 
@@ -83,10 +91,74 @@ data class MoneyMark(
     val key: String,
     val category: String? = null,
     val payee: String? = null,
-    /** Last four digits of the card the money went to. */
+    /** The card the money went to, as [BankCard] writes it. */
     val card: String? = null,
     val note: String? = null,
     val updatedAtMillis: Long = 0L,
+    /** What the user calls the shop or person, over what the code said. */
+    val name: String? = null,
+    /** Split over several categories; adds up to the whole amount. [category] is then the largest one. */
+    val parts: List<MoneyPart> = emptyList(),
+    /** Whose money this one was, when not the account's; null follows the account. */
+    val business: Boolean? = null,
+) {
+    /** Whether anything is worth keeping. */
+    val isEmpty: Boolean get() = category == null && payee == null && card == null && note == null && name == null && parts.isEmpty() && business == null
+}
+
+/** One share of a payment for several things. */
+data class MoneyPart(val category: String, val rials: Long)
+
+/** How the user changed a category, built in or their own: [id] is its category's. */
+data class MoneyLook(
+    val id: String,
+    val name: String? = null,
+    val icon: String? = null,
+    val hidden: Boolean = false,
+    /** Its place in the list; null keeps the usual one. */
+    val position: Int? = null,
+    val limitRials: Long? = null,
+)
+
+/** Something the user settled once for many payments. */
+data class MoneyRule(
+    val kind: Kind,
+    /** A conversation's key ([Kind.Contact]), [payeeKey]'s ([Kind.Payee]) or [amountKey]'s ([Kind.Amount]). */
+    val key: String,
+    /** The label it gives; [ASK] for none, ever. Not for [Kind.Payee]. */
+    val category: String? = null,
+    /** Whose shop or card a [Kind.Payee] is: a conversation's key. */
+    val contact: String? = null,
+    /** What it is called: the user's name for a shop or card, or whose rule it is. */
+    val title: String? = null,
+) {
+    enum class Kind { Contact, Payee, Amount }
+
+    companion object {
+        /** Every payment asks, whatever the last one was for. */
+        const val ASK = "ask"
+
+        fun shopKey(name: String): String = "shop:" + TextNormalizer.normalize(name).filterNot { it.isWhitespace() }
+
+        fun cardKey(card: String): String = "card:$card"
+
+        fun payeeKey(payee: String?, card: String?): String? = payee?.let(::shopKey) ?: card?.let(::cardKey)
+
+        fun amountKey(account: String, incoming: Boolean, rials: Long): String = "$account|${if (incoming) "+" else "-"}|$rials"
+    }
+}
+
+/** The user's choices about how things are counted and asked. */
+data class MoneyOptions(
+    /** Smaller payments never ask, and count as "Small amounts". */
+    val minimumRials: Long = 0,
+    val depositMinimumRials: Long = 0,
+    /** The day of the Persian month a month starts on, 1 to 28: the day the salary comes, say. */
+    val monthStart: Int = 1,
+    /** Money sent to people is spending. */
+    val countPeople: Boolean = false,
+    /** Routine early deposits are filed as sales. */
+    val autoSales: Boolean = true,
 )
 
 /** Everything the user said about their money, and the texts can't. */
@@ -96,8 +168,42 @@ data class MoneyData(
     val business: Map<String, Boolean> = emptyMap(),
     /** The user's own categories. */
     val custom: List<MoneyCategory> = emptyList(),
+    /** What the user calls their accounts. */
+    val accountNames: Map<String, String> = emptyMap(),
+    /** Accounts in no total. */
+    val leftOut: Set<String> = emptySet(),
+    val looks: Map<String, MoneyLook> = emptyMap(),
+    val rules: List<MoneyRule> = emptyList(),
 ) {
-    val categories: List<MoneyCategory> get() = MoneyCategory.BUILT_IN + custom
+    /** Every category as the user has it, in their order; also the hidden ones. */
+    val categories: List<MoneyCategory> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        (MoneyCategory.BUILT_IN + custom).withIndex()
+            .sortedWith(compareBy({ looks[it.value.id]?.position ?: it.index }, { it.index }))
+            .map { (_, category) ->
+                val look = looks[category.id] ?: return@map category
+                category.copy(name = look.name ?: category.name, icon = look.icon, hidden = look.hidden, limitRials = look.limitRials)
+            }
+    }
+
+    fun rule(kind: MoneyRule.Kind, key: String): MoneyRule? = rules.firstOrNull { it.kind == kind && it.key == key }
+
+    /** The conversation whose shop or card this is, if the user or a brand's name said so. */
+    fun contactOf(payee: String?, card: String?): String? = link(payee, card)?.contact
+
+    /** What is kept about a shop or card: whose it is, and the user's name for it. */
+    fun link(payee: String?, card: String?): MoneyRule? {
+        payee?.let { links[MoneyRule.shopKey(it)] }?.let { return it }
+        return card?.let { one -> cardLinks.firstOrNull { BankCard.same(it.key.removePrefix("card:"), one) } }
+    }
+
+    private val links by lazy(LazyThreadSafetyMode.PUBLICATION) { rules.filter { it.kind == MoneyRule.Kind.Payee }.associateBy { it.key } }
+    private val cardLinks by lazy(LazyThreadSafetyMode.PUBLICATION) { links.values.filter { it.key.startsWith("card:") } }
+
+    /** With links nobody had to make (a brand's name is its shop's); the user's own word goes first. */
+    fun withLinks(links: List<MoneyRule>): MoneyData {
+        val fresh = links.filter { it.key !in this.links }.distinctBy { it.key }
+        return if (fresh.isEmpty()) this else copy(rules = rules + fresh)
+    }
 }
 
 /** One movement, with what it was for as far as anyone knows. */
@@ -110,17 +216,30 @@ data class MoneyEntry(
     val movement: BankMovement,
     val payee: String? = null,
     val card: String? = null,
+    /** What the user calls the shop or the card's owner. */
+    val who: String? = null,
     val category: MoneyCategory? = null,
     val by: By? = null,
     val note: String? = null,
+    /** Over several categories, adding up to [rials]; empty when it is for one thing. */
+    val parts: List<Pair<MoneyCategory, Long>> = emptyList(),
+    /** Whose money it was, when the user said so for this one. */
+    val business: Boolean? = null,
 ) {
-    /** Who chose the category: the user, an earlier label for the same shop or card, or the text itself. */
-    enum class By { User, Remembered, Text }
+    /** Who chose the category: the user, a rule of theirs, an earlier label for the same shop or card, or the text itself. */
+    enum class By { User, Rule, Remembered, Text }
+
+    /** What it was for: one share, or several when split. */
+    val shares: List<MoneyShare>
+        get() = if (parts.isEmpty()) listOf(MoneyShare(this, category, rials)) else parts.map { (category, rials) -> MoneyShare(this, category, rials) }
 
     val account: String get() = MovementKey.accountOf(movement)
     val incoming: Boolean get() = movement.incoming
     val rials: Long get() = movement.rials
 }
+
+/** The part of [entry] that went to one [category]. */
+data class MoneyShare(val entry: MoneyEntry, val category: MoneyCategory?, val rials: Long)
 
 data class MoneyAccount(
     val key: String,
@@ -132,9 +251,13 @@ data class MoneyAccount(
     val business: Boolean,
     /** Money arrives early almost every morning, as card terminals settle: probably a business. */
     val settles: Boolean,
+    /** What the user calls it. */
+    val name: String? = null,
+    /** Counted nowhere. */
+    val leftOut: Boolean = false,
 )
 
-/** A month of the Persian calendar. */
+/** A month of the Persian calendar, from the day of it the user's months start on. */
 data class MoneyMonth(val year: Int, val month: Int) : Comparable<MoneyMonth> {
     private val index: Int get() = year * 12 + month - 1
 
@@ -144,10 +267,16 @@ data class MoneyMonth(val year: Int, val month: Int) : Comparable<MoneyMonth> {
 
     override fun toString(): String = "$year-$month"
 
-    companion object {
-        fun of(millis: Long, zone: ZoneId): MoneyMonth = of(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate())
+    /** Its first day; [start] is at most 28, which every month has. */
+    fun firstDay(start: Int = 1): LocalDate = checkNotNull(SolarHijri.toDate(year, month, start))
 
-        fun of(date: LocalDate): MoneyMonth = SolarHijri.of(date).let { MoneyMonth(it.year, it.month) }
+    fun length(start: Int = 1): Int = ChronoUnit.DAYS.between(firstDay(start), (this + 1).firstDay(start)).toInt()
+
+    companion object {
+        fun of(millis: Long, zone: ZoneId, start: Int = 1): MoneyMonth = of(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate(), start)
+
+        fun of(date: LocalDate, start: Int = 1): MoneyMonth =
+            SolarHijri.of(date).let { MoneyMonth(it.year, it.month) + if (it.day < start) -1 else 0 }
 
         fun parse(text: String?): MoneyMonth? {
             val (year, month) = text?.split('-')?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 } ?: return null
@@ -196,90 +325,166 @@ class MoneyBook internal constructor(
     val accounts: List<MoneyAccount>,
     private val gaps: List<Gap>,
     private val zone: ZoneId,
+    val options: MoneyOptions = MoneyOptions(),
 ) {
     internal class Gap(val account: String, val month: MoneyMonth, val rials: Long)
 
-    private val byMonth: Map<MoneyMonth, List<MoneyEntry>> = entries.groupBy { MoneyMonth.of(it.atMillis, zone) }
+    private val leftOut: Set<String> = accounts.filter { it.leftOut }.mapTo(HashSet()) { it.key }
+    private val byMonth: Map<MoneyMonth, List<MoneyEntry>> = entries.filter { it.account !in leftOut }.groupBy(::monthOf)
     private val businessAccounts: Set<String> = accounts.filter { it.business }.mapTo(HashSet()) { it.key }
+    private val summaries = ConcurrentHashMap<Pair<MoneyMonth, Boolean>, MoneySummary>()
 
-    val firstMonth: MoneyMonth? get() = byMonth.keys.minOrNull()
-    val hasBusiness: Boolean get() = businessAccounts.isNotEmpty()
-    val hasPersonal: Boolean get() = accounts.any { !it.business }
+    val firstMonth: MoneyMonth? = byMonth.keys.minOrNull()
+    val hasBusiness: Boolean = businessAccounts.any { it !in leftOut } || entries.any { it.business == true }
+    val hasPersonal: Boolean = accounts.any { !it.business && !it.leftOut } || entries.any { it.business == false }
 
-    fun isBusiness(entry: MoneyEntry): Boolean = entry.account in businessAccounts
+    fun monthOf(millis: Long): MoneyMonth = MoneyMonth.of(millis, zone, options.monthStart)
+
+    fun monthOf(entry: MoneyEntry): MoneyMonth = monthOf(entry.atMillis)
+
+    /** Which day of its month, from 0. */
+    fun dayOf(millis: Long): Int =
+        ChronoUnit.DAYS.between(monthOf(millis).firstDay(options.monthStart), Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()).toInt()
+
+    fun isBusiness(entry: MoneyEntry): Boolean = entry.business ?: (entry.account in businessAccounts)
 
     fun entries(month: MoneyMonth, business: Boolean): List<MoneyEntry> = byMonth[month].orEmpty().filter { isBusiness(it) == business }
 
-    /** One month of the personal or the [business] accounts. Below [minimumRials] nothing asks for a label. */
-    fun summary(month: MoneyMonth, business: Boolean, minimumRials: Long): MoneySummary {
+    /** What [entries] of a month went to one [group], in shares. */
+    fun shares(month: MoneyMonth, business: Boolean, group: String): List<MoneyShare> =
+        entries(month, business).flatMap { it.shares }.filter { groupOf(it) == group }
+
+    /** One month of the personal or the [business] accounts. */
+    fun summary(month: MoneyMonth, business: Boolean): MoneySummary = summaries.getOrPut(month to business) {
         val entries = entries(month, business)
-        val groups = entries.groupBy { groupOf(it, minimumRials) }
+        val groups = entries.flatMap { it.shares }.groupBy(::groupOf)
             .map { (id, ones) -> MoneyGroup(id, ones.sumOf { it.rials }, ones.size) to ones.first() }
             .sortedByDescending { it.first.rials }
-        val spending = groups.filter { (group, one) -> !one.incoming && counts(group.id, one) }.map { it.first }
-        val earning = groups.filter { (group, one) -> one.incoming && counts(group.id, one) }.map { it.first }
+        val spending = groups.filter { (_, one) -> !one.entry.incoming && counts(one) }.map { it.first }
+        val earning = groups.filter { (_, one) -> one.entry.incoming && counts(one) }.map { it.first }
         val counted = (spending + earning).mapTo(HashSet()) { it.id }
-        return MoneySummary(
+        MoneySummary(
             month = month,
             spent = spending.sumOf { it.rials },
             income = earning.sumOf { it.rials },
             spending = spending,
             earning = earning,
             other = groups.map { it.first }.filter { it.id !in counted },
-            toLabel = entries.filter { needsLabel(it, minimumRials) }.sortedByDescending { it.rials },
-            unexplained = gaps.filter { it.month == month && (it.account in businessAccounts) == business }
+            toLabel = entries.filter(::needsLabel).sortedByDescending { it.rials },
+            unexplained = gaps.filter { it.month == month && it.account !in leftOut && (it.account in businessAccounts) == business }
                 .groupBy { it.account }.mapValues { (_, ones) -> ones.sumOf { it.rials } }.filterValues { it != 0L },
         )
     }
 
-    private fun counts(group: String, one: MoneyEntry): Boolean =
-        one.category?.counts ?: (group == MoneyGroup.SMALL || group == MoneyGroup.PURCHASES)
+    fun needsLabel(entry: MoneyEntry): Boolean = entry.category == null && entry.rials >= minimum(entry) && entry.account !in leftOut
 
-    companion object {
-        val EMPTY = MoneyBook(emptyList(), emptyList(), emptyList(), ZoneId.of("UTC"))
+    private fun minimum(entry: MoneyEntry): Long = if (entry.incoming) options.depositMinimumRials else options.minimumRials
 
-        fun needsLabel(entry: MoneyEntry, minimumRials: Long): Boolean = entry.category == null && entry.rials >= minimumRials
-
-        /** Where [entry] is counted: its category's id, or one of [MoneyGroup]'s. */
-        fun groupOf(entry: MoneyEntry, minimumRials: Long): String = when {
-            entry.category != null -> entry.category.id
+    /** Where a share is counted: its category's id, or one of [MoneyGroup]'s. */
+    fun groupOf(share: MoneyShare): String {
+        val entry = share.entry
+        return when {
+            share.category != null -> share.category.id
             entry.incoming -> MoneyGroup.DEPOSITS
-            entry.movement.kind == BankMovement.Kind.Transfer && entry.rials < minimumRials -> MoneyGroup.UNKNOWN
-            entry.rials < minimumRials -> MoneyGroup.SMALL
+            entry.rials < options.minimumRials && entry.movement.kind == BankMovement.Kind.Transfer -> MoneyGroup.UNKNOWN
+            entry.rials < options.minimumRials -> MoneyGroup.SMALL
             entry.movement.kind == BankMovement.Kind.Purchase -> MoneyGroup.PURCHASES
             else -> MoneyGroup.UNKNOWN
         }
     }
+
+    private fun counts(share: MoneyShare): Boolean {
+        val category = share.category ?: return groupOf(share).let { it == MoneyGroup.SMALL || it == MoneyGroup.PURCHASES }
+        return category.counts || (options.countPeople && category.id == MoneyCategory.PEOPLE)
+    }
+
+    /** Spending so far by the end of each day of [month]; of one [group] when given. */
+    fun spentByDay(month: MoneyMonth, business: Boolean, group: String? = null): LongArray {
+        val days = LongArray(month.length(options.monthStart))
+        for (entry in entries(month, business)) {
+            if (entry.incoming) continue
+            val spent = entry.shares.filter { counts(it) && (group == null || groupOf(it) == group) }.sumOf { it.rials }
+            days[dayOf(entry.atMillis).coerceIn(days.indices)] += spent
+        }
+        for (i in 1 until days.size) days[i] += days[i - 1]
+        return days
+    }
+
+    /** Whether the texts reach back to the start of [month]; a month they begin in the middle of compares with nothing. */
+    fun isWhole(month: MoneyMonth): Boolean {
+        val first = firstMonth ?: return false
+        if (month != first) return month > first
+        return dayOf(byMonth.getValue(first).minOf { it.atMillis }) < WHOLE_FROM_DAY
+    }
+
+    /** What a whole month before [month] usually came to, over the last [USUAL_MONTHS]; null with fewer than two. */
+    fun usual(month: MoneyMonth, business: Boolean): Long? = (1..USUAL_MONTHS).map { month + -it }.filter(::isWhole)
+        .takeIf { it.size >= 2 }?.map { summary(it, business).spent }?.average()?.toLong()
+
+    /** Payments that come back about the same day each month, largest first, as of [month]. */
+    fun regular(month: MoneyMonth, business: Boolean): List<MoneyRegular> {
+        val recent = (0 until REGULAR_MONTHS).flatMap { entries(month + -it, business) }
+            .filter { !it.incoming && it.category?.id != MoneyCategory.OWN && it.rials >= options.minimumRials }
+        return recent.groupBy { MoneyRule.payeeKey(it.payee, it.card) ?: (it.account + "|" + it.rials) }.values.mapNotNull { ones ->
+            val months = ones.groupBy(::monthOf)
+            // Once a month, or it is only somewhere they go often.
+            if (months.size < REGULAR_TIMES || months.values.any { it.size > 1 }) return@mapNotNull null
+            val days = ones.map { dayOf(it.atMillis) }
+            val amounts = ones.map { it.rials }
+            if (days.max() - days.min() > REGULAR_DAYS || amounts.max() > amounts.min() * 3 / 2) return@mapNotNull null
+            MoneyRegular(ones.maxBy { it.atMillis }, days.sorted()[days.size / 2] + 1)
+        }.sortedByDescending { it.last.rials }
+    }
+
+    fun biggest(months: List<MoneyMonth>, business: Boolean, limit: Int = 5): List<MoneyEntry> = months.flatMap { entries(it, business) }
+        .filter { one -> !one.incoming && one.shares.any(::counts) }.sortedByDescending { it.rials }.take(limit)
+
+    /** What was paid or sent to [contact], newest first. */
+    fun paidTo(contact: String, data: MoneyData): List<MoneyEntry> = entries.filter { !it.incoming && data.contactOf(it.payee, it.card) == contact }
+
+    companion object {
+        val EMPTY = MoneyBook(emptyList(), emptyList(), emptyList(), ZoneId.of("UTC"))
+        private const val WHOLE_FROM_DAY = 3
+        private const val USUAL_MONTHS = 5
+        private const val REGULAR_MONTHS = 4
+        private const val REGULAR_TIMES = 3
+        private const val REGULAR_DAYS = 6
+    }
 }
+
+/** A payment that comes back every month: the [last] one, and about which [day] of the month. */
+data class MoneyRegular(val last: MoneyEntry, val day: Int)
 
 /** Makes a [MoneyBook] of bank texts, and guesses labels. Pure. */
 object MoneyBooks {
     /** One bank text and where it is on the phone. */
     data class Record(val messageId: Long, val threadId: Long, val address: String, val atMillis: Long, val text: BankText)
 
-    fun build(records: List<Record>, data: MoneyData, zone: ZoneId): MoneyBook {
+    fun build(records: List<Record>, data: MoneyData, zone: ZoneId, options: MoneyOptions = MoneyOptions()): MoneyBook {
         val sorted = records.sortedWith(compareBy({ it.atMillis }, { it.messageId }))
         val moves = withoutRepeats(sorted.mapNotNull { r -> (r.text as? BankMovement)?.let { Move(r, it) } })
         val codes = linkCodes(moves, sorted)
         val own = ownMoves(moves)
         val settled = settlements(moves)
         val categories = data.categories.associateBy { it.id }
-        val memory = Memory(data.marks.values.filter { it.category in categories })
+        val known = Known(data)
 
         val entries = moves.map { move ->
             val mark = data.marks[move.key]
             val code = codes[move]
-            val payee = code?.payee ?: mark?.payee
+            val payee = mark?.name ?: code?.payee ?: mark?.payee
             val card = code?.card ?: mark?.card
             val m = move.movement
             fun fitting(id: String?) = id?.let(categories::get)?.takeIf { it.fits(m.incoming) }
-            val said = fitting(mark?.category)
-            val remembered = if (said == null && move !in own && !m.incoming) fitting(memory.of(payee, card)) else null
-            val told = if (said == null && remembered == null) {
+            val parts = mark?.parts.orEmpty().mapNotNull { part -> fitting(part.category)?.let { it to part.rials } }
+                .takeIf { it.size > 1 && it.size == mark?.parts?.size && it.sumOf { (_, rials) -> rials } == m.rials }.orEmpty()
+            val said = parts.maxByOrNull { it.second }?.first ?: fitting(mark?.category)
+            val found = if (said == null && move !in own) known.of(m, payee, card) else null
+            val told = if (said == null && found == null && !known.asks(m, payee, card)) {
                 fitting(
                     when {
                         move in own -> MoneyCategory.OWN
-                        move in settled -> MoneyCategory.SALES
+                        move in settled && options.autoSales -> MoneyCategory.SALES
                         else -> automatic(m)
                     },
                 )
@@ -295,14 +500,17 @@ object MoneyBooks {
                 movement = m,
                 payee = payee,
                 card = card,
-                category = said ?: remembered ?: told,
+                who = data.link(payee, card)?.title,
+                category = said ?: found?.first ?: told,
                 by = when {
                     said != null -> MoneyEntry.By.User
-                    remembered != null -> MoneyEntry.By.Remembered
+                    found != null -> found.second
                     told != null -> MoneyEntry.By.Text
                     else -> null
                 },
                 note = mark?.note,
+                parts = parts,
+                business = mark?.business,
             )
         }
 
@@ -318,9 +526,11 @@ object MoneyBooks {
                 movements = ones.size,
                 business = data.business[key] == true,
                 settles = key in settling,
+                name = data.accountNames[key],
+                leftOut = key in data.leftOut,
             )
         }.sortedWith(compareBy({ it.bank }, { -it.movements }))
-        return MoneyBook(entries.asReversed(), accounts, byAccount.flatMap { (key, ones) -> gaps(key, ones, zone) }, zone)
+        return MoneyBook(entries.asReversed(), accounts, byAccount.flatMap { (key, ones) -> gaps(key, ones, zone, options.monthStart) }, zone, options)
     }
 
     /** What a text settles by itself; null leaves the question to the user. */
@@ -331,12 +541,17 @@ object MoneyBooks {
         else -> null
     }
 
-    /** The category the user last gave this shop, or this card, or null. */
-    fun remembered(payee: String?, card: String?, data: MoneyData): MoneyCategory? {
-        if (payee == null && card == null) return null
-        val categories = data.categories.associateBy { it.id }
-        return Memory(data.marks.values.filter { it.category in categories }).of(payee, card)?.let(categories::get)?.takeIf { it.fits(false) }
+    /** The label [movement] gets by itself: from the user's rules, then the last one for this shop or card, then its text. */
+    fun filledIn(movement: BankMovement, payee: String?, card: String?, data: MoneyData): MoneyCategory? {
+        val known = Known(data)
+        known.of(movement, payee, card)?.let { return it.first }
+        if (known.asks(movement, payee, card)) return null
+        return automatic(movement)?.let { id -> data.categories.firstOrNull { it.id == id } }
     }
+
+    /** How often an amount left (or reached) this account before [atMillis]; what an amount's rule is offered for. */
+    fun timesBefore(entry: MoneyEntry, book: MoneyBook): Int =
+        book.entries.count { it.atMillis < entry.atMillis && it.account == entry.account && it.incoming == entry.incoming && it.rials == entry.rials }
 
     /**
      * The [limit] likeliest categories for a movement, best first: what the user chose for amounts
@@ -364,7 +579,7 @@ object MoneyBooks {
 
     /** Every category the user can give a movement, in order. */
     fun offered(incoming: Boolean, data: MoneyData): List<MoneyCategory> {
-        val fitting = data.categories.filter { it.fits(incoming) }
+        val fitting = data.categories.filter { it.fits(incoming) && !it.hidden }
         // The user's own come before "between my accounts", which closes the list.
         return fitting.filter { it.id != MoneyCategory.OWN } + fitting.filter { it.id == MoneyCategory.OWN }
     }
@@ -381,23 +596,46 @@ object MoneyBooks {
         val dated get() = BankLinks.Dated(movement, record.atMillis, record.messageId, record.address)
     }
 
-    /** What the user chose for shops and cards; the latest choice counts. */
-    private class Memory(marks: List<MoneyMark>) {
+    /** What the user settled for shops, cards and amounts, by rule or by the latest label. */
+    private class Known(private val data: MoneyData) {
+        private val categories = data.categories.associateBy { it.id }
         private val shops = HashMap<String, String>()
-        private val cards = HashMap<String, String>()
+        private val cards = LinkedHashMap<String, String>()
+        private val contacts = data.rules.filter { it.kind == MoneyRule.Kind.Contact }.associateBy { it.key }
+        private val amounts = data.rules.filter { it.kind == MoneyRule.Kind.Amount }.associateBy { it.key }
 
         init {
-            for (mark in marks.sortedBy { it.updatedAtMillis }) {
-                val category = mark.category ?: continue
+            for (mark in data.marks.values.sortedBy { it.updatedAtMillis }) {
+                // A split says nothing about the next payment.
+                val category = mark.category?.takeIf { it in categories && mark.parts.isEmpty() } ?: continue
                 if (MovementKey.parse(mark.key)?.incoming != false) continue
-                mark.payee?.let { shops[shopKey(it)] = category }
+                (mark.name ?: mark.payee)?.let { shops[MoneyRule.shopKey(it)] = category }
                 mark.card?.let { cards[it] = category }
             }
         }
 
-        fun of(payee: String?, card: String?): String? = payee?.let { shops[shopKey(it)] } ?: card?.let(cards::get)
+        private fun contact(payee: String?, card: String?): MoneyRule? =
+            if (contacts.isEmpty()) null else data.contactOf(payee, card)?.let(contacts::get)
 
-        private fun shopKey(name: String) = TextNormalizer.normalize(name).trim().replace(SPACES, " ")
+        /** The user wants to be asked about this shop or person every time. */
+        fun asks(movement: BankMovement, payee: String?, card: String?): Boolean =
+            !movement.incoming && contact(payee, card)?.category == MoneyRule.ASK
+
+        fun of(movement: BankMovement, payee: String?, card: String?): Pair<MoneyCategory, MoneyEntry.By>? {
+            fun fitting(id: String?) = id?.let(categories::get)?.takeIf { it.fits(movement.incoming) }
+            if (!movement.incoming) {
+                val rule = contact(payee, card)
+                if (rule?.category == MoneyRule.ASK) return null
+                fitting(rule?.category)?.let { return it to MoneyEntry.By.Rule }
+            }
+            amounts[MoneyRule.amountKey(MovementKey.accountOf(movement), movement.incoming, movement.rials)]
+                ?.let { fitting(it.category) }?.let { return it to MoneyEntry.By.Rule }
+            if (movement.incoming) return null
+            val last = payee?.let { shops[MoneyRule.shopKey(it)] } ?: card?.let { one ->
+                cards[one] ?: cards.entries.lastOrNull { BankCard.same(it.key, one) }?.value
+            }
+            return fitting(last)?.let { it to MoneyEntry.By.Remembered }
+        }
     }
 
     /** Some banks send a text twice: the same amount leaving the same balance as the one just before it. */
@@ -457,15 +695,14 @@ object MoneyBooks {
         }
 
     /** Where a balance isn't what the text before it and this one's amount make it. */
-    private fun gaps(account: String, moves: List<Move>, zone: ZoneId): List<MoneyBook.Gap> = moves.zipWithNext().mapNotNull { (a, b) ->
+    private fun gaps(account: String, moves: List<Move>, zone: ZoneId, start: Int): List<MoneyBook.Gap> = moves.zipWithNext().mapNotNull { (a, b) ->
         val was = a.movement.balance ?: return@mapNotNull null
         val before = b.movement.balanceBefore ?: return@mapNotNull null
-        if (before == was) null else MoneyBook.Gap(account, MoneyMonth.of(b.record.atMillis, zone), before - was)
+        if (before == was) null else MoneyBook.Gap(account, MoneyMonth.of(b.record.atMillis, zone, start), before - was)
     }
 
     private fun minuteOfDay(millis: Long): Int = (Math.floorMod(millis + IRAN_OFFSET_MILLIS, DAY_MILLIS) / 60_000L).toInt()
 
-    private val SPACES = Regex("\\s+")
     private const val REPEAT_MILLIS = 60 * 60_000L
 
     /** Iran has had no summer time since 2022. */

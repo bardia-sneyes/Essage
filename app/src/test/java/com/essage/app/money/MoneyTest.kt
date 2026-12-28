@@ -5,12 +5,10 @@ import android.content.Context
 import com.essage.app.bank.BankFace
 import com.essage.app.settings.AppSettings
 import com.essage.app.settings.BankMinimum
-import com.essage.core.data.MoneyStore
 import com.essage.core.intelligence.Bank
 import com.essage.core.intelligence.BankMovement
 import com.essage.core.intelligence.MoneyCategory
-import com.essage.core.intelligence.MoneyData
-import com.essage.core.intelligence.MoneyMark
+import com.essage.core.intelligence.MoneyRule
 import com.essage.core.intelligence.MovementKey
 import com.essage.core.telephony.Conversation
 import com.essage.core.telephony.Direction
@@ -44,22 +42,11 @@ class MoneyTest {
     private val texts = ArrayList<Message>()
     private val asked = ArrayList<Collection<Long>>()
 
-    private val store = object : MoneyStore {
-        val data = MutableStateFlow(MoneyData())
-        override fun changes(): Flow<MoneyData> = data
-        override fun current() = data.value
-        private fun mark(key: String, change: (MoneyMark) -> MoneyMark) =
-            data.update { it.copy(marks = it.marks + (key to change(it.marks[key] ?: MoneyMark(key)))) }
-        override suspend fun label(movements: Collection<String>, category: String?) = movements.forEach { k -> mark(k) { it.copy(category = category) } }
-        override suspend fun remember(movement: String, payee: String?, card: String?) = mark(movement) { it.copy(payee = payee, card = card) }
-        override suspend fun note(movement: String, note: String?) = Unit
-        override suspend fun setBusiness(account: String, business: Boolean) = data.update { it.copy(business = it.business + (account to business)) }
-        override suspend fun addCategory(name: String, incoming: Boolean): MoneyCategory? = null
-        override suspend fun removeCategory(id: String) = Unit
-    }
+    private val store = FakeMoneyStore()
 
     private fun talk(id: Long, address: String) = Conversation(id, listOf(Recipient(address, null, null)), "", 0, 0)
-    private val conversations = listOf(talk(1, SAMAN), talk(2, "+989120000000"))
+    private val people = ArrayList<Conversation>()
+    private val conversations get() = people + listOf(talk(1, SAMAN), talk(2, "+989120000000"))
 
     private val repository = object : MessagesRepository by unused() {
         override fun conversations(): Flow<List<Conversation>> = flowOf(conversations)
@@ -155,7 +142,60 @@ class MoneyTest {
         assertEquals(NOW, MovementKey.parse(key)?.atMillis)
     }
 
+    /** What the settings of a shop's conversation set is what the next bank card does. */
+    @Test
+    fun aContactsRuleAnswersTheNextCard() = runBlocking {
+        text(code("12,400,000"), NOW - 1_000)
+        text(paid("12,400,000"), NOW)
+        fun ask() = money.ask(movement(8_000_000), NOW + 1, "کتاب‌فروشی برگ", null)!!
+        suspend fun contact() = MoneyOfContact(SHOP, "Barg", money.state.first())
+        val payee = contact().others.single()
+        contact().link(store, payee)
+        assertEquals(1, contact().linked.size)
+        assertEquals(12_400_000L, contact().paid.single().rials)
+
+        contact().setRule(store, "home")
+        assertEquals("home", ask().chosen?.id)
+        contact().setRule(store, MoneyRule.ASK)
+        val old = listOf(money.state.first().book.entries.single().key)
+        money.keepPayees(old)
+        store.label(old, "shopping")
+        assertNull("asks, whatever the last one was", ask().chosen)
+        contact().setRule(store, null)
+        assertEquals("shopping", ask().chosen?.id)
+
+        contact().unlink(store, contact().linked.single())
+        assertTrue(contact().linked.isEmpty())
+        assertTrue(contact().paid.isEmpty())
+    }
+
+    /** A brand's shop is its own without a word from the user; one word undoes it for good. */
+    @Test
+    fun aBrandsShopIsLinkedByItselfUntilUnlinked() = runBlocking {
+        text(code("12,400,000"), NOW - 1_000)
+        text(paid("12,400,000"), NOW)
+        people += Conversation(3, listOf(Recipient(SHOP, "کتاب‌فروشی برگ", null)), "", 0, 0)
+        val one = MoneyOfContact(SHOP, "Barg", money.state.first())
+        assertEquals(1, one.linked.size)
+        one.setRule(store, "fun")
+        assertEquals("the card reads only what is stored", "fun", money.ask(movement(8_000_000), NOW + 1, "کتاب‌فروشی برگ", null)?.chosen?.id)
+        one.unlink(store, one.linked.single())
+        assertTrue(MoneyOfContact(SHOP, "Barg", money.state.first()).linked.isEmpty())
+    }
+
+    @Test
+    fun theMonthCountsThePaymentJustLabelled() = runBlocking {
+        text(paid("12,400,000"), NOW)
+        text(paid("6,000,000"), NOW + 1_000)
+        val keys = money.state.first().book.entries.map { it.key }
+        store.label(keys, "home")
+        assertEquals(18_400_000L, money.monthOf(keys.first(), "home")?.second)
+        settings.update { it.copy(money = false) }
+        assertNull(money.monthOf(keys.first(), "home"))
+    }
+
     private companion object {
+        const val SHOP = "barg"
         const val SAMAN = "+989999920000"
         const val NOW = 1_796_000_000_000L
     }

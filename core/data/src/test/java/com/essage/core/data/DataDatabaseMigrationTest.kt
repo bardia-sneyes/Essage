@@ -78,6 +78,11 @@ class DataDatabaseMigrationTest {
                             "body TEXT NOT NULL, outgoing INTEGER NOT NULL, date INTEGER NOT NULL, starred_at INTEGER NOT NULL)",
                     )
                 }
+                if (version >= 9) {
+                    db.execSQL("CREATE TABLE money_marks (movement_key TEXT PRIMARY KEY NOT NULL, category TEXT, payee TEXT, card TEXT, note TEXT, updated_at INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE money_accounts (account_key TEXT PRIMARY KEY NOT NULL, business INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE money_categories (category_id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, incoming INTEGER NOT NULL, created_at INTEGER NOT NULL)")
+                }
             }
 
             override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -108,6 +113,10 @@ class DataDatabaseMigrationTest {
                 )
             }
             if (version >= 5) db.update("conversation_prefs", values("name" to "Family"), null, null)
+            if (version >= 9) {
+                db.insert("money_marks", null, values("movement_key" to "k", "category" to "fun", "updated_at" to 1L))
+                db.insert("money_accounts", null, values("account_key" to "Saman|1", "business" to 1))
+            }
         }
     }
 
@@ -142,14 +151,18 @@ class DataDatabaseMigrationTest {
                 assertTrue(label, c.moveToFirst())
                 assertEquals(label, if (version >= 5) "Family" else null, c.getString(0))
             }
-            for (table in listOf("spam_words", "spam_senders", "spam_allowed", "otp_sender_rules", "message_drafts", "starred_messages", "money_marks", "money_accounts", "money_categories")) {
+            for (table in listOf("spam_words", "spam_senders", "spam_allowed", "otp_sender_rules", "message_drafts", "starred_messages", "money_marks", "money_accounts", "money_categories", "money_looks", "money_rules")) {
                 db.count(table)
             }
+            db.query("money_marks", arrayOf("name", "parts", "business"), null, null, null, null, null).close()
+            db.query("money_accounts", arrayOf("name", "left_out"), null, null, null, null, null).close()
             assertEquals(label, if (version >= 2) listOf("mine") else emptyList<String>(), db.strings("spam_words", "phrase"))
             assertEquals(label, if (version >= 2) 1 else 0, db.count("spam_senders"))
             assertEquals(label, if (version >= 3) 1 else 0, db.count("otp_sender_rules"))
             assertEquals(label, if (version >= 4) listOf("draft") else emptyList<String>(), db.strings("message_drafts", "body"))
             assertEquals(label, if (version >= 4) 1 else 0, db.count("starred_messages"))
+            assertEquals(label, if (version >= 9) listOf("fun") else emptyList<String>(), db.strings("money_marks", "category"))
+            assertEquals(label, if (version >= 9) 1 else 0, db.count("money_accounts", "business = 1 AND left_out = 0"))
             opened.forEach { it.close() }
             opened.clear()
         }

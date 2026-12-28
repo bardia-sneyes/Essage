@@ -135,11 +135,12 @@ fun InboxScreen(
     onOpenSearch: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenDiscounts: () -> Unit,
-    onOpenMoney: () -> Unit,
+    /** The dock stands at the bottom: the New message button is a round one at its end. */
+    docked: Boolean = false,
+    onSelecting: (Boolean) -> Unit = {},
 ) {
     val viewModel = inboxViewModel()
     val discounts by rememberDiscountCount()
-    val money by rememberMoneyAvailable()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { EssageSnackbarHostState() }
     val actions = rememberThreadActions(viewModel, snackbar)
@@ -173,9 +174,9 @@ fun InboxScreen(
         onBulkActions = { menu = ThreadMenuTarget(it, bulk = true) },
         discounts = discounts,
         onOpenDiscounts = onOpenDiscounts,
-        money = money,
-        onOpenMoney = onOpenMoney,
+        docked = docked,
     )
+    LaunchedEffect(selection.active) { onSelecting(selection.active) }
     ThreadMenuSheet(
         target = menu,
         archived = false,
@@ -197,16 +198,6 @@ private fun rememberDiscountCount(): State<Int> {
         app.discounts.count(texts).catch { e -> Log.w("Discounts", "Could not look for discount codes", e) }
     }
     return flow.collectAsStateWithLifecycle(initialValue = app.discounts.latest?.codes() ?: 0)
-}
-
-/** Whether the bar leads to the Money screen: it is on, and there are bank texts to fill it. */
-@Composable
-private fun rememberMoneyAvailable(): State<Boolean> {
-    val app = LocalContext.current.essageApp
-    val flow = remember(app) {
-        app.money.available(app.inbox.lists.filterNotNull().map { lists -> (lists.pinned + lists.inbox + lists.archived).map { it.conversation } })
-    }
-    return flow.collectAsStateWithLifecycle(initialValue = false)
 }
 
 /** The inbox as drawn from [state]; long-press menus and undo live in [InboxScreen]. */
@@ -235,9 +226,7 @@ internal fun InboxContent(
     /** How many discount codes may still work; the bar leads to them while there are any. */
     discounts: Int = 0,
     onOpenDiscounts: () -> Unit = {},
-    /** The bar leads to the Money screen. */
-    money: Boolean = false,
-    onOpenMoney: () -> Unit = {},
+    docked: Boolean = false,
 ) {
     val reduced = EssageTheme.reducedMotion
     val spacing = EssageTheme.spacing
@@ -502,8 +491,6 @@ internal fun InboxContent(
                 onOpenSettings = onOpenSettings,
                 discounts = if (state.loading) 0 else discounts,
                 onOpenDiscounts = onOpenDiscounts,
-                money = money && !state.loading,
-                onOpenMoney = onOpenMoney,
             )
         }
 
@@ -523,7 +510,7 @@ internal fun InboxContent(
                     EssageFab(
                         text = stringResource(if (selecting) R.string.inbox_bulk_actions else R.string.inbox_new_message),
                         glyph = if (selecting) GlyphType.Checklist else GlyphType.Compose,
-                        expanded = selecting || fabExpanded,
+                        expanded = selecting || (fabExpanded && !docked),
                         enabled = !selecting || selection.count > 0,
                         nudge = selection.count,
                         onClick = { if (selecting) onBulkActions((pinned + rows).filter { it.threadId in selection }) else onNewMessage() },

@@ -69,7 +69,7 @@ import com.essage.core.designsystem.theme.rememberEssageHaptics
  * search button rises into its leading corner; it opens search the way the pill does. While
  * anything is unread ([markAllShown]) it offers "Mark all read", which asks before it acts. While
  * there are [discounts], codes that may still work, a % button counts them and leads to them, until
- * the compact title needs its room. With [money], a wallet beside it leads to the Money screen.
+ * the compact title needs its room.
  */
 @Composable
 internal fun InboxTopBar(
@@ -84,8 +84,6 @@ internal fun InboxTopBar(
     onOpenSettings: () -> Unit,
     discounts: Int = 0,
     onOpenDiscounts: () -> Unit = {},
-    money: Boolean = false,
-    onOpenMoney: () -> Unit = {},
 ) {
     val reduced = EssageTheme.reducedMotion
     val markAll = rememberAskFirst()
@@ -126,7 +124,7 @@ internal fun InboxTopBar(
             AnimatedVisibility(
                 visible = markAllShown,
                 // Outside the fade and scale, whose layer would cut the pill to this width.
-                modifier = Modifier.discRoom(EssageTheme.spacing.s, others = if (atTop && money && discounts > 0) 3 else 2),
+                modifier = Modifier.discRoom(EssageTheme.spacing.s),
                 enter = fadeIn(EssageMotion.snappy<Float>().orSnap(reduced)) +
                     scaleIn(EssageMotion.bouncy<Float>().orSnap(reduced), initialScale = 0.6f),
                 exit = fadeOut(EssageMotion.snappy<Float>().orSnap(reduced)) +
@@ -139,9 +137,6 @@ internal fun InboxTopBar(
             }
             // One slot of the bar, so the gap between the two comes and goes along with the button.
             Row {
-                BarExtra(visible = money && atTop) {
-                    GlyphButton(type = GlyphType.Wallet, label = stringResource(R.string.money_title), onClick = onOpenMoney)
-                }
                 BarExtra(visible = discounts > 0 && atTop) {
                     GlyphButton(
                         type = GlyphType.Percent,
@@ -177,10 +172,10 @@ private fun RowScope.BarExtra(visible: Boolean, button: @Composable () -> Unit) 
  * Takes no more room in the bar than the disc does, however wide the pill: the rest reaches toward
  * the middle of the bar, so nothing around it moves.
  */
-private fun Modifier.discRoom(gap: Dp, others: Int) = layout { measurable, constraints ->
+private fun Modifier.discRoom(gap: Dp) = layout { measurable, constraints ->
     val disc = TouchSize.roundToPx()
-    // Clear of the [others]: settings, and search across the bar or, at the top, discounts and money.
-    val room = constraints.maxWidth - (disc + gap.roundToPx()) * others
+    // Clear of the two others: settings, and search across the bar or, at the top, discounts.
+    val room = constraints.maxWidth - (disc + gap.roundToPx()) * 2
     val pill = measurable.measure(constraints.copy(minWidth = 0, maxWidth = room.coerceAtLeast(disc)))
     val width = minOf(disc, pill.width)
     layout(width, pill.height) { pill.placeRelative(width - pill.width, 0) }

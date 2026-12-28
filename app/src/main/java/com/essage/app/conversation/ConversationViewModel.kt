@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,6 +135,8 @@ class ConversationViewModel(
     private val attachmentSize: (OutgoingAttachment) -> Long? = { null },
     /** Start with the messages the spam filters hide showing; [toggleHidden] hides them again. */
     initialShowHidden: Boolean = false,
+    /** In a bank's thread: what each text's payment was for, by message id. */
+    movements: Flow<Map<Long, ChipAction.Movement>> = flowOf(emptyMap()),
 ) : ViewModel() {
     private val repository = telephony.repository
 
@@ -234,12 +237,18 @@ class ConversationViewModel(
     /** What the code detector found per message, kept while the sender rules stay the same. */
     private val detectCache = DetectCache()
 
-    val entries: StateFlow<List<ConversationEntry>?> = combine(listed, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
-        .distinctUntilChanged { old, new ->
-            old.first === new.first && old.second.isGroup == new.second.isGroup &&
-                old.second.recipients == new.second.recipients && old.third === new.third
-        }
-        .map { (list, header, rules) ->
+    val entries: StateFlow<List<ConversationEntry>?> = combine(
+        combine(listed, _header, codeRules) { list, header, rules -> Triple(list, header, rules) }
+            .distinctUntilChanged { old, new ->
+                old.first === new.first && old.second.isGroup == new.second.isGroup &&
+                    old.second.recipients == new.second.recipients && old.third === new.third
+            },
+        // The texts don't wait for the money book.
+        movements.onStart { emit(emptyMap()) }.distinctUntilChanged(),
+        ::Pair,
+    )
+        .map { (shown, movements) ->
+            val (list, header, rules) = shown
             list?.let {
                 val labels = if (header.isGroup) senderLabels(header.recipients) else null
                 val now = LocalDateTime.now()
@@ -253,10 +262,15 @@ class ConversationViewModel(
                     senderLabel = labels,
                     extract = extractions::get,
                     chips = { message, found ->
-                        ExtractionActions.chipsFor(
-                            found, message.body, header.title, now, zone, dayFirst, chipLabels,
-                            sentAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(message.dateMillis), zone),
-                        )
+                        val movement = if (message.isMms) null else movements[message.id]
+                        listOfNotNull(movement) + if (found.isEmpty()) {
+                            emptyList()
+                        } else {
+                            ExtractionActions.chipsFor(
+                                found, message.body, header.title, now, zone, dayFirst, chipLabels,
+                                sentAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(message.dateMillis), zone),
+                            )
+                        }
                     },
                     you = AppText.get(R.string.conv_you),
                     detectCache = detectCache,

@@ -12,6 +12,17 @@
             android:targetPackage="com.essage.debug"
             android:targetClass="com.essage.app.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="financials"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_financials"
+        android:shortcutShortLabel="@string/money_title"
+        android:shortcutLongLabel="@string/money_title">
+        <intent
+            android:action="com.essage.action.FINANCIALS"
+            android:targetPackage="com.essage.debug"
+            android:targetClass="com.essage.app.MainActivity" />
+    </shortcut>
     <share-target android:targetClass="com.essage.app.MainActivity">
         <data android:mimeType="text/*" />
         <data android:mimeType="image/*" />

@@ -34,13 +34,21 @@ import com.essage.app.MainActivity
 import com.essage.app.R
 import com.essage.app.bank.BankFace
 import com.essage.app.bank.MoneyCard
+import com.essage.app.bank.MoneyText
 import com.essage.app.bank.PaymentInfo
 import com.essage.app.essageApp
+import com.essage.app.money.MoneyAsk
 import com.essage.app.util.copySensitive
 import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.ThemeMode
+import com.essage.core.intelligence.MoneyCategory
+import com.essage.core.intelligence.ShortMoney
 import com.essage.core.otp.SenderOtpRule
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.function.Consumer
 
 /**
@@ -409,17 +417,16 @@ private class OverlayWindow(
                     },
                     onLabel = { ask, category ->
                         // The sample card in Settings has no movement behind it.
-                        if (ask.key.isNotEmpty()) {
-                            context.essageApp.appScope.launch { context.essageApp.data.money.label(listOf(ask.key), category.id) }
+                        if (ask.keys.isNotEmpty()) {
+                            labelling = context.essageApp.appScope.launch { context.essageApp.data.money.label(ask.keys, category.id) }
                         }
                     },
-                    onReview = {
-                        context.startActivity(
-                            Intent(context, MainActivity::class.java)
-                                .setAction(LaunchRequest.ACTION_MONEY_REVIEW)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                        )
+                    monthOf = { ask, category -> monthOf(ask, category) },
+                    onEdit = { key ->
+                        open(LaunchRequest.ACTION_MONEY_EDIT) { putExtra(LaunchRequest.EXTRA_MOVEMENT, key) }
+                        remove("opened in the app")
                     },
+                    onReview = { open(LaunchRequest.ACTION_MONEY_REVIEW) },
                 )
             }
         }
@@ -443,6 +450,32 @@ private class OverlayWindow(
             owner.destroy()
             removed = true
             false
+        }
+    }
+
+    /** The last label, being stored. */
+    private var labelling: Job? = null
+
+    private fun open(action: String, extras: Intent.() -> Unit = {}) = context.startActivity(
+        Intent(context, MainActivity::class.java)
+            .setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply(extras),
+    )
+
+    /** "2.4M this month, with this one", read off the main thread; null for the sample card, or when it can't be read. */
+    private suspend fun monthOf(ask: MoneyAsk, category: MoneyCategory): String? {
+        val key = ask.keys.firstOrNull() ?: return null
+        return try {
+            // The sum counts the label just given.
+            labelling?.join()
+            withContext(Dispatchers.IO) { context.essageApp.money.monthOf(key, category.id) }?.let { (_, rials) ->
+                context.getString(R.string.money_month_with_this, MoneyText.short(context, ShortMoney.amount(rials)))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.w(TAG, "Could not add up the month", e)
+            null
         }
     }
 

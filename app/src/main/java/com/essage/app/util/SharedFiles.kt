@@ -58,6 +58,7 @@ object SharedFiles {
         "text/vcard" to "vcf",
         "text/x-vcalendar" to "vcs",
         "application/pdf" to "pdf",
+        "text/csv" to "csv",
     )
 
     /** Copies [source] into the cache and returns a content:// URI other apps may be granted. */
@@ -73,6 +74,15 @@ object SharedFiles {
             input.use { stream -> file.outputStream().use { stream.copyTo(it) } }
             FileProvider.getUriForFile(context, authority(context), file)
         }
+
+    /** Writes [text] to a file of its own and returns a content:// URI other apps may be granted. */
+    suspend fun write(context: Context, text: String, contentType: String, name: String): Uri = withContext(Dispatchers.IO) {
+        val root = File(context.cacheDir, DIR)
+        prune(root)
+        val file = File(File(root, UUID.randomUUID().toString()).apply { mkdirs() }, fileName(name, contentType))
+        file.writeText(text)
+        FileProvider.getUriForFile(context, authority(context), file)
+    }
 
     /** [contentType] in lower case and without parameters ("text/x-vcard; charset=utf-8" is "text/x-vcard"). */
     fun baseType(contentType: String): String = contentType.substringBefore(';').trim().lowercase()

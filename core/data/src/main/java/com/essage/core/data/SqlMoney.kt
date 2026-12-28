@@ -4,10 +4,15 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import com.essage.core.data.DataDatabase.MoneyAccounts
 import com.essage.core.data.DataDatabase.MoneyCategories
+import com.essage.core.data.DataDatabase.MoneyLooks
 import com.essage.core.data.DataDatabase.MoneyMarks
+import com.essage.core.data.DataDatabase.MoneyRules
 import com.essage.core.intelligence.MoneyCategory
 import com.essage.core.intelligence.MoneyData
+import com.essage.core.intelligence.MoneyLook
 import com.essage.core.intelligence.MoneyMark
+import com.essage.core.intelligence.MoneyPart
+import com.essage.core.intelligence.MoneyRule
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +45,7 @@ internal class SqlMoney(
     }
 
     override suspend fun label(movements: Collection<String>, category: String?) = write {
-        for (key in movements) change(key) { it.copy(category = category, updatedAtMillis = clock()) }
+        for (key in movements) change(key) { it.copy(category = category, parts = emptyList(), updatedAtMillis = clock()) }
     }
 
     // Not a choice of the user's, so the time of the last one stays.
@@ -53,7 +58,19 @@ internal class SqlMoney(
         change(movement) { it.copy(note = note?.trim()?.ifEmpty { null }) }
     }
 
-    override suspend fun setBusiness(account: String, business: Boolean) = write { putAccount(account, business) }
+    override suspend fun split(movement: String, parts: List<MoneyPart>) = write {
+        change(movement) { it.copy(category = parts.maxByOrNull { p -> p.rials }?.category, parts = parts.takeIf { p -> p.size > 1 }.orEmpty(), updatedAtMillis = clock()) }
+    }
+
+    override suspend fun name(movement: String, name: String?) = write { change(movement) { it.copy(name = name?.trim()?.ifEmpty { null }) } }
+
+    override suspend fun setSide(movement: String, business: Boolean?) = write { change(movement) { it.copy(business = business) } }
+
+    override suspend fun setBusiness(account: String, business: Boolean) = write { putAccount(account) { put(MoneyAccounts.BUSINESS, if (business) 1 else 0) } }
+
+    override suspend fun nameAccount(account: String, name: String?) = write { putAccount(account) { put(MoneyAccounts.NAME, name?.trim()?.ifEmpty { null }) } }
+
+    override suspend fun leaveOut(account: String, leftOut: Boolean) = write { putAccount(account) { put(MoneyAccounts.LEFT_OUT, if (leftOut) 1 else 0) } }
 
     override suspend fun addCategory(name: String, incoming: Boolean): MoneyCategory? {
         val clean = name.trim().ifEmpty { return null }
@@ -66,7 +83,42 @@ internal class SqlMoney(
 
     override suspend fun removeCategory(id: String) = write {
         delete(MoneyCategories.TABLE, "${MoneyCategories.ID} = ?", arrayOf(id))
-        update(MoneyMarks.TABLE, ContentValues().apply { putNull(MoneyMarks.CATEGORY) }, "${MoneyMarks.CATEGORY} = ?", arrayOf(id))
+        delete(MoneyLooks.TABLE, "${MoneyLooks.ID} = ?", arrayOf(id))
+        // A contact's cards and shops stay its own, without the label.
+        delete(MoneyRules.TABLE, "${MoneyRules.CATEGORY} = ?", arrayOf(id))
+        for (mark in read().marks.values) if (mark.category == id || mark.parts.any { it.category == id }) {
+            change(mark.key) { it.copy(category = null, parts = emptyList()) }
+        }
+    }
+
+    override suspend fun setLooks(looks: Collection<MoneyLook>) = write { looks.forEach { putLook(it) } }
+
+    override suspend fun mergeCategory(from: String, into: String) = write {
+        val here = read()
+        val target = here.categories.firstOrNull { it.id == into } ?: return@write
+        val old = here.categories.firstOrNull { it.id == from } ?: return@write
+        if (old.id == target.id || old.side != target.side) return@write
+        for (mark in here.marks.values) if (mark.category == from || mark.parts.any { it.category == from }) {
+            val parts = mark.parts.groupBy { if (it.category == from) into else it.category }.map { (id, ones) -> MoneyPart(id, ones.sumOf { it.rials }) }
+            change(mark.key) { it.copy(category = if (it.category == from) into else it.category, parts = parts.takeIf { p -> p.size > 1 }.orEmpty()) }
+        }
+        update(MoneyRules.TABLE, ContentValues().apply { put(MoneyRules.CATEGORY, into) }, "${MoneyRules.CATEGORY} = ?", arrayOf(from))
+        if (here.custom.any { it.id == from }) {
+            delete(MoneyCategories.TABLE, "${MoneyCategories.ID} = ?", arrayOf(from))
+            delete(MoneyLooks.TABLE, "${MoneyLooks.ID} = ?", arrayOf(from))
+        } else {
+            putLook((here.looks[from] ?: MoneyLook(from)).copy(hidden = true, limitRials = null))
+        }
+    }
+
+    override suspend fun putRules(rules: Collection<MoneyRule>) = write { rules.forEach { putRule(it) } }
+
+    override suspend fun removeRule(kind: MoneyRule.Kind, key: String) = write {
+        delete(MoneyRules.TABLE, "${MoneyRules.KIND} = ? AND ${MoneyRules.KEY} = ?", arrayOf(kind.name, key))
+    }
+
+    override suspend fun clearLabels() = write {
+        for (mark in read().marks.values) change(mark.key) { it.copy(category = null, parts = emptyList()) }
     }
 
     /** Adds what a backup has and the phone doesn't; returns how much that was. */
@@ -79,7 +131,23 @@ internal class SqlMoney(
                 added++
             }
             for ((account, business) in backup.business) if (account !in here.business) {
-                putAccount(account, business)
+                putAccount(account) { put(MoneyAccounts.BUSINESS, if (business) 1 else 0) }
+                added++
+            }
+            for ((account, name) in backup.accountNames) if (account !in here.accountNames) {
+                putAccount(account) { put(MoneyAccounts.NAME, name) }
+                added++
+            }
+            for (account in backup.leftOut) if (account !in here.business && account !in here.leftOut) {
+                putAccount(account) { put(MoneyAccounts.LEFT_OUT, 1) }
+                added++
+            }
+            for (look in backup.looks.values) if (look.id !in here.looks) {
+                putLook(look)
+                added++
+            }
+            for (rule in backup.rules) if (here.rule(rule.kind, rule.key) == null) {
+                putRule(rule)
                 added++
             }
             for ((key, mark) in backup.marks) if (key !in here.marks) {
@@ -100,7 +168,7 @@ internal class SqlMoney(
     private fun SQLiteDatabase.change(key: String, edit: (MoneyMark) -> MoneyMark) {
         val old = query(MoneyMarks.TABLE, null, "${MoneyMarks.KEY} = ?", arrayOf(key), null, null, null).use { if (it.moveToNext()) it.mark() else null }
         val next = edit(old ?: MoneyMark(key))
-        if (next.category == null && next.payee == null && next.card == null && next.note == null) {
+        if (next.isEmpty) {
             delete(MoneyMarks.TABLE, "${MoneyMarks.KEY} = ?", arrayOf(key))
         } else {
             putMark(next)
@@ -115,16 +183,44 @@ internal class SqlMoney(
             put(MoneyMarks.CARD, mark.card)
             put(MoneyMarks.NOTE, mark.note)
             put(MoneyMarks.UPDATED_AT, mark.updatedAtMillis)
+            put(MoneyMarks.NAME, mark.name)
+            put(MoneyMarks.PARTS, mark.parts.joinToString(",") { "${it.category}:${it.rials}" }.ifEmpty { null })
+            put(MoneyMarks.BUSINESS, mark.business?.let { if (it) 1 else 0 })
         }
         insertWithOnConflict(MoneyMarks.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    private fun SQLiteDatabase.putAccount(account: String, business: Boolean) {
-        val values = ContentValues().apply {
+    /** Changes one thing about an account and leaves the rest. */
+    private fun SQLiteDatabase.putAccount(account: String, change: ContentValues.() -> Unit) {
+        val fresh = ContentValues().apply {
             put(MoneyAccounts.KEY, account)
-            put(MoneyAccounts.BUSINESS, if (business) 1 else 0)
+            put(MoneyAccounts.BUSINESS, 0)
         }
-        insertWithOnConflict(MoneyAccounts.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        insertWithOnConflict(MoneyAccounts.TABLE, null, fresh, SQLiteDatabase.CONFLICT_IGNORE)
+        update(MoneyAccounts.TABLE, ContentValues().apply(change), "${MoneyAccounts.KEY} = ?", arrayOf(account))
+    }
+
+    private fun SQLiteDatabase.putLook(look: MoneyLook) {
+        val values = ContentValues().apply {
+            put(MoneyLooks.ID, look.id)
+            put(MoneyLooks.NAME, look.name)
+            put(MoneyLooks.ICON, look.icon)
+            put(MoneyLooks.HIDDEN, if (look.hidden) 1 else 0)
+            put(MoneyLooks.POSITION, look.position)
+            put(MoneyLooks.LIMIT, look.limitRials)
+        }
+        insertWithOnConflict(MoneyLooks.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun SQLiteDatabase.putRule(rule: MoneyRule) {
+        val values = ContentValues().apply {
+            put(MoneyRules.KIND, rule.kind.name)
+            put(MoneyRules.KEY, rule.key)
+            put(MoneyRules.CATEGORY, rule.category)
+            put(MoneyRules.CONTACT, rule.contact)
+            put(MoneyRules.TITLE, rule.title)
+        }
+        insertWithOnConflict(MoneyRules.TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     private fun SQLiteDatabase.putCategory(category: MoneyCategory) {
@@ -142,8 +238,15 @@ internal class SqlMoney(
         val marks = HashMap<String, MoneyMark>()
         database.query(MoneyMarks.TABLE, null, null, null, null, null, null).use { c -> while (c.moveToNext()) c.mark().let { marks[it.key] = it } }
         val business = HashMap<String, Boolean>()
+        val names = HashMap<String, String>()
+        val leftOut = HashSet<String>()
         database.query(MoneyAccounts.TABLE, null, null, null, null, null, null).use { c ->
-            while (c.moveToNext()) business[c.getString(c.getColumnIndexOrThrow(MoneyAccounts.KEY))] = c.intOf(MoneyAccounts.BUSINESS) != 0
+            while (c.moveToNext()) {
+                val key = c.getString(c.getColumnIndexOrThrow(MoneyAccounts.KEY))
+                business[key] = c.intOf(MoneyAccounts.BUSINESS) != 0
+                c.stringOrNull(MoneyAccounts.NAME)?.let { names[key] = it }
+                if (c.intOf(MoneyAccounts.LEFT_OUT) != 0) leftOut += key
+            }
         }
         val custom = ArrayList<MoneyCategory>()
         database.query(MoneyCategories.TABLE, null, null, null, null, null, "${MoneyCategories.CREATED_AT}, rowid").use { c ->
@@ -155,7 +258,35 @@ internal class SqlMoney(
                 )
             }
         }
-        return MoneyData(marks, business, custom)
+        val looks = LinkedHashMap<String, MoneyLook>()
+        database.query(MoneyLooks.TABLE, null, null, null, null, null, null).use { c ->
+            while (c.moveToNext()) {
+                val look = MoneyLook(
+                    id = c.getString(c.getColumnIndexOrThrow(MoneyLooks.ID)),
+                    name = c.stringOrNull(MoneyLooks.NAME),
+                    icon = c.stringOrNull(MoneyLooks.ICON),
+                    hidden = c.intOf(MoneyLooks.HIDDEN) != 0,
+                    position = c.stringOrNull(MoneyLooks.POSITION)?.toInt(),
+                    limitRials = c.stringOrNull(MoneyLooks.LIMIT)?.toLong(),
+                )
+                looks[look.id] = look
+            }
+        }
+        val rules = ArrayList<MoneyRule>()
+        database.query(MoneyRules.TABLE, null, null, null, null, null, "rowid").use { c ->
+            while (c.moveToNext()) {
+                // A kind only a later version knows.
+                val kind = MoneyRule.Kind.entries.firstOrNull { it.name == c.stringOrNull(MoneyRules.KIND) } ?: continue
+                rules += MoneyRule(
+                    kind = kind,
+                    key = c.getString(c.getColumnIndexOrThrow(MoneyRules.KEY)),
+                    category = c.stringOrNull(MoneyRules.CATEGORY),
+                    contact = c.stringOrNull(MoneyRules.CONTACT),
+                    title = c.stringOrNull(MoneyRules.TITLE),
+                )
+            }
+        }
+        return MoneyData(marks, business, custom, names, leftOut, looks, rules)
     }
 
     private fun android.database.Cursor.mark() = MoneyMark(
@@ -165,5 +296,10 @@ internal class SqlMoney(
         card = stringOrNull(MoneyMarks.CARD),
         note = stringOrNull(MoneyMarks.NOTE),
         updatedAtMillis = longOf(MoneyMarks.UPDATED_AT),
+        name = stringOrNull(MoneyMarks.NAME),
+        parts = stringOrNull(MoneyMarks.PARTS).orEmpty().split(',').mapNotNull { part ->
+            part.substringAfterLast(':').toLongOrNull()?.let { MoneyPart(part.substringBeforeLast(':'), it) }
+        },
+        business = stringOrNull(MoneyMarks.BUSINESS)?.let { it != "0" },
     )
 }

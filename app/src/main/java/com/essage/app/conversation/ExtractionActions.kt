@@ -26,6 +26,9 @@ sealed interface ChipAction {
         val title: String,
         val description: String,
     ) : ChipAction
+
+    /** What a bank text's payment was for; opens its label editor. */
+    data class Movement(override val label: String, val movement: String) : ChipAction
 }
 
 /** The words on the chips. The defaults are English; the view model passes [localized]. */

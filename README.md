@@ -120,18 +120,25 @@ alert.
 
 ## Financials: your money, by month
 
-Essage adds up your bank texts and shows what you spent, what came in and where it went. The wallet button in
-the inbox opens it.
+Essage adds up your bank texts and shows what you spent, what came in and where it went. Once a
+bank has texted you, it sits next to your messages at the bottom of the first screen.
 
 - **One tap labels a payment:** the card for a payment offers the likeliest categories. Next time you pay the
   same shop online, or send to the same card, the label is filled in.
-- **Paid with the phone locked?** You are asked at the next unlock, and **Review** lists whatever is left.
+- **Labels go further when you need them to:** make your own categories with their own pictures, split a payment
+  over several, name who it went to, or add a note. The label is also on each payment in the bank's conversation.
+- **A shop's or person's settings** say how payments to them are labelled: like last time, always the same, or ask
+  every time. Their cards and shops can be linked there.
+- **This month next to the last one**, day by day, and six months or a year side by side.
+- **Paid with the phone locked?** You are asked at the next unlock, and **Review** lists whatever is left,
+  so you can label several at once.
 - **Not every deposit is income.** It counts once you label it, as salary or sales for example. Only card sales
   settled early most mornings and bank interest are filled in for you, and you can change them. Moves between your
   own accounts are left out.
 - **Personal and business accounts** are kept apart.
 
-**Settings → Financials** turns it off, sets the smallest amount that asks, and lists your accounts.
+**Settings → Financials** turns it off and sets when it asks. Your accounts, categories, rules and monthly limits are
+there too, along with the day your month starts on and an export for Excel.
 
 ## Discount codes, without the ads
 
@@ -243,7 +250,7 @@ Essage has no servers. Everything it knows about your messages it works out on t
 | What | Where it goes |
 | --- | --- |
 | Messages, contacts, spam lists, learned feedback | Stay on the phone, in Android's message store and Essage's own database. |
-| Bank texts | Read on the phone by fixed rules, one for each bank. Essage never copies your payments or balances out of the texts. With Financials on, it keeps only what a label needs: your labels and notes, named by account, amount, balance and time, the shop or card paid, your own categories, and which accounts are for business. They are in your backups too. |
+| Bank texts | Read on the phone by fixed rules, one for each bank. Essage never copies your payments or balances out of the texts. With Financials on, it keeps only what a label needs: your labels and notes, named by account, amount, balance and time, the shop or card paid, your own categories, rules and limits, whose shop or card it is, and what you call your accounts and which are for business. They are in your backups too. |
 | Discount codes | Read on the phone, from the texts themselves each time. Delete a text and its code is gone. Essage only remembers which codes you marked as used, and how many codes there were. |
 | Ad and spam decisions | Made on the phone by rules and a bundled model; nothing is sent anywhere to classify. |
 | Link previews | Essage fetches the page behind a link to show its title and picture. Previews are never loaded for spam, can be set to Wi-Fi only, and can be turned off. |

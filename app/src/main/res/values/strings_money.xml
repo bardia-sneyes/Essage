@@ -11,8 +11,7 @@
     <string name="money_month_empty">No bank texts from this month.</string>
     <string name="money_spent">Spent</string>
     <string name="money_spent_spoken">%1$s spent</string>
-    <string name="money_income">Income %1$s</string>
-    <string name="money_sent_to_people">Sent to people %1$s</string>
+    <string name="money_income">Income</string>
     <plurals name="money_to_label">
         <item quantity="one">%1$s to label</item>
         <item quantity="other">%1$s to label</item>
@@ -42,7 +41,6 @@
     <string name="money_by_remembered">Filled in from the last time you labelled this shop or card.</string>
     <string name="money_by_text">Filled in from the bank\'s texts.</string>
 
-    <string name="money_category_new">New</string>
     <string name="money_category_add">Add a category</string>
     <string name="money_category_name">Name</string>
     <string name="money_add">Add</string>
@@ -64,7 +62,7 @@
     <string name="money_cat_paid_back">Paid back</string>
     <string name="money_cat_interest">Interest</string>
     <string name="money_cat_other_in">Not income</string>
-    <string name="money_cat_own">My own account</string>
+    <string name="money_cat_own">Own account</string>
 
     <string name="money_group_small">Small amounts</string>
     <string name="money_group_purchases">Card purchases</string>
@@ -87,13 +85,13 @@
         <item>Esfand</item>
     </string-array>
 
-    <string name="set_page_money_summary">Spending, accounts, categories</string>
+    <string name="set_page_money_summary">Accounts, labels, rules, limits</string>
     <string name="set_money">Track my finances</string>
     <string name="set_money_detail">Adds up your bank texts by month, and asks on bank cards what a payment was for. Everything stays on this phone.</string>
-    <string name="set_money_minimum">Ask for a label</string>
-    <string name="set_money_minimum_detail">In Tomans. Smaller payments count as \"Small amounts\" and never ask.</string>
+    <string name="set_money_minimum">Payments</string>
+    <string name="set_money_minimum_detail">In Tomans. Smaller ones count as \"Small amounts\" and never ask.</string>
     <string name="set_money_accounts">Your accounts</string>
-    <string name="set_money_accounts_detail">Personal or business</string>
+    <string name="set_money_accounts_detail">Names, personal or business, in the totals or not</string>
     <string name="set_money_accounts_reading">Reading your bank texts…</string>
     <string name="set_money_accounts_none">No accounts found</string>
     <string name="set_money_accounts_none_detail">An account shows up here with its first bank text.</string>
@@ -109,11 +107,194 @@
         <item quantity="one">%1$s account</item>
         <item quantity="other">%1$s accounts</item>
     </plurals>
-    <string name="set_money_categories">Your categories</string>
-    <string name="set_money_categories_detail">Next to the ones Essage has</string>
+    <string name="set_money_categories">Categories</string>
+    <string name="set_money_categories_detail">Names, pictures, order, and your own</string>
     <string name="set_money_category_remove">Remove %1$s</string>
     <string name="set_money_category_remove_detail">Payments filed under it will have no label.</string>
     <string name="set_money_category_remove_confirm">Remove</string>
     <string name="set_money_note">Financials are read from your bank texts. If you delete a text, its payment goes too.</string>
     <string name="set_money_note_deleting">Financials are read from your bank texts. Essage deletes your old messages by itself, and their payments go too.</string>
+
+    <string name="home_to_label">%1$s to label</string>
+    <string name="money_spent_in">Spent in %1$s</string>
+    <string name="money_spent_by">Spent by %1$s</string>
+    <string name="money_same_as">About the same as %1$s</string>
+    <string name="money_less_than">%2$s less than %1$s</string>
+    <string name="money_more_than">%2$s more than %1$s</string>
+    <string name="money_same_by_day">About the same as %1$s by this day</string>
+    <string name="money_less_by_day">%2$s less than %1$s by this day</string>
+    <string name="money_more_by_day">%2$s more than %1$s by this day</string>
+    <string name="money_none">–</string>
+    <string name="money_left_over">Left over</string>
+    <string name="money_left_out">Not in the totals</string>
+    <string name="money_change_same">Same as %1$s</string>
+    <string name="money_change_up">%1$s more</string>
+    <string name="money_change_down">%1$s less</string>
+    <string name="money_of_limit">of %1$s</string>
+    <string name="money_over_limit">over the %1$s limit</string>
+    <string name="money_usual_month">A usual month</string>
+    <string name="money_usual_one">From %1$s.</string>
+    <string name="money_usual_from">From %1$s to %2$s.</string>
+    <string name="money_usual_running">%1$s is still running.</string>
+    <string name="money_usual">Usual</string>
+    <string name="money_regular">Every month</string>
+    <string name="money_regular_day">Around day %1$s</string>
+    <string name="money_biggest">Biggest</string>
+    <string name="money_part_of">part of %1$s</string>
+    <string name="money_span_month">Month</string>
+    <string name="money_span_half">6 months</string>
+    <string name="money_span_year">Year</string>
+    <string name="money_same_amount">Same amount</string>
+    <string name="money_sort_alike">Alike</string>
+    <string name="money_sort_largest">Largest</string>
+    <string name="money_sort_newest">Newest</string>
+    <string name="money_find_none">Nothing found</string>
+    <string name="money_month_with_this">%1$s this month, with this one</string>
+    <string name="money_chip_label">Add a label</string>
+    <string name="money_find_or_make">Find or make a category</string>
+    <string name="money_find_category">Find a category</string>
+    <string name="money_make_category">Make “%1$s”</string>
+    <string name="money_save">Save</string>
+    <string name="money_done">Done</string>
+    <string name="money_split">Split</string>
+    <string name="money_split_detail">One payment, several categories</string>
+    <string name="money_split_pick">Pick two or more categories above</string>
+    <string name="money_split_over">The parts are more than the payment</string>
+    <string name="money_split_undo">Don\'t split</string>
+    <string name="money_split_rest">the rest</string>
+    <string name="money_side_detail">As its account. Tap to change this one only.</string>
+    <string name="money_side_changed">Changed for this one only</string>
+    <string name="money_always_amount">Always for this amount</string>
+    <string name="money_always_amount_detail">Every %1$s from this account gets this label</string>
+    <string name="money_by_rule">Filled in by a rule of yours.</string>
+    <string name="money_who_to">Who was it to?</string>
+    <string name="money_who_from">Who was it from?</string>
+    <string name="money_who_name">Add a name</string>
+    <string name="money_who_code">From the payment code. Tap to name it.</string>
+    <string name="money_who_settings">Label and cards are in its conversation settings</string>
+    <string name="money_who_every">This names every payment to it.</string>
+    <string name="money_link_contact">Pick a conversation</string>
+    <string name="money_contact_label">Label for payments</string>
+    <string name="money_contact_last">Like last time</string>
+    <string name="money_contact_last_detail">A new payment gets the last one\'s label</string>
+    <string name="money_contact_ask">Ask every time</string>
+    <string name="money_contact_ask_detail">For a place that sells everything</string>
+    <string name="money_contact_always">Always %1$s</string>
+    <string name="money_contact_always_one">Or always the same one</string>
+    <string name="money_contact_paid">Paid so far</string>
+    <string name="money_contact_link">Link a card or shop</string>
+    <string name="money_contact_link_detail">Payments to it then count as payments here</string>
+    <string name="money_contact_link_none">No other card or shop in your bank texts yet.</string>
+    <string name="money_contact_unlink">Unlink %1$s</string>
+    <string name="money_export_in">In</string>
+    <string name="money_export_out">Out</string>
+    <string name="money_icon_cart">Cart</string>
+    <string name="money_icon_food">Food</string>
+    <string name="money_icon_cup">Cup</string>
+    <string name="money_icon_bag">Bag</string>
+    <string name="money_icon_shirt">Clothes</string>
+    <string name="money_icon_car">Car</string>
+    <string name="money_icon_plane">Plane</string>
+    <string name="money_icon_home">House</string>
+    <string name="money_icon_bill">Bill</string>
+    <string name="money_icon_phone">Phone</string>
+    <string name="money_icon_heart">Heart</string>
+    <string name="money_icon_sport">Sport</string>
+    <string name="money_icon_star">Star</string>
+    <string name="money_icon_gift">Gift</string>
+    <string name="money_icon_book">Book</string>
+    <string name="money_icon_child">Child</string>
+    <string name="money_icon_paw">Pet</string>
+    <string name="money_icon_tool">Repairs</string>
+    <string name="money_icon_person">Person</string>
+    <string name="money_icon_work">Work</string>
+    <string name="money_icon_shop">Shop</string>
+    <string name="money_icon_bank">Bank</string>
+    <string name="money_icon_percent">Percent</string>
+    <string name="money_icon_coins">Coins</string>
+    <string name="set_money_asking">Asking</string>
+    <string name="set_money_deposit_minimum">Deposits</string>
+    <string name="set_money_deposit_minimum_detail">In Tomans. Smaller deposits never ask.</string>
+    <string name="set_money_ask_on_card">On the bank card</string>
+    <string name="set_money_ask_on_card_detail">Tap a label as soon as you pay</string>
+    <string name="set_money_ask_at_unlock">At the next unlock</string>
+    <string name="set_money_ask_at_unlock_detail">For payments made while the phone was locked</string>
+    <string name="set_money_account_name">Name, like “Groceries card”</string>
+    <string name="set_money_account_counts">Count in totals</string>
+    <string name="set_money_account_counts_detail">Off, its payments are never asked about</string>
+    <string name="set_money_account_left_out">Not in the totals</string>
+    <string name="set_money_labels">Labels</string>
+    <string name="set_money_rules">Rules</string>
+    <string name="set_money_rules_detail">What labels itself</string>
+    <string name="set_money_rules_none">No rules yet</string>
+    <string name="set_money_rules_none_detail">Set one in the settings of a shop\'s or person\'s conversation, or with “Always for this amount” on a payment.</string>
+    <string name="set_money_rule_out">%1$s out</string>
+    <string name="set_money_rule_in">%1$s in</string>
+    <string name="set_money_rule_remove">Remove the rule for %1$s</string>
+    <string name="set_money_limits">Monthly limits</string>
+    <string name="set_money_limits_detail">A limit shows on its category. Essage doesn\'t block or warn.</string>
+    <string name="set_money_limits_none">None set</string>
+    <string name="set_money_limit_none">No limit</string>
+    <string name="set_money_limit_ask">The most you mean to spend in a month, in Tomans. Empty takes the limit away.</string>
+    <string name="set_money_limit_used">%1$s of %2$s this month</string>
+    <string name="set_money_limit_spent">%1$s this month</string>
+    <string name="set_money_counting">Counting</string>
+    <string name="set_money_month_start">A month starts on</string>
+    <string name="set_money_month_start_day">Day %1$s of the Persian month</string>
+    <string name="set_money_month_start_detail">The day your salary comes, say</string>
+    <string name="set_money_count_people">Count money sent to people</string>
+    <string name="set_money_count_people_detail">As spending, in the totals</string>
+    <string name="set_money_auto_sales">Early deposits are sales</string>
+    <string name="set_money_auto_sales_detail">When they come most mornings, as from a card reader</string>
+    <string name="set_money_data">Data</string>
+    <string name="set_money_export">Export for Excel</string>
+    <string name="set_money_export_detail">Every payment with its label, as a CSV file</string>
+    <string name="set_money_export_failed">Couldn\'t make the file</string>
+    <string name="set_money_clear">Delete all labels</string>
+    <string name="set_money_clear_detail">Notes, names and rules stay</string>
+    <string name="set_money_clear_title">Delete all labels?</string>
+    <string name="set_money_clear_message">Every label you gave a payment goes. This can\'t be undone.</string>
+    <string name="set_money_clear_confirm">Delete</string>
+    <string name="set_money_category_hidden">Hidden</string>
+    <string name="set_money_category_uncounted">Not in the totals</string>
+    <string name="set_money_category_own">Yours</string>
+    <string name="set_money_category_place">Place in the list</string>
+    <string name="set_money_category_place_at">%1$s of %2$s</string>
+    <string name="set_money_category_up">Move up</string>
+    <string name="set_money_category_down">Move down</string>
+    <string name="set_money_category_offer">Offer this category</string>
+    <string name="set_money_category_offer_detail">Off, what is filed under it stays there</string>
+    <string name="set_money_category_merge">Merge into another</string>
+    <string name="set_money_category_merge_detail">Moves its payments and rules</string>
+    <string name="set_money_category_merge_title">Merge %1$s into %2$s?</string>
+    <string name="set_money_category_merge_message">Its payments and rules move to %1$s. This can\'t be undone.</string>
+    <string name="set_money_category_merge_confirm">Merge</string>
+    <plurals name="money_picked">
+        <item quantity="one">%1$s picked</item>
+        <item quantity="other">%1$s picked</item>
+    </plurals>
+    <plurals name="set_money_rules_count">
+        <item quantity="one">%1$s rule</item>
+        <item quantity="other">%1$s rules</item>
+    </plurals>
+    <plurals name="set_money_limits_count">
+        <item quantity="one">%1$s category has one</item>
+        <item quantity="other">%1$s categories have one</item>
+    </plurals>
+    <!-- The first line of the table for Excel, in the order of its columns. -->
+    <string-array name="money_export_columns">
+        <item>Persian date</item>
+        <item>Date</item>
+        <item>Time</item>
+        <item>Bank</item>
+        <item>Account</item>
+        <item>In or out</item>
+        <item>Tomans</item>
+        <item>Category</item>
+        <item>To or from</item>
+        <item>Card</item>
+        <item>Personal or business</item>
+        <item>Note</item>
+        <item>Balance after</item>
+    </string-array>
 </resources>

@@ -11,8 +11,7 @@
     <string name="money_month_empty">از این ماه پیام بانکی نیست.</string>
     <string name="money_spent">خرج</string>
     <string name="money_spent_spoken">%1$s خرج</string>
-    <string name="money_income">درآمد %1$s</string>
-    <string name="money_sent_to_people">به اشخاص %1$s</string>
+    <string name="money_income">درآمد</string>
     <plurals name="money_to_label">
         <item quantity="one">%1$s مورد بدون برچسب</item>
         <item quantity="other">%1$s مورد بدون برچسب</item>
@@ -42,7 +41,6 @@
     <string name="money_by_remembered">از آخرین برچسبی که به این فروشگاه یا کارت دادید پر شده است.</string>
     <string name="money_by_text">از روی پیام‌های بانک پر شده است.</string>
 
-    <string name="money_category_new">جدید</string>
     <string name="money_category_add">افزودن دسته</string>
     <string name="money_category_name">نام</string>
     <string name="money_add">افزودن</string>
@@ -87,13 +85,13 @@
         <item>اسفند</item>
     </string-array>
 
-    <string name="set_page_money_summary">خرج‌ها، حساب‌ها، دسته‌ها</string>
+    <string name="set_page_money_summary">حساب‌ها، برچسب‌ها، قانون‌ها، سقف‌ها</string>
     <string name="set_money">مدیریت مالی</string>
     <string name="set_money_detail">پیام‌های بانک را ماه به ماه جمع می‌زند و روی کارت بانکی می‌پرسد هر پرداخت برای چه بود. همه‌چیز در همین گوشی می‌ماند.</string>
-    <string name="set_money_minimum">پرسیدن برچسب</string>
-    <string name="set_money_minimum_detail">به تومان. پرداخت‌های کوچک‌تر در «مبلغ‌های کوچک» جمع می‌شوند و چیزی نمی‌پرسند.</string>
+    <string name="set_money_minimum">پرداخت‌ها</string>
+    <string name="set_money_minimum_detail">به تومان. کوچک‌ترها در «مبلغ‌های کوچک» جمع می‌شوند و چیزی نمی‌پرسند.</string>
     <string name="set_money_accounts">حساب‌های شما</string>
-    <string name="set_money_accounts_detail">شخصی یا کاری</string>
+    <string name="set_money_accounts_detail">نام، شخصی یا کاری، در جمع باشد یا نه</string>
     <string name="set_money_accounts_reading">در حال خواندن پیام‌های بانک…</string>
     <string name="set_money_accounts_none">حسابی پیدا نشد</string>
     <string name="set_money_accounts_none_detail">هر حساب با اولین پیام بانکش اینجا می‌آید.</string>
@@ -109,11 +107,194 @@
         <item quantity="one">%1$s حساب</item>
         <item quantity="other">%1$s حساب</item>
     </plurals>
-    <string name="set_money_categories">دسته‌های شما</string>
-    <string name="set_money_categories_detail">در کنار دسته‌های خود Essage</string>
+    <string name="set_money_categories">دسته‌ها</string>
+    <string name="set_money_categories_detail">نام، تصویر، ترتیب و دسته‌های خودتان</string>
     <string name="set_money_category_remove">حذف %1$s</string>
     <string name="set_money_category_remove_detail">پرداخت‌های این دسته بدون برچسب می‌شوند.</string>
     <string name="set_money_category_remove_confirm">حذف</string>
     <string name="set_money_note">این بخش از پیام‌های بانک خوانده می‌شود. اگر پیامی را حذف کنید، پرداختش هم می‌رود.</string>
     <string name="set_money_note_deleting">این بخش از پیام‌های بانک خوانده می‌شود. Essage پیام‌های قدیمی شما را خودش حذف می‌کند و پرداخت‌هایشان هم می‌روند.</string>
+
+    <string name="home_to_label">%1$s بدون برچسب</string>
+    <string name="money_spent_in">خرج %1$s</string>
+    <string name="money_spent_by">خرج تا %1$s</string>
+    <string name="money_same_as">تقریباً مثل %1$s</string>
+    <string name="money_less_than">%2$s کمتر از %1$s</string>
+    <string name="money_more_than">%2$s بیشتر از %1$s</string>
+    <string name="money_same_by_day">تقریباً مثل همین روز %1$s</string>
+    <string name="money_less_by_day">%2$s کمتر از همین روز %1$s</string>
+    <string name="money_more_by_day">%2$s بیشتر از همین روز %1$s</string>
+    <string name="money_none">–</string>
+    <string name="money_left_over">مانده</string>
+    <string name="money_left_out">بیرون از جمع</string>
+    <string name="money_change_same">مثل %1$s</string>
+    <string name="money_change_up">%1$s بیشتر</string>
+    <string name="money_change_down">%1$s کمتر</string>
+    <string name="money_of_limit">از سقف %1$s</string>
+    <string name="money_over_limit">بیشتر از سقف %1$s</string>
+    <string name="money_usual_month">یک ماه معمولی</string>
+    <string name="money_usual_one">از روی %1$s.</string>
+    <string name="money_usual_from">از روی %1$s تا %2$s.</string>
+    <string name="money_usual_running">%1$s هنوز تمام نشده است.</string>
+    <string name="money_usual">معمول</string>
+    <string name="money_regular">هر ماه</string>
+    <string name="money_regular_day">حدود روز %1$s</string>
+    <string name="money_biggest">بزرگ‌ترین‌ها</string>
+    <string name="money_part_of">بخشی از %1$s</string>
+    <string name="money_span_month">ماه</string>
+    <string name="money_span_half">۶ ماه</string>
+    <string name="money_span_year">سال</string>
+    <string name="money_same_amount">مبلغ یکسان</string>
+    <string name="money_sort_alike">مشابه</string>
+    <string name="money_sort_largest">بزرگ‌ترین</string>
+    <string name="money_sort_newest">تازه‌ترین</string>
+    <string name="money_find_none">چیزی پیدا نشد</string>
+    <string name="money_month_with_this">%1$s این ماه، با همین مورد</string>
+    <string name="money_chip_label">افزودن برچسب</string>
+    <string name="money_find_or_make">پیدا کردن یا ساختن دسته</string>
+    <string name="money_find_category">پیدا کردن دسته</string>
+    <string name="money_make_category">ساختن «%1$s»</string>
+    <string name="money_save">ذخیره</string>
+    <string name="money_done">تأیید</string>
+    <string name="money_split">تقسیم</string>
+    <string name="money_split_detail">یک پرداخت برای چند دسته</string>
+    <string name="money_split_pick">دو دسته یا بیشتر را از بالا انتخاب کنید</string>
+    <string name="money_split_over">جمع بخش‌ها از پرداخت بیشتر است</string>
+    <string name="money_split_undo">تقسیم نشود</string>
+    <string name="money_split_rest">باقی‌مانده</string>
+    <string name="money_side_detail">مثل حسابش. برای تغییر همین مورد بزنید.</string>
+    <string name="money_side_changed">فقط برای همین مورد تغییر کرده است</string>
+    <string name="money_always_amount">همیشه برای این مبلغ</string>
+    <string name="money_always_amount_detail">هر %1$s از این حساب همین برچسب را می‌گیرد</string>
+    <string name="money_by_rule">با قانونی که خودتان گذاشته‌اید پر شده است.</string>
+    <string name="money_who_to">به چه کسی بود؟</string>
+    <string name="money_who_from">از چه کسی بود؟</string>
+    <string name="money_who_name">افزودن نام</string>
+    <string name="money_who_code">از رمز پرداخت. برای نام‌گذاری بزنید.</string>
+    <string name="money_who_settings">برچسب و کارت‌ها در تنظیمات گفتگویش است</string>
+    <string name="money_who_every">این نام روی همهٔ پرداخت‌ها به آن می‌آید.</string>
+    <string name="money_link_contact">انتخاب گفتگو</string>
+    <string name="money_contact_label">برچسب پرداخت‌ها</string>
+    <string name="money_contact_last">مثل دفعهٔ قبل</string>
+    <string name="money_contact_last_detail">هر پرداخت تازه برچسب پرداخت قبلی را می‌گیرد</string>
+    <string name="money_contact_ask">هر بار بپرس</string>
+    <string name="money_contact_ask_detail">برای جایی که همه‌چیز می‌فروشد</string>
+    <string name="money_contact_always">همیشه %1$s</string>
+    <string name="money_contact_always_one">یا همیشه یکی از این‌ها</string>
+    <string name="money_contact_paid">پرداخت‌ها تا امروز</string>
+    <string name="money_contact_link">وصل کردن کارت یا فروشگاه</string>
+    <string name="money_contact_link_detail">پرداخت‌ها به آن، پرداخت به همین مخاطب حساب می‌شود</string>
+    <string name="money_contact_link_none">هنوز کارت یا فروشگاه دیگری در پیام‌های بانک شما نیست.</string>
+    <string name="money_contact_unlink">جدا کردن %1$s</string>
+    <string name="money_export_in">واریز</string>
+    <string name="money_export_out">برداشت</string>
+    <string name="money_icon_cart">سبد خرید</string>
+    <string name="money_icon_food">غذا</string>
+    <string name="money_icon_cup">فنجان</string>
+    <string name="money_icon_bag">کیف خرید</string>
+    <string name="money_icon_shirt">لباس</string>
+    <string name="money_icon_car">خودرو</string>
+    <string name="money_icon_plane">هواپیما</string>
+    <string name="money_icon_home">خانه</string>
+    <string name="money_icon_bill">قبض</string>
+    <string name="money_icon_phone">تلفن</string>
+    <string name="money_icon_heart">قلب</string>
+    <string name="money_icon_sport">ورزش</string>
+    <string name="money_icon_star">ستاره</string>
+    <string name="money_icon_gift">هدیه</string>
+    <string name="money_icon_book">کتاب</string>
+    <string name="money_icon_child">کودک</string>
+    <string name="money_icon_paw">حیوان خانگی</string>
+    <string name="money_icon_tool">تعمیر</string>
+    <string name="money_icon_person">شخص</string>
+    <string name="money_icon_work">کار</string>
+    <string name="money_icon_shop">فروشگاه</string>
+    <string name="money_icon_bank">بانک</string>
+    <string name="money_icon_percent">درصد</string>
+    <string name="money_icon_coins">سکه</string>
+    <string name="set_money_asking">پرسیدن</string>
+    <string name="set_money_deposit_minimum">واریزها</string>
+    <string name="set_money_deposit_minimum_detail">به تومان. واریزهای کوچک‌تر چیزی نمی‌پرسند.</string>
+    <string name="set_money_ask_on_card">روی کارت بانکی</string>
+    <string name="set_money_ask_on_card_detail">برچسب را همان لحظهٔ پرداخت بزنید</string>
+    <string name="set_money_ask_at_unlock">هنگام باز کردن گوشی</string>
+    <string name="set_money_ask_at_unlock_detail">برای پرداخت‌هایی که وقتی گوشی قفل بود انجام شد</string>
+    <string name="set_money_account_name">نام، مثل «کارت خرید خانه»</string>
+    <string name="set_money_account_counts">در جمع‌ها حساب شود</string>
+    <string name="set_money_account_counts_detail">خاموش باشد، دربارهٔ پرداخت‌هایش چیزی نمی‌پرسد</string>
+    <string name="set_money_account_left_out">بیرون از جمع</string>
+    <string name="set_money_labels">برچسب‌ها</string>
+    <string name="set_money_rules">قانون‌ها</string>
+    <string name="set_money_rules_detail">چیزهایی که خودشان برچسب می‌گیرند</string>
+    <string name="set_money_rules_none">هنوز قانونی نیست</string>
+    <string name="set_money_rules_none_detail">در تنظیمات گفتگوی یک فروشگاه یا شخص، یا با «همیشه برای این مبلغ» روی یک پرداخت بگذارید.</string>
+    <string name="set_money_rule_out">برداشت %1$s</string>
+    <string name="set_money_rule_in">واریز %1$s</string>
+    <string name="set_money_rule_remove">حذف قانون %1$s</string>
+    <string name="set_money_limits">سقف ماهانه</string>
+    <string name="set_money_limits_detail">سقف روی دستهٔ خودش نشان داده می‌شود. Essage جلوی چیزی را نمی‌گیرد و هشدار نمی‌دهد.</string>
+    <string name="set_money_limits_none">تعیین نشده</string>
+    <string name="set_money_limit_none">بدون سقف</string>
+    <string name="set_money_limit_ask">بیشترین خرجی که در ماه می‌خواهید داشته باشید، به تومان. خالی یعنی بدون سقف.</string>
+    <string name="set_money_limit_used">این ماه %1$s از %2$s</string>
+    <string name="set_money_limit_spent">این ماه %1$s</string>
+    <string name="set_money_counting">حساب کردن</string>
+    <string name="set_money_month_start">شروع ماه</string>
+    <string name="set_money_month_start_day">روز %1$s هر ماه</string>
+    <string name="set_money_month_start_detail">مثلاً روزی که حقوق می‌گیرید</string>
+    <string name="set_money_count_people">پول ارسالی به اشخاص</string>
+    <string name="set_money_count_people_detail">به عنوان خرج، در جمع‌ها</string>
+    <string name="set_money_auto_sales">واریزهای صبح زود فروش است</string>
+    <string name="set_money_auto_sales_detail">وقتی بیشتر روزها می‌آیند، مثل تسویهٔ کارتخوان</string>
+    <string name="set_money_data">داده‌ها</string>
+    <string name="set_money_export">خروجی برای اکسل</string>
+    <string name="set_money_export_detail">همهٔ پرداخت‌ها با برچسبشان، در یک فایل CSV</string>
+    <string name="set_money_export_failed">فایل ساخته نشد</string>
+    <string name="set_money_clear">حذف همهٔ برچسب‌ها</string>
+    <string name="set_money_clear_detail">یادداشت‌ها، نام‌ها و قانون‌ها می‌مانند</string>
+    <string name="set_money_clear_title">همهٔ برچسب‌ها حذف شود؟</string>
+    <string name="set_money_clear_message">همهٔ برچسب‌هایی که به پرداخت‌ها داده‌اید پاک می‌شود. این کار برگشت ندارد.</string>
+    <string name="set_money_clear_confirm">حذف</string>
+    <string name="set_money_category_hidden">پنهان</string>
+    <string name="set_money_category_uncounted">بیرون از جمع</string>
+    <string name="set_money_category_own">ساختهٔ شما</string>
+    <string name="set_money_category_place">جا در فهرست</string>
+    <string name="set_money_category_place_at">%1$s از %2$s</string>
+    <string name="set_money_category_up">بالاتر</string>
+    <string name="set_money_category_down">پایین‌تر</string>
+    <string name="set_money_category_offer">این دسته پیشنهاد شود</string>
+    <string name="set_money_category_offer_detail">خاموش باشد، آنچه در آن ثبت شده می‌ماند</string>
+    <string name="set_money_category_merge">ادغام در دستهٔ دیگر</string>
+    <string name="set_money_category_merge_detail">پرداخت‌ها و قانون‌هایش منتقل می‌شوند</string>
+    <string name="set_money_category_merge_title">«%1$s» در «%2$s» ادغام شود؟</string>
+    <string name="set_money_category_merge_message">پرداخت‌ها و قانون‌هایش به «%1$s» می‌روند. این کار برگشت ندارد.</string>
+    <string name="set_money_category_merge_confirm">ادغام</string>
+    <plurals name="money_picked">
+        <item quantity="one">%1$s مورد</item>
+        <item quantity="other">%1$s مورد</item>
+    </plurals>
+    <plurals name="set_money_rules_count">
+        <item quantity="one">%1$s قانون</item>
+        <item quantity="other">%1$s قانون</item>
+    </plurals>
+    <plurals name="set_money_limits_count">
+        <item quantity="one">%1$s دسته سقف دارد</item>
+        <item quantity="other">%1$s دسته سقف دارد</item>
+    </plurals>
+    <!-- The first line of the table for Excel, in the order of its columns. -->
+    <string-array name="money_export_columns">
+        <item>تاریخ شمسی</item>
+        <item>تاریخ میلادی</item>
+        <item>ساعت</item>
+        <item>بانک</item>
+        <item>حساب</item>
+        <item>واریز یا برداشت</item>
+        <item>تومان</item>
+        <item>دسته</item>
+        <item>طرف حساب</item>
+        <item>کارت</item>
+        <item>شخصی یا کاری</item>
+        <item>یادداشت</item>
+        <item>موجودی پس از آن</item>
+    </string-array>
 </resources>

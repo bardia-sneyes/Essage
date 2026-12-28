@@ -16,13 +16,14 @@ sealed interface ChipOutcome {
     data class NoApp(val message: String) : ChipOutcome
 }
 
-/** Runs a [ChipAction]: copies, or hands over to the dialer, browser, mail or calendar app. */
+/** Runs a [ChipAction]: copies, or hands over to the dialer, browser, mail or calendar app. The screen itself opens a [ChipAction.Movement]. */
 fun performChip(context: Context, action: ChipAction): ChipOutcome {
     val intent = when (action) {
         is ChipAction.Copy -> {
             copyPlain(context, action.text, label = "text")
             return ChipOutcome.Copied(action.text)
         }
+        is ChipAction.Movement -> return ChipOutcome.Launched
         is ChipAction.WebSearch -> Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, action.query)
         is ChipAction.OpenUrl -> Intent(Intent.ACTION_VIEW, action.url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
         is ChipAction.Dial -> Intent(Intent.ACTION_DIAL, "tel:${action.number}".toUri())
@@ -46,6 +47,7 @@ fun performChip(context: Context, action: ChipAction): ChipOutcome {
             is ChipAction.Compose -> action.address
             is ChipAction.AddEvent -> action.label
             is ChipAction.Copy -> action.text
+            is ChipAction.Movement -> action.label
         }
         copyPlain(context, text, label = "text")
         ChipOutcome.NoApp(context.getString(R.string.conv_chip_no_app))

@@ -39,11 +39,23 @@ sealed interface LaunchRequest {
     /** "Review" on the card about payments made while the phone was locked. */
     data object MoneyReview : LaunchRequest
 
+    /** The app icon's "Financials" shortcut. */
+    data object Financials : LaunchRequest
+
+    /** "More" or "Split" on a bank's card: the label editor for the movement [key]. */
+    data class MoneyEdit(val key: String) : LaunchRequest
+
     companion object {
         /** Named in res/xml/shortcuts.xml. */
         const val ACTION_DISCOUNTS = "com.essage.action.DISCOUNTS"
 
         const val ACTION_MONEY_REVIEW = "com.essage.action.MONEY_REVIEW"
+
+        /** Named in res/xml/shortcuts.xml. */
+        const val ACTION_FINANCIALS = "com.essage.action.FINANCIALS"
+
+        const val ACTION_MONEY_EDIT = "com.essage.action.MONEY_EDIT"
+        const val EXTRA_MOVEMENT = "com.essage.extra.MOVEMENT"
 
         private val smsSchemes = setOf("sms", "smsto", "mms", "mmsto")
 
@@ -68,6 +80,8 @@ sealed interface LaunchRequest {
             return when (intent.action) {
                 ACTION_DISCOUNTS -> Discounts
                 ACTION_MONEY_REVIEW -> MoneyReview
+                ACTION_FINANCIALS -> Financials
+                ACTION_MONEY_EDIT -> intent.getStringExtra(EXTRA_MOVEMENT)?.let(::MoneyEdit) ?: Financials
                 Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> {
                     val data = intent.data ?: return null
                     val scheme = data.scheme?.lowercase() ?: return null

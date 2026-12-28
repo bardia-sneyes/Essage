@@ -14,7 +14,7 @@ data class BankFace(val name: String, val brand: Brand? = null)
 data class PaymentInfo(
     val rials: Long,
     val payee: String?,
-    /** Last four digits of the card the money goes to. */
+    /** The card the money goes to, as [com.essage.core.intelligence.BankCard] writes it. */
     val card: String?,
     /** When the bank stops taking the code, on [android.os.SystemClock.uptimeMillis]'s clock; null when it doesn't say. */
     val expiresAtUptime: Long? = null,
@@ -31,6 +31,9 @@ sealed interface MoneyCard {
     /** The text with the code that approved it, whose popup this card may take over. */
     val codeMessageId: Long? get() = null
 
+    /** What it was for, to tap; null with Financials off or for a small amount. */
+    val ask: MoneyAsk? get() = null
+
     /** Money in or out of one account. */
     data class Movement(
         override val messageIds: Set<Long>,
@@ -44,8 +47,9 @@ sealed interface MoneyCard {
         val payee: String? = null,
         val card: String? = null,
         override val codeMessageId: Long? = null,
-        /** What it was for, to tap; null with Money off or for a small amount. */
-        val ask: MoneyAsk? = null,
+        override val ask: MoneyAsk? = null,
+        /** The next unlock may ask, if this card never shows. */
+        val askLater: Boolean = false,
     ) : MoneyCard
 
     /** One move between two of the user's own accounts, told by both banks. */
@@ -60,7 +64,7 @@ sealed interface MoneyCard {
     ) : MoneyCard
 
     /** What came in while the phone lay locked at night. */
-    data class Overnight(override val messageIds: Set<Long>, val accounts: List<Account>) : MoneyCard {
+    data class Overnight(override val messageIds: Set<Long>, val accounts: List<Account>, override val ask: MoneyAsk? = null) : MoneyCard {
         data class Account(val bank: BankFace, val rials: Long, val count: Int, val before: Long?, val after: Long?)
 
         val rials: Long get() = accounts.sumOf { it.rials }

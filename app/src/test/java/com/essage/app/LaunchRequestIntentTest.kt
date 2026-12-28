@@ -58,6 +58,13 @@ class LaunchRequestIntentTest {
     }
 
     @Test
+    fun aBankCardOpensItsPaymentOrFailingThatFinancials() {
+        val intent = Intent(LaunchRequest.ACTION_MONEY_EDIT)
+        assertEquals(LaunchRequest.Financials, from(intent))
+        assertEquals(LaunchRequest.MoneyEdit("k"), from(intent.putExtra(LaunchRequest.EXTRA_MOVEMENT, "k")))
+    }
+
+    @Test
     fun directShareWithAForeignShortcutIdIsAnOrdinaryShare() {
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, "hi")
