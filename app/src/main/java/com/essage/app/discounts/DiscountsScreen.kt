@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ fun DiscountsScreen(onBack: () -> Unit, onOpenText: (DiscountOffer) -> Unit) {
     }
     val shops by flow.collectAsStateWithLifecycle(initialValue = discounts.latest)
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     val snackbar = remember { EssageSnackbarHostState() }
     DiscountsContent(
         shops = shops,
@@ -96,8 +98,8 @@ fun DiscountsScreen(onBack: () -> Unit, onOpenText: (DiscountOffer) -> Unit) {
             discounts.markUsed(offer)
             scope.launch {
                 val undone = snackbar.show(
-                    message = context.getString(R.string.discounts_snack_used),
-                    actionLabel = context.getString(R.string.inbox_undo),
+                    message = resources.getString(R.string.discounts_snack_used),
+                    actionLabel = resources.getString(R.string.inbox_undo),
                     durationMillis = UNDO_WINDOW_MILLIS,
                 )
                 if (undone) discounts.undoUsed(offer)

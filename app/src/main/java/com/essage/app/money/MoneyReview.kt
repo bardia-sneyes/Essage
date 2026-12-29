@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -92,6 +93,7 @@ fun MoneyReviewScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { EssageSnackbarHostState() }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val actions = rememberMoneyActions(onOpenText, onOpenContact)
     val state = rememberMoneyState(fresh = month == null)
     // Settled once: the list must not jump to another month as its last movement gets a label.
@@ -114,8 +116,8 @@ fun MoneyReviewScreen(
             actions.onLabel(keys, category.id)
             scope.launch {
                 val undone = snackbar.show(
-                    message = context.getString(R.string.money_labelled, MoneyNames.category(context, category)),
-                    actionLabel = context.getString(R.string.inbox_undo),
+                    message = resources.getString(R.string.money_labelled, MoneyNames.category(context, category)),
+                    actionLabel = resources.getString(R.string.inbox_undo),
                     durationMillis = UNDO_WINDOW_MILLIS,
                 )
                 if (undone) actions.onLabel(keys, null)
@@ -157,6 +159,7 @@ internal fun MoneyReviewContent(
     snackbar: EssageSnackbarHostState? = null,
 ) {
     val context = LocalContext.current
+    val sameAmount = stringResource(R.string.money_same_amount)
     val spacing = EssageTheme.spacing
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var bulk by rememberSaveable { mutableStateOf(false) }
@@ -239,7 +242,7 @@ internal fun MoneyReviewContent(
                     item(key = "none") { EmptyState(title = stringResource(R.string.money_find_none), glyph = GlyphType.Search, modifier = Modifier.padding(top = spacing.xl)) }
                 }
                 val groups = when (order) {
-                    ReviewOrder.Alike -> alike(found, { MoneyNames.title(context, it) }, context.getString(R.string.money_same_amount))
+                    ReviewOrder.Alike -> alike(found, { MoneyNames.title(context, it) }, sameAmount)
                     // The book has them largest first.
                     ReviewOrder.Largest -> listOf(Alike(null, found))
                     ReviewOrder.Newest -> listOf(Alike(null, found.sortedByDescending { it.atMillis }))

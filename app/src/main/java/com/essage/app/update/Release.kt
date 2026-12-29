@@ -103,7 +103,7 @@ object Sha256Sums {
     /** The digest listed for [fileName], in lower case; null when it is missing or listed twice differently. */
     fun expected(text: String, fileName: String): String? {
         val digests = text.lineSequence()
-            .map { it.trim('﻿', '\r') }
+            .map { it.trim('\uFEFF', '\r') }
             .mapNotNull { LINE.matchEntire(it.trimEnd()) }
             .filter { it.groupValues[2].trim() == fileName }
             .map { it.groupValues[1].lowercase() }
