@@ -27,7 +27,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -35,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
@@ -78,7 +79,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.essage.app.R
+import com.essage.app.bank.BankCards
+import com.essage.app.bank.MoneyCard
 import com.essage.app.otp.OtpCard
+import com.essage.app.otp.PopupCard
+import com.essage.app.otp.PopupContent
 import com.essage.app.ui.CardRadius
 import com.essage.app.ui.CardRow
 import com.essage.app.ui.IconTile
@@ -99,13 +104,13 @@ import com.essage.core.designsystem.theme.EssageTheme
 import com.essage.core.designsystem.theme.localDigits
 import com.essage.core.designsystem.theme.rememberEssageHaptics
 import com.essage.core.intelligence.AdsFilter
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ------------------------------------------------------------------------------------- page frame
 
@@ -590,8 +595,10 @@ internal fun SpamPage(ads: AdsFilter, onAdsChange: (AdsFilter) -> Unit) {
     ) { rise ->
         Column(rise(3), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
             Profiles.forEach { profile ->
-                ProfileCard(
-                    profile = profile,
+                ChoiceCard(
+                    title = stringResource(profile.title),
+                    detail = stringResource(profile.detail),
+                    recommended = profile.recommended,
                     selected = ads == profile.filter,
                     onClick = {
                         if (ads != profile.filter) haptics.tick()
@@ -692,9 +699,9 @@ private fun SampleRow(sample: Sample, divider: Boolean) {
     }
 }
 
-/** A profile to pick: a radio, its name and what it does; the chosen one wears the turning brand ring. */
+/** An answer to pick: a radio, its name and what it does; the chosen one wears the turning brand ring. */
 @Composable
-private fun ProfileCard(profile: Profile, selected: Boolean, onClick: () -> Unit) {
+private fun ChoiceCard(title: String, detail: String, selected: Boolean, onClick: () -> Unit, recommended: Boolean = false) {
     val colors = EssageTheme.colors
     val spacing = EssageTheme.spacing
     val type = EssageTheme.typography
@@ -717,10 +724,11 @@ private fun ProfileCard(profile: Profile, selected: Boolean, onClick: () -> Unit
         Radio(on)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                Text(stringResource(profile.title), style = type.bodyStrong)
-                if (profile.recommended) Tag(text = stringResource(R.string.setup_recommended), accent = true)
+                Text(title, style = type.bodyStrong)
+                if (recommended) Tag(text = stringResource(R.string.setup_recommended), accent = true)
             }
-            Text(stringResource(profile.detail), style = type.caption, color = colors.contentMuted)
+            // The chosen card is lighter in the dark: its small print needs more ink.
+            Text(detail, style = type.caption, color = lerp(colors.contentMuted, colors.content, 0.5f * on))
         }
     }
 }
@@ -757,7 +765,85 @@ private fun Radio(on: Float) {
     }
 }
 
-// ------------------------------------------------------------------------------------- 3. default
+// ------------------------------------------------------------------------------------- 3. financials
+
+@Composable
+internal fun FinancialsPage(on: Boolean, onChange: (Boolean) -> Unit) {
+    val spacing = EssageTheme.spacing
+    val haptics = rememberEssageHaptics()
+    fun choose(next: Boolean) {
+        if (next != on) haptics.tick()
+        onChange(next)
+    }
+    SetupPage(
+        key = "financials",
+        title = R.string.setup_money_title,
+        body = R.string.setup_money_body,
+        hero = { PaymentDemo(on, it) },
+    ) { rise ->
+        Column(rise(3), verticalArrangement = Arrangement.spacedBy(spacing.s)) {
+            ChoiceCard(stringResource(R.string.set_money), stringResource(R.string.setup_money_on_detail), selected = on, onClick = { choose(true) })
+            ChoiceCard(stringResource(R.string.setup_not_now), stringResource(R.string.setup_money_off_detail), selected = !on, onClick = { choose(false) })
+        }
+    }
+}
+
+/**
+ * The real card of a made-up payment, dropping onto a phone screen in miniature again and again. With
+ * Financials [on] it asks what the payment was for, and has its label a moment later; without, it
+ * only says what was paid.
+ */
+@Composable
+private fun PaymentDemo(on: Boolean, modifier: Modifier) {
+    val context = LocalContext.current
+    val reduced = EssageTheme.reducedMotion
+    val asking = remember(context) {
+        val sample = BankCards.sample(context, asks = true) as MoneyCard.Movement
+        // What a bookshop's payment is likely for, on one line.
+        sample.copy(ask = sample.ask?.let { ask -> ask.copy(suggested = listOf("shopping", "fun").mapNotNull { id -> ask.all.firstOrNull { it.id == id } }) })
+    }
+    val plain = remember(asking) { asking.copy(ask = null) }
+    val labelled = remember(asking) { asking.copy(ask = asking.ask?.let { it.copy(chosen = it.suggested.firstOrNull()) }) }
+    var round by remember { mutableIntStateOf(0) }
+    var visible by remember { mutableStateOf(reduced) }
+    var filed by remember { mutableStateOf(false) }
+    LaunchedEffect(round, on, reduced) {
+        filed = false
+        if (reduced) return@LaunchedEffect
+        // A new answer changes the card that is up; a new round brings the next one.
+        if (!visible) delay(if (round == 0) 420L else 650L)
+        visible = true
+        delay(2_600)
+        filed = true
+        delay(2_800)
+        visible = false
+        delay(700)
+        round++
+    }
+    // Room for the whole card, in Persian too; larger text makes more.
+    Box(modifier.heightIn(min = 312.dp)) {
+        MiniScreen(
+            Modifier
+                .matchParentSize()
+                .padding(horizontal = 6.dp),
+        )
+        AnimatedVisibility(
+            visible = visible,
+            enter = EnterTransition.None,
+            exit = slideOutVertically(EssageMotion.snappy()) { -it } + fadeOut(EssageMotion.snappy()),
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            key(round) {
+                PopupCard(
+                    content = PopupContent.Money(if (!on) plain else if (filed) labelled else asking),
+                    onDismissed = { if (reduced) round++ else visible = false },
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------- 4. default
 
 @Composable
 internal fun DefaultPage(isDefault: Boolean) {
@@ -838,7 +924,7 @@ private fun DefaultHero(isDefault: Boolean, modifier: Modifier) {
         if (isDefault) seenDefault = true
     }
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.height(232.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.height(232.dp), contentAlignment = Alignment.Center) {
         val confetti = remember { Confetti.make(Random(7)) }
         // Ripples: three rings expanding out of the mark, a third of a loop apart.
         Canvas(Modifier.fillMaxSize()) {

@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The setup tour's pages, in order. */
-enum class SetupStep { Popup, Spam, Default }
+enum class SetupStep { Popup, Spam, Financials, Default }
 
 /** Where the tour runs: in front of the app on first launch, or opened again from Settings. */
 enum class SetupMode {
@@ -97,7 +97,7 @@ data class SetupSystem(
     val isDefault: Boolean = false,
 )
 
-/** The steps the user hasn't done yet, for the card in Settings. */
+/** The steps the user hasn't done yet, for the card in Settings. Financials is on without being asked about. */
 fun pendingSetupSteps(popupOn: Boolean, canOverlay: Boolean, spamChosen: Boolean): List<SetupStep> = listOfNotNull(
     SetupStep.Popup.takeUnless { popupOn && canOverlay },
     SetupStep.Spam.takeUnless { spamChosen },
@@ -105,7 +105,7 @@ fun pendingSetupSteps(popupOn: Boolean, canOverlay: Boolean, spamChosen: Boolean
 
 /**
  * The setup tour: the code popup (with a guide to Android's "Display over other apps" screen),
- * the ad filter profile, then the default SMS app. [onDone] runs when the user finishes or
+ * the ad filter profile, Financials, then the default SMS app. [onDone] runs when the user finishes or
  * closes it; [onDefaultChanged] reports the SMS role whenever it is read again.
  */
 @Composable
@@ -159,6 +159,9 @@ fun SetupFlow(
         mutableStateOf(if (settings.setupSpamChosen) settings.spamAds else AdsFilter.Balanced)
     }
 
+    // The same for Financials.
+    var money by rememberSaveable { mutableStateOf(settings.money) }
+
     fun finish() {
         store.update { it.copy(setupSeen = true) }
         onDone()
@@ -197,6 +200,7 @@ fun SetupFlow(
         mode = mode,
         system = system,
         ads = ads,
+        money = money,
         askedBefore = roleAsked,
         actions = SetupActions(
             onAllowOverlay = {
@@ -207,8 +211,10 @@ fun SetupFlow(
             onAllowBattery = { openBatterySettings(context) },
             onTryPopup = { OtpOverlay.show(context, sampleSender, "482913") },
             onAdsChange = { ads = it },
+            onMoneyChange = { money = it },
             onNext = {
                 if (step == SetupStep.Spam) store.update { it.copy(spamAds = ads, setupSpamChosen = true) }
+                if (step == SetupStep.Financials) store.update { it.copy(money = money) }
                 next()
             },
             onSkip = ::skip,
@@ -243,6 +249,7 @@ class SetupActions(
     val onAllowBattery: () -> Unit = {},
     val onTryPopup: () -> Unit = {},
     val onAdsChange: (AdsFilter) -> Unit = {},
+    val onMoneyChange: (Boolean) -> Unit = {},
     val onNext: () -> Unit = {},
     val onSkip: () -> Unit = {},
     val onMakeDefault: () -> Unit = {},
@@ -258,6 +265,7 @@ internal fun SetupFlowContent(
     mode: SetupMode,
     system: SetupSystem,
     ads: AdsFilter,
+    money: Boolean,
     askedBefore: Boolean,
     actions: SetupActions,
 ) {
@@ -316,6 +324,7 @@ internal fun SetupFlowContent(
                         onAllowBattery = actions.onAllowBattery,
                     )
                     SetupStep.Spam -> SpamPage(ads = ads, onAdsChange = actions.onAdsChange)
+                    SetupStep.Financials -> FinancialsPage(on = money, onChange = actions.onMoneyChange)
                     SetupStep.Default -> DefaultPage(isDefault = system.isDefault)
                 }
             }
@@ -425,7 +434,7 @@ private fun BottomBar(
                     QuietLink(stringResource(R.string.setup_not_now), actions.onNext)
                 }
             }
-            SetupStep.Spam -> {
+            SetupStep.Spam, SetupStep.Financials -> {
                 EssageButton(
                     text = stringResource(R.string.setup_next),
                     onClick = actions.onNext,

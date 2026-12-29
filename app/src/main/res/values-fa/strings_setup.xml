@@ -53,7 +53,13 @@
     <string name="setup_sample_prize">قرعه‌کشی شانس</string>
     <string name="setup_sample_prize_text">برندهٔ کارت هدیه شدید! تا نیمه‌شب امشب دریافتش کنید</string>
 
-    <!-- Setup tour: 3. default app (the ask itself reuses set_onb_*) -->
+    <!-- Setup tour: 3. Financials -->
+    <string name="setup_money_title">ببینید پولتان کجا می‌رود</string>
+    <string name="setup_money_body">Essage پیام‌های بانک را ماه به ماه جمع می‌زند. با یک ضربه روی کارت هر پرداخت، بگویید برای چه بود. همه‌چیز روی همین گوشی می‌ماند.</string>
+    <string name="setup_money_on_detail">وقتی بانکی به شما پیام داده باشد، «مدیریت مالی» کنار پیام‌هایتان است.</string>
+    <string name="setup_money_off_detail">کارت‌های پیام بانک سر جایشان می‌مانند. هر وقت خواستید، از تنظیمات روشنش کنید.</string>
+
+    <!-- Setup tour: 4. default app (the ask itself reuses set_onb_*) -->
     <string name="setup_ready_title">همه‌چیز آماده است</string>
     <string name="setup_ready_body">از این پس Essage پیامک‌هایتان را می‌فرستد و دریافت می‌کند. همهٔ گفت‌وگوها همان‌جایی هستند که بودند.</string>
 

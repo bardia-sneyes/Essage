@@ -20,6 +20,7 @@ class SetupScreenshots(dark: Boolean) : ScreenshotTest(dark) {
         step: SetupStep,
         system: SetupSystem = SetupSystem(),
         ads: AdsFilter = AdsFilter.Balanced,
+        money: Boolean = true,
         mode: SetupMode = SetupMode.FirstRun,
         rtl: Boolean = false,
         // Past the entrances, into the guide's switch flip and with the demo popup down.
@@ -31,6 +32,7 @@ class SetupScreenshots(dark: Boolean) : ScreenshotTest(dark) {
             mode = mode,
             system = system,
             ads = ads,
+            money = money,
             askedBefore = false,
             actions = SetupActions(),
         )
@@ -55,6 +57,24 @@ class SetupScreenshots(dark: Boolean) : ScreenshotTest(dark) {
     @Test
     @Config(qualifiers = "fa-ldrtl-w412dp-h915dp-xxhdpi")
     fun spamPersian() = setup("setup-spam-fa", SetupStep.Spam, rtl = true)
+
+    @Test
+    fun financials() = setup("setup-financials", SetupStep.Financials)
+
+    /** The card has its label by now. */
+    @Test
+    fun financialsLabelled() = setup("setup-financials-labelled", SetupStep.Financials, millis = 4_600)
+
+    @Test
+    fun financialsOff() = setup("setup-financials-off", SetupStep.Financials, money = false)
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl-w412dp-h915dp-xxhdpi")
+    fun financialsPersian() = setup("setup-financials-fa", SetupStep.Financials, rtl = true)
+
+    @Test
+    @Config(qualifiers = "fa-ldrtl-w412dp-h915dp-xxhdpi")
+    fun financialsLabelledPersian() = setup("setup-financials-labelled-fa", SetupStep.Financials, rtl = true, millis = 4_600)
 
     @Test
     fun defaultApp() = setup("setup-default", SetupStep.Default)

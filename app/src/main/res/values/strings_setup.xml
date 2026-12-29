@@ -53,7 +53,13 @@
     <string name="setup_sample_prize">Lucky Draw</string>
     <string name="setup_sample_prize_text">You’ve won a gift card! Claim it before midnight</string>
 
-    <!-- Setup tour: 3. default app (the ask itself reuses set_onb_*) -->
+    <!-- Setup tour: 3. Financials -->
+    <string name="setup_money_title">See where your money goes</string>
+    <string name="setup_money_body">Essage adds up your bank texts, month by month. One tap on a payment’s card says what it was for. It all stays on this phone.</string>
+    <string name="setup_money_on_detail">Financials sits next to your messages once a bank has texted you.</string>
+    <string name="setup_money_off_detail">Bank texts still get their cards. You can turn this on in Settings any time.</string>
+
+    <!-- Setup tour: 4. default app (the ask itself reuses set_onb_*) -->
     <string name="setup_ready_title">You’re all set</string>
     <string name="setup_ready_body">Essage now sends and receives your texts. Every conversation is right where you left it.</string>
 

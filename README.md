@@ -3,8 +3,8 @@
 # Essage
 
 **Quiet, fast, black-and-white messaging for Android.**<br>
-SMS and MMS with a one-time-code popup, cards for bank texts, an inbox that sorts itself, and an ad filter that reads Persian,
-all on your phone.
+SMS and MMS with a one-time-code popup, cards for bank texts, your spending by month, an inbox that sorts itself,
+and an ad filter that reads Persian, all on your phone.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-black.svg)](LICENSE)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-black.svg)
@@ -120,6 +120,13 @@ alert.
 
 ## Financials: your money, by month
 
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/financials-en-dark.webp">
+  <img src="docs/images/financials-en-light.webp" width="860" alt="Financials with made-up payments: this month’s spending next to the last one, six months side by side, and the label editor">
+</picture>
+</div>
+
 Essage adds up your bank texts and shows what you spent, what came in and where it went. Once a
 bank has texted you, it sits next to your messages at the bottom of the first screen.
 
@@ -208,6 +215,13 @@ three ideas:
 - **Night deposits** kept silent and shown together at the first unlock.
 - Works with [13 banks](#supported-banks). **One switch** turns it all off, and you choose the
   smallest withdrawal that pops up.
+
+### Financials
+- **Spending, income and what is left**, by month, by category and next to the months before.
+- **Labels with one tap** on a payment's card, and an editor with your own categories, split payments and notes.
+- **Review** for whatever has no label yet, several at a time.
+- **Rules** for a shop, a person or an amount, **monthly limits**, and **personal and business accounts** apart.
+- **Export for Excel**, and one switch that turns it all off. See [Financials](#financials-your-money-by-month).
 
 ### An inbox that sorts itself
 - Conversations fall into **All, Codes, Transactions, Promotions and Spam**, on the phone.
@@ -353,13 +367,13 @@ graph TD
 
 | Module | What lives there |
 | --- | --- |
-| `app` | Activities, navigation, screens (inbox, conversation, search, settings, onboarding), notifications, the code popup, bank cards and the widget. |
+| `app` | Activities, navigation, screens (inbox, conversation, search, settings, onboarding), Financials, notifications, the code popup, bank cards and the widget. |
 | `core:designsystem` | `EssageTheme`: color, type, motion, haptics and the shared components. |
 | `core:telephony` | SMS and MMS through the system provider, sending, SIM selection and contact lookup. |
 | `core:mms` | MMS PDU encoding and decoding. |
 | `core:otp` | One-time code detection and per-sender rules. |
-| `core:intelligence` | Categories, extraction of key facts, bank texts, spam rules and the message purpose model. |
-| `core:data` | Essage's own SQLite storage: spam lists, learned feedback, drafts, stars, schedules, per-thread settings and backup. |
+| `core:intelligence` | Categories, extraction of key facts, bank texts and the monthly sums made of them, spam rules and the message purpose model. |
+| `core:data` | Essage's own SQLite storage: spam lists, learned feedback, drafts, stars, schedules, per-thread settings, payment labels and backup. |
 
 ### Tests
 
